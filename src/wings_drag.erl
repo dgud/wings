@@ -1414,8 +1414,8 @@ normalize_fun(#dlo{drag={matrix,_,_,_},temp_we=#we{id=Id}=We,
 		   proxy_data=PD}=D0, _Move, {Shs0, Sel}) when ?IS_LIGHT(We) ->
     Shs = gb_trees:update(Id, We, Shs0),
     D = D0#dlo{work=none,smooth=none,drag=none,src_we=We,temp_we=undefined,
-               proxy_data=wings_proxy:invalidate(PD, dl)},
-    {wings_draw:changed_we(D, D),{Shs,Sel}};
+	   proxy_data=wings_proxy:invalidate(PD, dl)},
+    {D,{Shs,Sel}};
 normalize_fun(#dlo{drag={matrix,_,_,Matrix},src_sel={_,DSel},src_we=#we{id=Id}=We0,
 		   proxy_data=PD}=D0, _Move, {Shs0,Sel}) ->
     We1 = We0#we{temp=[]},
@@ -1423,13 +1423,13 @@ normalize_fun(#dlo{drag={matrix,_,_,Matrix},src_sel={_,DSel},src_we=#we{id=Id}=W
     Shs = gb_trees:update(Id, We, Shs0),
     D = D0#dlo{work=none,smooth=none,edges=none,sel=none,drag=none,src_we=We,
 	       mirror=none,proxy_data=wings_proxy:invalidate(PD, dl)},
-    {wings_draw:changed_we(D, D),{Shs,update_sel(Id,DSel,Sel)}};
+    {D,{Shs,update_sel(Id,DSel,Sel)}};
 normalize_fun(#dlo{drag={general,Fun}, src_sel={_,DSel}, src_we=#we{id=Id}=We0}=D0,
-		   Move, {Shs,Sel}) ->
+              Move, {Shs,Sel}) ->
     D1 = Fun({finish,Move}, D0),
     We = We0#we{temp=[]},
     D = D1#dlo{drag=none,sel=none,src_we=We},
-    {wings_draw:changed_we(D, D),{gb_trees:update(Id, We, Shs),update_sel(Id,DSel,Sel)}};
+    {D,{gb_trees:update(Id, We, Shs), update_sel(Id,DSel,Sel)}};
 normalize_fun(#dlo{src_sel={_,DSel}, src_we=#we{id=Id}}=D0, _Move, {Shs,Sel}) ->
     #dlo{src_we=We0} = D = wings_draw:join(D0),
     case gb_trees:get(Id, Shs) of
@@ -1437,8 +1437,7 @@ normalize_fun(#dlo{src_sel={_,DSel}, src_we=#we{id=Id}}=D0, _Move, {Shs,Sel}) ->
             %% The command changes the mesh when the drag ends.
             We = (Fun(We0))#we{temp=[]},
             D1 = D#dlo{work=none,smooth=none,edges=none,sel=none,src_we=We},
-            {wings_draw:changed_we(D1, D1),
-             {gb_trees:update(Id, We, Shs),update_sel(Id,DSel,Sel)}};
+            {D1, {gb_trees:update(Id, We, Shs),update_sel(Id,DSel,Sel)}};
         _ ->
             We = We0#we{temp=[]},
             {D,{gb_trees:update(Id, We, Shs),update_sel(Id,DSel,Sel)}}
