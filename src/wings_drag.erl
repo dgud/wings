@@ -937,7 +937,7 @@ view_changed(#drag{flags=Flags}=Drag0) ->
 	    end
     end.
 
-view_changed_fun(#dlo{drag={matrix,Tr,_,_},transparent=#we{}=We}=D, _) ->
+view_changed_fun(#dlo{drag={matrix,Tr,_,_},temp_we=#we{}=We}=D, _) ->
     Id = e3d_mat:identity(),
     {D#dlo{src_we=We,drag={matrix,Tr,Id,Id}},[]};
 view_changed_fun(#dlo{drag={matrix,Tr,_,Mtx}}=D, _) ->
@@ -1409,12 +1409,12 @@ normalize(Move, #drag{mode_fun=ModeFun,mode_data=ModeData,
     end,
     St#st{shapes=Shs,sel=Sel}.
 
-normalize_fun(#dlo{drag=none}=D, _Move, ShsSel) -> {D,ShsSel};
-normalize_fun(#dlo{drag={matrix,_,_,_},transparent=#we{id=Id}=We,
-		   proxy_data=PD}=D0, _Move, {Shs0,Sel}) when ?IS_LIGHT(We) ->
+normalize_fun(#dlo{drag=none}=D, _Move, Shs) -> {D,Shs};
+normalize_fun(#dlo{drag={matrix,_,_,_},temp_we=#we{id=Id}=We,
+		   proxy_data=PD}=D0, _Move, {Shs0, Sel}) when ?IS_LIGHT(We) ->
     Shs = gb_trees:update(Id, We, Shs0),
-    D = D0#dlo{work=none,smooth=none,drag=none,src_we=We,transparent=false,
-	   proxy_data=wings_proxy:invalidate(PD, dl)},
+    D = D0#dlo{work=none,smooth=none,drag=none,src_we=We,temp_we=undefined,
+               proxy_data=wings_proxy:invalidate(PD, dl)},
     {wings_draw:changed_we(D, D),{Shs,Sel}};
 normalize_fun(#dlo{drag={matrix,_,_,Matrix},src_sel={_,DSel},src_we=#we{id=Id}=We0,
 		   proxy_data=PD}=D0, _Move, {Shs0,Sel}) ->
