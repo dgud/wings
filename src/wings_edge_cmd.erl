@@ -206,23 +206,23 @@ adjust_fun(AdjFun) ->
 	   (Ds, D) -> adjust_fun_1(AdjFun, Ds, D)
 	end.
 
-adjust_fun_1(AdjFun, Ds, #dlo{src_sel=Sel0,src_we=#we{temp={N0,Es,WeSrc}}=We0}=D) ->
-	N = AdjFun(Ds, N0),
-	{We,Sel} =
-		case N == N0 of
-			false ->
-				{_Vs,We1} =
-					mapfoldl(fun(Edge, W0) ->
-								{W,V} = wings_edge:cut(Edge, N+1, W0),
-								{V,W}
-							 end, WeSrc, gb_sets:to_list(Es)),
-				S = wings_we:new_items_as_gbset(vertex, WeSrc, We1),
-				We2 = wings_vertex_cmd:connect(gb_sets:to_list(S), We1),
-				Sel1 = wings_we:new_items_as_gbset(edge, We1, We2),
-				{We2,{edge,Sel1}};
-			true -> {We0,Sel0}
-		end,
-	D#dlo{src_sel=Sel,src_we=We#we{temp={N,Es,WeSrc}}}.
+adjust_fun_1(AdjFun, Ds, #dlo{src=#dlo_src{sel=Sel0, we=#we{temp={N0,Es,WeSrc}}=We0}=Src}=D) ->
+    N = AdjFun(Ds, N0),
+    {We,Sel} =
+        case N =:= N0 of
+            false ->
+                {_Vs,We1} =
+                    mapfoldl(fun(Edge, W0) ->
+                                     {W,V} = wings_edge:cut(Edge, N+1, W0),
+                                     {V,W}
+                             end, WeSrc, gb_sets:to_list(Es)),
+                S = wings_we:new_items_as_gbset(vertex, WeSrc, We1),
+                We2 = wings_vertex_cmd:connect(gb_sets:to_list(S), We1),
+                Sel1 = wings_we:new_items_as_gbset(edge, We1, We2),
+                {We2,{edge,Sel1}};
+            true -> {We0,Sel0}
+        end,
+    D#dlo{src=Src#dlo_src{sel=Sel,we=We#we{temp={N,Es,WeSrc}}}}.
 
 connect_multiple_1(Es0, We) ->
 	Es1 = gb_sets:to_list(Es0),
@@ -326,7 +326,7 @@ cut_pick_make_tvs(Edge, #we{es=Etab,vp=Vtab,next_id=NewV}=We) ->
     Sel = gb_sets:singleton(NewV),
     {We#we{temp=Fun},Sel}.
 
-cut_pick_marker([I], D, Edge, We0, Start, Dir, Char) ->
+cut_pick_marker([I], #dlo{src=Src}=D, Edge, We0, Start, Dir, Char) ->
     Pos = e3d_vec:add_prod(Start, Dir, I),
     {MM,PM,ViewPort} = wings_u:get_matrices(0, original),
     {Sx,Sy,_} = e3d_transform:project(Pos, MM, PM, ViewPort),
@@ -353,7 +353,8 @@ cut_pick_marker([I], D, Edge, We0, Start, Dir, Char) ->
                    Ds
 	   end,
     {We,_} = wings_edge:fast_cut(Edge, Pos, We0),
-    D#dlo{hilite={edge, {call_in_this_win,wings_wm:this(),Draw}},src_we=We};
+    %% todo split drawing
+    D#dlo{hilite={edge, {call_in_this_win,wings_wm:this(),Draw}},src=Src#dlo_src{we=We}};
 cut_pick_marker({finish,[I]}, D0, Edge, We, Start, Dir, Char) ->
     D = cut_pick_marker([I], D0, Edge, We, Start, Dir, Char),
     D#dlo{vs=none,hilite=none}.
