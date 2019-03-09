@@ -16,7 +16,9 @@
 -module(wings_dl).
 
 -export([init/0,delete_dlists/0,
-	 update/2,map/2,fold/2,changed_materials/1,
+	 update/2,map/2,map_dlo/2,
+         fold/2,fold_src/2,fold_dlo/2,
+         changed_materials/1,
 	 display_lists/0,
 	 call/2,mirror_matrix/1,draw/4]).
 -export_type([dl/0,smooth/0,real_dl/0,sel_dl/0]).
@@ -152,6 +154,17 @@ map(Fun, Data) ->
 	    map_1(Fun, Dlists, Data, [], [])
     end.
 
+-spec map_dlo(Fun, Data) -> Data when
+      Fun :: fun((#dlo{}, Data) -> #dlo{} | {#dlo{},Data}).
+
+map_dlo(Fun, Data) ->
+    case get_dl_data() of
+	undefined -> Data;
+	#du{dl=Dlists} ->
+	    map_dlo_1(Fun, Dlists, Data, [], [])
+    end.
+
+
 %% fold(CallbackFun, Acc0)
 %%  Fold over the list of #dlo{} records. The callback will
 %%  be called like this
@@ -166,6 +179,21 @@ fold(Fun, Acc) ->
     #du{dl=Dlists} = get_dl_data(),
     Split = fun(#dlo{src=Src}=D, A) -> Fun(D, Src, A) end,
     foldl(Split, Acc, Dlists).
+
+-spec fold_src(Fun, Acc) -> Acc when
+      Fun :: fun((#dlo_src{}, Acc) -> Acc).
+
+fold_src(Fun, Acc) ->
+    #du{dl=Dlists} = get_dl_data(),
+    Split = fun(#dlo{src=Src}, A) -> Fun(Src, A) end,
+    foldl(Split, Acc, Dlists).
+
+-spec fold_dlo(Fun, Acc) -> Acc when
+      Fun :: fun((#dlo{}, Acc) -> Acc).
+
+fold_dlo(Fun, Acc) ->
+    #du{dl=Dlists} = get_dl_data(),
+    foldl(Fun, Acc, Dlists).
 
 %% call(Term, RenderState) -> RenderState.
 %%  Call OpenGL to render the geometry using the VBOs embedded in
@@ -320,6 +348,19 @@ map_1(Fun, [#dlo{src=Src}=D0|Dlists], Data0, Seen0, Acc) ->
     end;
 map_1(_Fun, [], Data, Seen, Acc) ->
     update_last(Data, Seen, Acc).
+
+map_dlo_1(Fun, [D0|Dlists], Data0, Seen0, Acc) ->
+    case Fun(D0, Data0) of
+	#dlo{}=D ->
+	    Seen = update_seen(D, Seen0),
+	    map_dlo_1(Fun, Dlists, Data0, Seen, [D|Acc]);
+	{D,Data} ->
+	    Seen = update_seen(D, Seen0),
+	    map_dlo_1(Fun, Dlists, Data, Seen, [D|Acc])
+    end;
+map_dlo_1(_Fun, [], Data, Seen, Acc) ->
+    update_last(Data, Seen, Acc).
+
 
 update_last(Data, Seen, Acc) ->
     #du{used=Used0} = Du = get_dl_data(),
