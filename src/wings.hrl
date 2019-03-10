@@ -215,6 +215,12 @@
 -define(IS_AREA_LIGHT(We), (We#we.light =/= none andalso
 			    element(2, We#we.light) =:= area)).
 
+%% Same tests as ?IS_ANY_LIGHT, ?IS_LIGHT and ?IS_AREA_LIGHT, but on the
+%% light field (e.g. of a wings_obj:obj()) instead of a #we{}.
+-define(IS_ANY_LIGHT2(Light), (Light =/= none)).
+-define(IS_LIGHT2(Light), (Light =/= none andalso element(2, Light) =/= area)).
+-define(IS_AREA_LIGHT2(Light), (Light =/= none andalso element(2, Light) =:= area)).
+
 %% Edge in a winged-edge object.
 %%
 %%                \       /           
