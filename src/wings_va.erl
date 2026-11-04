@@ -23,7 +23,8 @@
          remove/2,remove/3,renumber/2,merge/2,gc/1,any_update/2,
          uv_move_data/2,uv_move/3,corners/2,uv_wedge/3,uv_wedge_delta/2,uv_class/3,uv_class_color/1,uv_set/3,
          wall_uv/2,wall_uv_ring/2,wall_uv_bridge/3,wall_uv_strips/3,flat_wall_uv/2,
-    seam_strips/2,seam_strip_uv/2,lift_wall_uv/3,restore_corners/4]).
+    seam_strips/2,seam_strip_uv/2,lift_wall_uv/3,restore_corners/4,
+    follow_uvs/1]).
 
 -include("wings.hrl").
 
@@ -48,6 +49,9 @@
 -eqwalizer({nowarn_function, remove/2}).
 -eqwalizer({nowarn_function, set_color/3}).
 -eqwalizer({nowarn_function, set_vtx_face_uvs/4}).
+-eqwalizer({nowarn_function, uv_move_class/3}).
+-eqwalizer({nowarn_function, uv_set/3}).
+-eqwalizer({nowarn_function, wall_set_corner/5}).
 
 %% The attributes of a vertex on one side of an edge: an improper list
 %% [Color|UV], where either part can be 'none', or 'none' for neither.
@@ -57,6 +61,11 @@
 -type uv() :: uv_coords() | 'none'.
 -type uv_coords() :: {float(),float()}.
 -type side() :: 'left'|'right'|face_num().
+
+%% The mapping of a corner, see uv_move_data/2: {E1,E2,Ka,Kb,DU1,DU2}.
+-type wedge() :: {e3d_vec:vector(),e3d_vec:vector(),
+                  e3d_vec:vector(),e3d_vec:vector(),
+                  {float(),float()},{float(),float()}}.
 
 -type edge_num() :: wings_edge:edge_num().
 -type face_num() :: wings_face:face_num().
@@ -104,14 +113,23 @@ any_colors(#we{lv=none,rv=none}) -> false;
 any_colors(#we{lv=Lva,rv=Rva}) ->
     any_colors_1(Lva) orelse any_colors_1(Rva).
 
-%% any_uvs(We) -> true|false.
-%%  Find out whether We has any vertex colors.
+%% any_uvs(We | St) -> true|false.
+%%  Find out whether We (or a selected object of St) has any UVs.
 %%
--spec any_uvs(#we{}) -> boolean().
+-spec any_uvs(#we{} | #st{}) -> boolean().
+any_uvs(#st{}=St) ->
+    wings_sel:fold(fun(_, We, Any) -> Any orelse any_uvs(We) end, false, St);
 any_uvs(#we{lv=none,rv=none}) -> false;
 any_uvs(#we{lv=Lva,rv=Rva}) ->
     any_uvs_1(Lva) orelse any_uvs_1(Rva).
 
+%% follow_uvs(We) -> true|false.
+%%  Find out whether the UVs of We should follow the changes of the geometry,
+%%  i.e. the preference update_uv is on and We has UVs.
+%%
+-spec follow_uvs(#we{}) -> boolean().
+follow_uvs(We) ->
+    wings_pref:get_value(update_uv) andalso any_uvs(We).
 
 %% face_attr(What, Face, We) -> [Attribute]
 %%  Return vertex attributes for all vertices in the face.
@@ -1121,7 +1139,7 @@ corners(V, We) ->
 %% uv_wedge(V, Face, We) -> Wedge | none
 %%  The wedge (see uv_move_data/2) of the corner of vertex V in Face.
 %%  It is none if the corner has no UV coordinates or is degenerate.
--spec uv_wedge(vertex_num(), face_num(), #we{}) -> tuple() | 'none'.
+-spec uv_wedge(vertex_num(), face_num(), #we{}) -> wedge() | 'none'.
 uv_wedge(V, Face, #we{es=Etab,vp=Vtab}=We) ->
     Pos = array:get(V, Vtab),
     Fun = fun(Edge, _, Rec, Acc) ->
@@ -1148,7 +1166,7 @@ uv_wedge(V, Face, #we{es=Etab,vp=Vtab}=We) ->
 
 %% uv_wedge_delta(Wedge, DP) -> {DU,DV}
 %%  The change of UV for a displacement DP of the vertex of the wedge.
--spec uv_wedge_delta(tuple() | 'none', {float(),float(),float()}) ->
+-spec uv_wedge_delta(wedge() | 'none', {float(),float(),float()}) ->
           {float(),float()}.
 uv_wedge_delta(none, _) ->
     {0.0,0.0};
@@ -1291,7 +1309,7 @@ wall_uv_tri(W, F, Sel, Walls, We) ->
 %%  in From (collapsing the edges of the hinge of Lift mixes them up).
 -spec restore_corners(face_num(), [vertex_num()], #we{}, #we{}) -> #we{}.
 restore_corners(Face, Vs, From, We) ->
-    case any_uvs(We) of
+    case follow_uvs(We) of
         false ->
             We;
         true ->
