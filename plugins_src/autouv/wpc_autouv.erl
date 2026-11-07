@@ -757,7 +757,7 @@ command_menu(vertex, X, Y) ->
 	     "selected vertices being North/South pole")}
 	   ] ++ option_menu(),
     wings_menu:popup_menu(X,Y, {auv,vertex}, Menu);
-command_menu(_Mode, X, Y) ->
+command_menu(Mode, X, Y) ->
     ExportMenu = try
                      true = wpc_hlines:init(),
                      [separator, {auv_export_menu(label), export_uv, auv_export_menu(help)}]
@@ -786,7 +786,7 @@ command_menu(_Mode, X, Y) ->
            [{Label0,Cmd0,Help0,CkdTextureSet}] ++
            [{auv_sprite_mode_menu(label),toggle_sprite_mode,auv_sprite_mode_menu(help),CkdSpriteMode}] ++
            ExportMenu ++
-           case _Mode of
+           case Mode of
                {body,_} ->
                    packing_menu();
                _ ->
@@ -3241,9 +3241,6 @@ pack_charts({Method,Ask}, #st{bb=#uvstate{tile=Tile}}) when is_atom(Ask) ->
         _ -> keep
     end;
 
-pack_charts({xp,Param}, _) ->
-    io:format("Packing charts with ~p params...~n", [Param]),
-    keep;
 pack_charts(Param, #st{bb=#uvstate{tile={U,V}}}=St) ->
     Method = case Param of
                  {Method0,_} when is_atom(Method0) -> Method0;
@@ -3386,10 +3383,9 @@ do_pack(Method, Options, #st{sel=Sel0,shapes=Shs0,
                     wings_u:error_msg(lists:flatten(Msg));
                 #{placed := Placed} = Res ->
                     Critical = pack_critical(Method, Res, ChtOnTile, Movable),
-                    St1 = pack_apply(Placed, St0),
-%                    St = select_unpacked_charts(Critical, St1),
+                    St = pack_apply(Placed, St0),
                     pack_unpacked_msg(Critical),
-                    St1
+                    St
 
             end
     end.
@@ -3713,5 +3709,5 @@ pack_save_options(Method, Options) when is_map(Options) ->
     ok.
 
 pack_load_options(Method) ->
-    maps:from_list([{Key,wings_pref:get_value({Method,Key}, Def)} ||
-                       {Key,Def} <- pack_params(Method)]).
+    #{Key => wings_pref:get_value({Method,Key}, Def) ||
+         {Key,Def} <- pack_params(Method)}.
