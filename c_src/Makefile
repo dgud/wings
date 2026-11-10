@@ -57,7 +57,7 @@ ifeq ($(UseMCL),true)
  LIBS = -LD
  DEBUG = -Fd$@.pdb
  CFLAGS += -nologo -Zi -Ox -FS -MP -D__WIN32__
- CXXFLAGS += $(CFLAGS) -EHsc
+ CXXFLAGS += $(CFLAGS) -EHsc -bigobj
 else
  OUT = -o
  OUT_OBJ = -o

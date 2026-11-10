@@ -30,7 +30,7 @@ public:
 
 #define eigen_assert(x) \
  do { \
-   if(!Eigen::internal::copy_bool(x))                          \
+   if(!(x))                             \
      throw nif_error(#x, __FUNCTION__, __FILE__, __LINE__);    \
  } while(false)
 
