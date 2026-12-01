@@ -11,8 +11,8 @@
 %%     $Id$
 
 -module(wpc_rib).
--include_lib("e3d.hrl").
--include_lib("e3d_image.hrl").
+-include("e3d.hrl").
+-include("e3d_image.hrl").
 
 -export([init/0,menu/2,command/2]).
 

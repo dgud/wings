@@ -21,7 +21,7 @@
 
 -export([init/0,menu/2,command/2,intersect_vertex/3]).
 
--include_lib("wpc_intersect.hrl").
+-include("wpc_intersect.hrl").
 -import(lists, [foldl/3,splitwith/2]).
 
 init() ->

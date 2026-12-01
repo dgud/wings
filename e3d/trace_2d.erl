@@ -20,7 +20,7 @@
 -endif.
 
 -include("e3d.hrl").
--include_lib("e3d_image.hrl").
+-include("e3d_image.hrl").
 
 %%%
 %%%
