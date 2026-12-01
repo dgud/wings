@@ -1,5 +1,8 @@
 on:
+    # Only master on push; PR branches are covered by pull_request, which
+    # avoids running every job (incl. the OTP arm64 build) twice per push.
     push:
+      branches: [master]
     pull_request:
 
 concurrency:
@@ -135,5 +138,202 @@ jobs:
           compression-level: 0
           path: wings-*.exe
 
+  # lightOCLSDK.zip (used by the x64 job) has no ARM64 libs, so build the
+  # Khronos headers + ICD loader. Only the import library OpenCL.lib is
+  # needed; OpenCL.dll comes from the GPU driver on the user's machine.
+  build-opencl-windows-arm64:
+    name: Build OpenCL SDK (Windows arm64)
+    runs-on: windows-11-arm
+    env:
+      OPENCL_SDK_TAG: v2026.05.29
+    steps:
+      - name: Cache OpenCL SDK
+        id: opencl-cache
+        uses: actions/cache@v4
+        with:
+          path: OpenCL
+          key: opencl-win-arm64-${{ env.OPENCL_SDK_TAG }}
 
+      - name: Build OpenCL SDK
+        if: steps.opencl-cache.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          git clone --depth 1 --branch %OPENCL_SDK_TAG% --recurse-submodules --shallow-submodules https://github.com/KhronosGroup/OpenCL-SDK.git ocl-sdk || exit /b 1
+          SET VSWHERE="%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+          FOR /F "delims=" %%P IN ('%VSWHERE% -latest -property installationPath') DO (
+            SET "VCVARSALL=%%P\VC\Auxiliary\Build\vcvarsall.bat"
+          )
+          rem vcvarsall puts the Visual Studio bundled cmake and ninja on PATH
+          call "%VCVARSALL%" arm64
+          cmake -S ocl-sdk -B ocl-build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+            -DBUILD_TESTING=OFF -DOPENCL_SDK_BUILD_SAMPLES=OFF ^
+            -DOPENCL_SDK_BUILD_UTILITY_LIBRARIES=OFF -DOPENCL_SDK_BUILD_CLINFO=OFF || exit /b 1
+          cmake --build ocl-build || exit /b 1
+          cmake --install ocl-build --prefix "%CD%\OpenCL" || exit /b 1
+          rem cl's c_src/Makefile links $(OPENCL_DIR)/lib/x64/OpenCL.lib for any
+          rem 64-bit Windows; its WIN_X64 define (64-bit size_t) also holds on ARM64.
+          mkdir OpenCL\lib\x64
+          move OpenCL\lib\OpenCL.lib OpenCL\lib\x64\OpenCL.lib || exit /b 1
+          dumpbin /headers OpenCL\lib\x64\OpenCL.lib | findstr /C:"machine (ARM64)" || exit /b 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencl_win_arm64
+          path: |
+            OpenCL/include
+            OpenCL/lib/x64/OpenCL.lib
+          if-no-files-found: error
+
+  # There is no released Erlang/OTP for Windows on ARM64 (OTP 29 lacks
+  # support), so build OTP master from source. The recipe follows
+  # erlang/otp .github/workflows/reusable-build-windows.yaml (arm64 matrix).
+  build-otp-windows-arm64:
+    name: Build Erlang/OTP (Windows arm64)
+    runs-on: windows-11-arm
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    env:
+      # Pinned OTP master commit; bump deliberately (also invalidates the cache).
+      OTP_REF: d972e3be230f0e5407b145f8452f7740e295cc41
+      UBUNTU_ROOTFS_URL: https://cloud-images.ubuntu.com/wsl/releases/noble/current/ubuntu-noble-wsl-arm64-wsl.rootfs.tar.gz
+    steps:
+      # Only the build scripts are needed; they are also hashed for the key.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: .github/scripts
+
+      # The cache key covers every build input: the OTP commit and the two
+      # scripts, which pin OpenSSL, wxWidgets and WebView2 and hold the
+      # configure/build recipe. Editing anything else in this workflow
+      # reuses the cached OTP.
+      - name: Cache OTP release
+        id: otp-cache
+        uses: actions/cache@v4
+        with:
+          path: otp-release
+          key: otp-win-arm64-release-${{ env.OTP_REF }}-${{ hashFiles('.github/scripts/build-otp-win-arm64*') }}
+
+      - name: Install WSL1 + Ubuntu arm64
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: .github/scripts/setup-wsl-arm64.ps1 "$env:UBUNTU_ROOTFS_URL"
+
+      - name: Install WSL dependencies
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        run: apt update && apt install -y make
+
+      - name: Build OpenSSL and wxWidgets dependencies
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: .github/scripts/build-otp-win-arm64-deps.ps1
+
+      # Extract natively on NTFS; WSL tar is much slower across the boundary.
+      - name: Download OTP source
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          curl.exe --fail -sSL -o otp.tar.gz "https://github.com/erlang/otp/archive/$env:OTP_REF.tar.gz"
+          if ($LASTEXITCODE -ne 0) { throw "Downloading OTP source failed" }
+          tar.exe -xzf otp.tar.gz
+          Rename-Item "otp-$env:OTP_REF" otp
+
+      - name: Compile Erlang
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/build-otp-win-arm64.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otp_win_arm64_release
+          path: otp-release
+          if-no-files-found: error
+
+  build-windows-arm64:
+    name: Build Wings3D (Windows arm64)
+    needs: [build-otp-windows-arm64, build-opencl-windows-arm64]
+    runs-on: windows-11-arm
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    env:
+      UBUNTU_ROOTFS_URL: https://cloud-images.ubuntu.com/wsl/releases/noble/current/ubuntu-noble-wsl-arm64-wsl.rootfs.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install WSL1 + Ubuntu arm64
+        shell: pwsh
+        run: .github/scripts/setup-wsl-arm64.ps1 "$env:UBUNTU_ROOTFS_URL"
+
+      - name: Install NSIS
+        shell: cmd
+        run: |
+          choco install nsis --version 3.11.0
+
+      # Windows arm64 erlang built by build-otp-windows-arm64. Install.exe -s
+      # creates bin\ and erl.ini (absolute paths) in the unpacked location.
+      - uses: actions/download-artifact@v4
+        with:
+          name: otp_win_arm64_release
+          path: otp_win
+
+      - name: Install Windows erlang
+        shell: pwsh
+        run: |
+          & .\otp_win\Install.exe -s
+          if ($LASTEXITCODE -ne 0) { throw "Install.exe failed: $LASTEXITCODE" }
+          & .\otp_win\bin\erl.exe -noshell -eval "io:format(""~s~n"", [erlang:system_info(system_version)]), halt()."
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opencl_win_arm64
+          path: OpenCL
+
+      - name: Prepare WSL for compilation
+        env:
+          # Prebuilt Linux OTP from Hex, for rebar3 and escript in WSL;
+          # SHA-256 from the builds.txt next to the tarball.
+          BOB_OTP_URL: https://builds.hex.pm/builds/otp/arm64/ubuntu-24.04/OTP-29.0.tar.gz
+          BOB_OTP_SHA256: 49e57d55e25d1e8c98e0b7f633018b7d8f196a0eed302dd744c27ac467f7bc7b
+          WSLENV: BOB_OTP_URL:BOB_OTP_SHA256
+        run: |
+          apt update && apt install -y make unzip wget git file libssl-dev
+          mkdir bin
+          wget -q -O bin/rebar3 https://github.com/erlang/rebar3/releases/download/3.27.0/rebar3
+          chmod +x bin/rebar3
+          wget -q -O otp.tgz "$BOB_OTP_URL"
+          echo "$BOB_OTP_SHA256  otp.tgz" | sha256sum --check
+          tar zxf otp.tgz
+          mv OTP-* otp_linux
+          (cd otp_linux && ./Install -minimal "$PWD")
+          otp_linux/bin/erl -noshell -eval 'io:format("Linux OTP ~s ~s~n", [erlang:system_info(otp_release), erlang:system_info(system_architecture)]), halt().'
+
+      - name: Build wings
+        run: |
+          export WINGS_DIR_WSL=`pwd`
+          export WINGS_DIR_WIN=`wslpath -m $WINGS_DIR_WSL`
+          export OPENCL_DIR=$WINGS_DIR_WIN/OpenCL
+          export MAKEFLAGS=-j$(($(nproc) + 2))
+          echo "nproc=$(nproc) MAKEFLAGS=$MAKEFLAGS"
+          #
+          #  Setup paths to find cl.exe and msw LIBS and INCLUDES
+          #
+          cd /mnt/c
+          eval `cmd.exe /c "$WINGS_DIR_WIN/win32/SetupWSLcross.bat" arm64`
+          cd $WINGS_DIR_WSL
+          #
+          export NSIS_DIR="/mnt/c/Program Files (x86)/NSIS"
+          export PATH=$WINGS_DIR_WSL/otp_linux/bin:$PATH:$WINGS_DIR_WSL/otp_win/bin:$WINGS_DIR_WSL/bin:"$NSIS_DIR"
+          make
+          export WINGS_VCREDIST_IGNORE_VSN=1
+          make win32
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wings_win_arm64_installer
+          compression-level: 0
+          path: wings-*.exe
+          if-no-files-found: error
 

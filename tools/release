@@ -170,34 +170,56 @@ unix_release(BuildRoot, WingsVsn) ->
     ok.
 
 win_release(Root, WingsVsn) ->
-    BitSize = case is_wslcross() of
-                  true ->  %% We use the native erlang to decide bitsize
-                      WsStr = os_erl("-eval \"erlang:display(erlang:system_info(wordsize))\" -run erlang halt"),
-                      {WS, _} = string:to_integer(WsStr),
-                      WS*8;
-                  _ ->
-                      erlang:system_info(wordsize)*8
-              end,
-    release_otp(Root, BitSize),
-    {VcFile, VcVersion} = setup_vcredist(BitSize, Root),
+    Target = win_target(),
+    io:format("Windows target: ~p~n", [Target]),
+    release_otp(Root, Target),
+    {VcFile, VcVersion} = setup_vcredist(Target, Root),
     WinDir = filename:join(lib_dir(wings), "win32"),
     set_cwd(WinDir),
-    WinFiles = [nsi_file(BitSize), "Wings3D.exe", "wings.ico",
+    WinFiles = [nsi_file(Target), "Wings3D.exe", "wings.ico",
 		"install.ico", "uninstall.ico"],
     [copy(File, Root) || File <- WinFiles],
-    check_build_target("Wings3D.exe", BitSize),
+    check_build_target("Wings3D.exe", Target),
     convert_script(Root),
     set_cwd(Root),
     run("makensis.exe", ["/DREDIST_DLL_VERSION="++VcVersion,
                          "/DREDIST_INSTALLER="++VcFile,
                          "/DWINGS_VERSION="++WingsVsn,
-                         nsi_file(BitSize)]),
+                         "/DARCH="++atom_to_list(Target),
+                         nsi_file(Target)]),
     ok.
 
-setup_vcredist(BitSize, Root) ->
-    Vsn = case BitSize of
-              32 -> ?WIN32_VCREDIST_VERSION;
-              64 -> ?WIN64_VCREDIST_VERSION
+%% Windows target: x86 | x64 | arm64.
+%% Wings is not cross built, so the target is the host.  With WSLcross
+%% this escript runs in the (native arch) Linux erlang inside WSL, so
+%% its system_architecture tells the CPU; the Windows erl.exe tells
+%% the word size (a 32-bit erl.exe on a 64-bit host means x86).
+win_target() ->
+    WordSize = case is_wslcross() of
+                   true ->
+                       WsStr = os_erl("-eval \"erlang:display(erlang:system_info(wordsize))\" -run erlang halt"),
+                       {WS, _} = string:to_integer(WsStr),
+                       WS;
+                   false ->
+                       erlang:system_info(wordsize)
+               end,
+    Arch = case is_wslcross() of
+               true -> erlang:system_info(system_architecture);
+               false -> os:getenv("PROCESSOR_ARCHITECTURE", "")
+           end,
+    IsArm = lists:prefix("aarch64", Arch) orelse
+        string:equal(Arch, "ARM64", true),
+    case WordSize of
+        4 -> x86;
+        8 when IsArm -> arm64;
+        8 -> x64
+    end.
+
+setup_vcredist(Target, Root) ->
+    Vsn = case Target of
+              x86 -> ?WIN32_VCREDIST_VERSION;
+              x64 -> ?WIN64_VCREDIST_VERSION;
+              arm64 -> ?WIN64_VCREDIST_VERSION
           end,
 
     VCRedistEnv = os:getenv("WINGS_VCREDIST"),
@@ -206,7 +228,7 @@ setup_vcredist(BitSize, Root) ->
             false ->
                 case os:getenv("VCToolsRedistDir") of
                     false -> fatal("No WINGS_VCREDIST in env", []);
-                    RedistDir -> select_redist(RedistDir, BitSize)
+                    RedistDir -> select_redist(RedistDir, Target)
                 end;
             _ -> VCRedistEnv
         end,
@@ -243,10 +265,11 @@ setup_vcredist(BitSize, Root) ->
     copy(File, Root),
     {File, lists:flatten(lists:join(".", VcVsn))}.
 
-select_redist(Dir, BitSize) ->
-    Files = case BitSize of
-                32 -> ["vcredist_x86.exe", "vc_redist.x86.exe"];
-                64 -> ["vcredist_x64.exe", "vc_redist.x64.exe"]
+select_redist(Dir, Target) ->
+    Files = case Target of
+                x86 -> ["vcredist_x86.exe", "vc_redist.x86.exe"];
+                x64 -> ["vcredist_x64.exe", "vc_redist.x64.exe"];
+                arm64 -> ["vcredist_arm64.exe", "vc_redist.arm64.exe"]
             end,
     Check = fun(FileName, Fs) ->
                     File = filename:join(Dir, FileName),
@@ -268,8 +291,8 @@ redist_version_ok([Major, Minor, Release, Build], [Major, Minor, ReqRel, ReqBuil
 redist_version_ok(Current, Required) ->
     fatal("Wrong VCREDIST version: ~p (~p)~n", [Current, Required]).
 
-nsi_file(32) -> "wings.nsi";
-nsi_file(64) -> "wings64.nsi".
+nsi_file(x86) -> "wings.nsi";
+nsi_file(_) -> "wings64.nsi".  %% x64 and arm64 (ARCH define)
 
 %% wsl_path([$/|Rest]) ->
 %%     "\\\\\\\\" ++ wsl_path(Rest);
@@ -295,10 +318,10 @@ convert_script(Root) ->
     ok = file:rename(filename:join([Root, bin, Escript]),
                      filename:join(Root, Convert)).
 
-release_otp(TargetDir0, BitSize) ->
+release_otp(TargetDir0, Arch) ->
     TargetDir = filename:absname(TargetDir0),
     Lib = filename:join(TargetDir, "lib"),
-    [copy_app(App, Lib, BitSize) || App <- wings_apps()],
+    [copy_app(App, Lib, Arch) || App <- wings_apps()],
     copy_erts(TargetDir),
     ok.
 
@@ -353,7 +376,7 @@ copy_erts(TargetDir, {BinExecFiles, ErtsExecFiles}) ->
     copy("no_dot_erlang.boot", TargetBin),
     ok.
 
-copy_app(App0, Lib, BitSize) ->
+copy_app(App0, Lib, Arch) ->
     AppDir = lib_dir(App0),
     io:format("\r\nCOPY ~p from ~p\r\n",[App0, AppDir]),
     set_cwd(AppDir),
@@ -371,14 +394,14 @@ copy_app(App0, Lib, BitSize) ->
 				Res = filelib:wildcard(Wc) ++ Acc,
 				Res
 			end, [], Wcs),
-    _ = [copy(File, Lib, BitSize) || File <- Files],
+    _ = [copy(File, Lib, Arch) || File <- Files],
     fix_app_version(App0, Lib),
     ok.
 
 copy(S, T) ->
     copy(S, T, undefined).
 
-copy(Source, Target0, BitSize) ->
+copy(Source, Target0, Arch) ->
     Target = filename:join(Target0, Source),
     ok = filelib:ensure_dir(Target),
     try
@@ -409,7 +432,7 @@ copy(Source, Target0, BitSize) ->
 			ok;
 		    _ ->
 			%% Strip all executable files.
-                        check_build_target(Target, BitSize),
+                        check_build_target(Target, Arch),
 			strip(Target)
 		end
 	end
@@ -533,11 +556,14 @@ wings_apps() ->
     [cl,kernel,stdlib,wings,wx,xmerl,compiler].
 
 check_build_target(_File, undefined) -> true;
-check_build_target(File, Bits) ->
-    case re:run(os:cmd("file " ++ File), "x86-64")  of
-        {match, _} when Bits =:= 64 -> true;
-        nomatch when Bits =:= 32 -> true;
-        _ -> error({badtarget, Bits, File})
+check_build_target(File, Target) ->
+    Info = os:cmd("file " ++ File),
+    Is = fun(RE) -> re:run(Info, RE, [caseless]) =/= nomatch end,
+    case {Is("x86-64"), Is("aarch64|arm64")} of
+        {true, false} when Target =:= x64 -> true;
+        {false, true} when Target =:= arm64 -> true;
+        {false, false} when Target =:= x86 -> true;
+        _ -> error({badtarget, Target, File})
     end.
 
 os_type() ->
