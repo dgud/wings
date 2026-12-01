@@ -19,6 +19,7 @@
 -import(lists, [sort/1,reverse/1,foldl/3,any/2,keymember/3,keyfind/3]).
 
 -define(WINGS_HEADER, "#!WINGS-1.0\r\n\032\04").
+-define(FOUR_GB, 4294967295). % near 4GB limit for Wings files.
 
 %% Load a wings file.
 
@@ -1282,10 +1283,19 @@ export(Name, OnlySel, St0) ->
     Props5 = export_pst(St#st.pst,Props4),
     Props  = [{scene_prefs,wings_pref:get_scene_value()}|Props5],
     Wings = {wings,2,{Shs,Materials,Props}},
-    wings_pb:update(0.6, ?__(5,"compressing")),
-    Bin = term_to_binary(Wings, [compressed]),
-    wings_pb:update(0.9, ?__(6,"writing file")),
-    wings_pb:done(write_file(Name, Bin)).
+    BufSize = erlang:external_size(Wings),
+    if BufSize >= ?FOUR_GB ->
+        wings_pb:done(),
+        Str = ?__(7,"File too large to save.\n"
+                    "Check if you have any internal images in the model.\n"
+                    "Wings cannot save files larger than 4 GB."),
+        {error, Str};
+    true ->
+        wings_pb:update(0.6, ?__(5,"compressing")),
+        Bin = term_to_binary(Wings, [compressed]),
+        wings_pb:update(0.9, ?__(6,"writing file")),
+        wings_pb:done(write_file(Name, Bin))
+    end.
 
 remove_lights(#st{sel=Sel0,shapes=Shs0}=St) ->
     Shs1 = foldl(fun(We, A) when ?IS_ANY_LIGHT(We) -> A;
