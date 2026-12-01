@@ -24,7 +24,7 @@
 
 -export([init/0,menu/2,command/2]).
 
--include_lib("wpc_intersect.hrl").
+-include("wpc_intersect.hrl").
 -import(lists, [any/2,member/2]).
 
 init() ->

@@ -12,7 +12,18 @@
 #     $Id: wings.nsi,v 1.7 2004/10/27 06:32:35 bjorng Exp $
 #
 
-Name "Wings 3D (x64) ${WINGS_VERSION}"
+; ARCH is x64 (default) or arm64, passed by tools/release as /DARCH=...
+!ifndef ARCH
+  !define ARCH "x64"
+!endif
+; WinSxS directory prefix used when looking for the VC runtime
+!if "${ARCH}" == "arm64"
+  !define SXS_PREFIX "arm64"
+!else
+  !define SXS_PREFIX "amd64"
+!endif
+
+Name "Wings 3D (${ARCH}) ${WINGS_VERSION}"
 
 !include "x64.nsh"
 !include "MUI.nsh"
@@ -22,7 +33,7 @@ Var STARTMENU_FOLDER
 Var MYTEMP
 
 ; General
-OutFile "../wings-x64-${WINGS_VERSION}.exe"
+OutFile "../wings-${ARCH}-${WINGS_VERSION}.exe"
 
 ; Folder selection page
 InstallDir "$PROGRAMFILES64\wings3d_${WINGS_VERSION}"
@@ -195,20 +206,20 @@ SectionEnd
 Section "Desktop shortcut" SecWingsClutterDesktop
   SetShellVarContext All
   ClearErrors
-  CreateShortCut "$DESKTOP\Wings 3D (x64) ${WINGS_VERSION}.lnk" "$INSTDIR\Wings3D.exe"
+  CreateShortCut "$DESKTOP\Wings 3D (${ARCH}) ${WINGS_VERSION}.lnk" "$INSTDIR\Wings3D.exe"
   IfErrors 0 continue_create
   SetShellVarContext current
-  CreateShortCut "$DESKTOP\Wings 3D (x64) ${WINGS_VERSION}.lnk" "$INSTDIR\Wings3D.exe"
+  CreateShortCut "$DESKTOP\Wings 3D (${ARCH}) ${WINGS_VERSION}.lnk" "$INSTDIR\Wings3D.exe"
 continue_create:
 SectionEnd
 
 Section "QuickLaunch shortcut" SecWingsClutterQuickLaunch
   SetShellVarContext All
   ClearErrors
-  CreateShortCut "$QUICKLAUNCH\Wings 3D (x64) ${WINGS_VERSION}.lnk" "$INSTDIR\Wings3D.exe"
+  CreateShortCut "$QUICKLAUNCH\Wings 3D (${ARCH}) ${WINGS_VERSION}.lnk" "$INSTDIR\Wings3D.exe"
   IfErrors 0 continue_create
   SetShellVarContext current
-  CreateShortCut "$QUICKLAUNCH\Wings 3D (x64) ${WINGS_VERSION}.lnk" "$INSTDIR\Wings3D.exe"
+  CreateShortCut "$QUICKLAUNCH\Wings 3D (${ARCH}) ${WINGS_VERSION}.lnk" "$INSTDIR\Wings3D.exe"
 continue_create:
 SectionEnd
 SubSectionEnd
@@ -264,6 +275,7 @@ FunctionEnd
 
 Section Uninstall
   Delete "$INSTDIR\vcredist_x64.exe"
+  Delete "$INSTDIR\${REDIST_INSTALLER}"
   Delete "$INSTDIR\AUTHORS"
   Delete "$INSTDIR\license.terms"
   Delete "$INSTDIR\Wings3D.exe"
@@ -337,7 +349,7 @@ Function .onInit
    Var /GLOBAL redistdllname
    
    SectionGetFlags 0 $MYTEMP
-   StrCpy $archprefix "amd64"
+   StrCpy $archprefix "${SXS_PREFIX}"
    StrCpy $sysnativedir "$WINDIR\sysnative"
    StrCpy $redistdllname "VCRUNTIME140.dll"
    IfFileExists $sysnativedir\$redistdllname MaybeFoundInSystemLbl

@@ -1,6 +1,12 @@
 on:
+    # Only master and release tags on push; PR branches are covered by
+    # pull_request, which avoids running every job twice per push.
     push:
+      branches: [master]
+      tags: ['v*']
     pull_request:
+    # Manual run, e.g. to refresh the nightly pre-release from master.
+    workflow_dispatch:
 
 concurrency:
   group: ci-${{github.actor}}-${{github.head_ref || github.run_number}}-${{github.ref}}-build
@@ -11,10 +17,11 @@ jobs:
     name:  Build Wings3D (ubuntu)
     runs-on: ubuntu-latest
     steps:
-      # Fetch the commits and hopefully get nice version via git describe
+      # Full history with tags so WINGS-VERSION-GEN's git describe works;
+      # with fetch-depth 1 the version falls back to 2.3.x.y.WINGS.
       - uses: actions/checkout@v4
         with:
-         fetch-depth: 1
+         fetch-depth: 0
 
       - uses: erlef/setup-beam@v1
         with:
@@ -54,7 +61,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0  # tags for git describe (version)
 
       - name: Download win32 Erlang
         shell: cmd
@@ -80,18 +87,23 @@ jobs:
              sudo apt-get update
              sudo apt-get install -y unzip build-essential zlib1g-dev libncurses5-dev libssl-dev
 
-      - name: Build erlang in WSLenv and fetch OpenCL lib
+      - name: Install Linux erlang in WSLenv and fetch OpenCL lib
+        env:
+          # Prebuilt OTP from Hex (the builds erlef/setup-beam uses); the
+          # SHA-256 is the 4th column of the builds.txt next to the tarball.
+          BOB_OTP_URL: https://builds.hex.pm/builds/otp/amd64/ubuntu-22.04/OTP-29.0.tar.gz
+          BOB_OTP_SHA256: 25bdee0dd73d5856d3e6046bba982a0ce9516b7b2828350d6a19a4990f0a328f
+          WSLENV: BOB_OTP_URL:BOB_OTP_SHA256
         run: |
              #
              # We need (a recent) erlang (for rebar3)
              #
-             wget -q -O otp.tgz https://github.com/erlang/otp/releases/download/OTP-29.0/otp_src_29.0.tar.gz
+             wget -q -O otp.tgz "$BOB_OTP_URL"
+             echo "$BOB_OTP_SHA256  otp.tgz" | sha256sum --check
              tar zxf otp.tgz
-             mv otp_src_* otp_src
-             cd otp_src
-             export MAKEFLAGS=-j$(($(nproc) + 2))
-             ./configure --without-wx --without-debugger -without-et && make
-             cd ..
+             mv OTP-* otp_src
+             (cd otp_src && ./Install -minimal "$PWD")
+             otp_src/bin/erl -noshell -eval 'io:format("Linux OTP ~s~n", [erlang:system_info(otp_release)]), halt().'
              #
              # wings need opencl libs and headers
              #
@@ -104,6 +116,9 @@ jobs:
       - name: Build wings
         run: |
              echo PWD: `pwd`
+             # WSL git may see the Windows checkout as foreign-owned and
+             # then git describe fails (placeholder version).
+             git config --global --add safe.directory '*'
              export WINGS_DIR_WSL=`pwd`
              export WINGS_DIR_WIN=`wslpath -m $WINGS_DIR_WSL`
              export OPENCL_DIR=$WINGS_DIR_WIN/OpenCL
@@ -130,5 +145,329 @@ jobs:
           compression-level: 0
           path: wings-*.exe
 
+  # lightOCLSDK.zip (used by the x64 job) has no ARM64 libs, so build the
+  # Khronos headers + ICD loader. Only the import library OpenCL.lib is
+  # needed; OpenCL.dll comes from the GPU driver on the user's machine.
+  build-opencl-windows-arm64:
+    name: Build OpenCL SDK (Windows arm64)
+    runs-on: windows-11-arm
+    env:
+      OPENCL_SDK_TAG: v2026.05.29
+    steps:
+      - name: Cache OpenCL SDK
+        id: opencl-cache
+        uses: actions/cache@v4
+        with:
+          path: OpenCL
+          key: opencl-win-arm64-${{ env.OPENCL_SDK_TAG }}
 
+      - name: Build OpenCL SDK
+        if: steps.opencl-cache.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          git clone --depth 1 --branch %OPENCL_SDK_TAG% --recurse-submodules --shallow-submodules https://github.com/KhronosGroup/OpenCL-SDK.git ocl-sdk || exit /b 1
+          SET VSWHERE="%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+          FOR /F "delims=" %%P IN ('%VSWHERE% -latest -property installationPath') DO (
+            SET "VCVARSALL=%%P\VC\Auxiliary\Build\vcvarsall.bat"
+          )
+          rem vcvarsall puts the Visual Studio bundled cmake and ninja on PATH
+          call "%VCVARSALL%" arm64
+          cmake -S ocl-sdk -B ocl-build -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+            -DBUILD_TESTING=OFF -DOPENCL_SDK_BUILD_SAMPLES=OFF ^
+            -DOPENCL_SDK_BUILD_UTILITY_LIBRARIES=OFF -DOPENCL_SDK_BUILD_CLINFO=OFF || exit /b 1
+          cmake --build ocl-build || exit /b 1
+          cmake --install ocl-build --prefix "%CD%\OpenCL" || exit /b 1
+          rem cl's c_src/Makefile links $(OPENCL_DIR)/lib/x64/OpenCL.lib for any
+          rem 64-bit Windows; its WIN_X64 define (64-bit size_t) also holds on ARM64.
+          mkdir OpenCL\lib\x64
+          move OpenCL\lib\OpenCL.lib OpenCL\lib\x64\OpenCL.lib || exit /b 1
+          dumpbin /headers OpenCL\lib\x64\OpenCL.lib | findstr /C:"machine (ARM64)" || exit /b 1
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opencl_win_arm64
+          path: |
+            OpenCL/include
+            OpenCL/lib/x64/OpenCL.lib
+          if-no-files-found: error
+
+  # There is no released Erlang/OTP for Windows on ARM64 (OTP 29 lacks
+  # support), so build OTP master from source. The recipe follows
+  # erlang/otp .github/workflows/reusable-build-windows.yaml (arm64 matrix).
+  build-otp-windows-arm64:
+    name: Build Erlang/OTP (Windows arm64)
+    runs-on: windows-11-arm
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    env:
+      # Pinned OTP master commit; bump deliberately (also invalidates the cache).
+      OTP_REF: d972e3be230f0e5407b145f8452f7740e295cc41
+      UBUNTU_ROOTFS_URL: https://cloud-images.ubuntu.com/wsl/releases/noble/current/ubuntu-noble-wsl-arm64-wsl.rootfs.tar.gz
+    steps:
+      # Only the build scripts are needed; they are also hashed for the key.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: .github/scripts
+
+      # The cache key covers every build input: the OTP commit and the two
+      # scripts, which pin OpenSSL, wxWidgets and WebView2 and hold the
+      # configure/build recipe. Editing anything else in this workflow
+      # reuses the cached OTP.
+      - name: Cache OTP release
+        id: otp-cache
+        uses: actions/cache@v4
+        with:
+          path: otp-release
+          key: otp-win-arm64-release-${{ env.OTP_REF }}-${{ hashFiles('.github/scripts/build-otp-win-arm64*') }}
+
+      - name: Install WSL1 + Ubuntu arm64
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: .github/scripts/setup-wsl-arm64.ps1 "$env:UBUNTU_ROOTFS_URL"
+
+      - name: Install WSL dependencies
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        run: apt update && apt install -y make
+
+      - name: Build OpenSSL and wxWidgets dependencies
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: .github/scripts/build-otp-win-arm64-deps.ps1
+
+      # Extract natively on NTFS; WSL tar is much slower across the boundary.
+      - name: Download OTP source
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          curl.exe --fail -sSL -o otp.tar.gz "https://github.com/erlang/otp/archive/$env:OTP_REF.tar.gz"
+          if ($LASTEXITCODE -ne 0) { throw "Downloading OTP source failed" }
+          tar.exe -xzf otp.tar.gz
+          Rename-Item "otp-$env:OTP_REF" otp
+
+      - name: Compile Erlang
+        if: steps.otp-cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/build-otp-win-arm64.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: otp_win_arm64_release
+          path: otp-release
+          if-no-files-found: error
+
+  build-windows-arm64:
+    name: Build Wings3D (Windows arm64)
+    needs: [build-otp-windows-arm64, build-opencl-windows-arm64]
+    runs-on: windows-11-arm
+    defaults:
+      run:
+        shell: wsl-bash {0}
+    env:
+      UBUNTU_ROOTFS_URL: https://cloud-images.ubuntu.com/wsl/releases/noble/current/ubuntu-noble-wsl-arm64-wsl.rootfs.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags for git describe (version)
+
+      - name: Install WSL1 + Ubuntu arm64
+        shell: pwsh
+        run: .github/scripts/setup-wsl-arm64.ps1 "$env:UBUNTU_ROOTFS_URL"
+
+      - name: Install NSIS
+        shell: cmd
+        run: |
+          choco install nsis --version 3.11.0
+
+      # Windows arm64 erlang built by build-otp-windows-arm64. Install.exe -s
+      # creates bin\ and erl.ini (absolute paths) in the unpacked location.
+      - uses: actions/download-artifact@v4
+        with:
+          name: otp_win_arm64_release
+          path: otp_win
+
+      - name: Install Windows erlang
+        shell: pwsh
+        run: |
+          & .\otp_win\Install.exe -s
+          if ($LASTEXITCODE -ne 0) { throw "Install.exe failed: $LASTEXITCODE" }
+          & .\otp_win\bin\erl.exe -noshell -eval "io:format(""~s~n"", [erlang:system_info(system_version)]), halt()."
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: opencl_win_arm64
+          path: OpenCL
+
+      - name: Prepare WSL for compilation
+        env:
+          # Prebuilt Linux OTP from Hex, for rebar3 and escript in WSL;
+          # SHA-256 from the builds.txt next to the tarball.
+          BOB_OTP_URL: https://builds.hex.pm/builds/otp/arm64/ubuntu-24.04/OTP-29.0.tar.gz
+          BOB_OTP_SHA256: 49e57d55e25d1e8c98e0b7f633018b7d8f196a0eed302dd744c27ac467f7bc7b
+          WSLENV: BOB_OTP_URL:BOB_OTP_SHA256
+        run: |
+          apt update && apt install -y make unzip wget git file libssl-dev
+          mkdir bin
+          wget -q -O bin/rebar3 https://github.com/erlang/rebar3/releases/download/3.27.0/rebar3
+          chmod +x bin/rebar3
+          wget -q -O otp.tgz "$BOB_OTP_URL"
+          echo "$BOB_OTP_SHA256  otp.tgz" | sha256sum --check
+          tar zxf otp.tgz
+          mv OTP-* otp_linux
+          (cd otp_linux && ./Install -minimal "$PWD")
+          otp_linux/bin/erl -noshell -eval 'io:format("Linux OTP ~s ~s~n", [erlang:system_info(otp_release), erlang:system_info(system_architecture)]), halt().'
+
+      - name: Build wings
+        run: |
+          git config --global --add safe.directory '*'
+          export WINGS_DIR_WSL=`pwd`
+          export WINGS_DIR_WIN=`wslpath -m $WINGS_DIR_WSL`
+          export OPENCL_DIR=$WINGS_DIR_WIN/OpenCL
+          export MAKEFLAGS=-j$(($(nproc) + 2))
+          echo "nproc=$(nproc) MAKEFLAGS=$MAKEFLAGS"
+          #
+          #  Setup paths to find cl.exe and msw LIBS and INCLUDES
+          #
+          cd /mnt/c
+          eval `cmd.exe /c "$WINGS_DIR_WIN/win32/SetupWSLcross.bat" arm64`
+          cd $WINGS_DIR_WSL
+          #
+          export NSIS_DIR="/mnt/c/Program Files (x86)/NSIS"
+          export PATH=$WINGS_DIR_WSL/otp_linux/bin:$PATH:$WINGS_DIR_WSL/otp_win/bin:$WINGS_DIR_WSL/bin:"$NSIS_DIR"
+          make
+          export WINGS_VCREDIST_IGNORE_VSN=1
+          make win32
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wings_win_arm64_installer
+          compression-level: 0
+          path: wings-*.exe
+          if-no-files-found: error
+
+  # macOS build, published only in the nightly pre-release. Official
+  # macOS releases are signed and notarized by hand, so the tag release
+  # does not include this dmg. erlef/setup-beam uses erlef/otp_builds on
+  # macOS, which links OpenSSL and wxWidgets statically, so the bundled
+  # erts has no Homebrew dependencies.
+  build-macos:
+    name: Build Wings3D (macOS arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags for git describe (version)
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '29.0'
+          rebar3-version: '3.27.0'
+
+      - name: Wings build
+        run: MAKEFLAGS=-j$(($(sysctl -n hw.ncpu) + 2)) make
+
+      # Ad-hoc signature: no Developer ID on CI, and arm64 macOS will not
+      # run unsigned code. Not notarized, so Gatekeeper warns on first start.
+      - name: Build dmg
+        env:
+          WINGS_CODESIGN_IDENTITY: '-'
+        run: make macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wings_macos_arm64
+          compression-level: 0
+          path: wings-*-macos-*.dmg
+          if-no-files-found: error
+
+  # Publish the installers from the build jobs:
+  #  * push to master   -> rolling pre-release 'nightly' (assets replaced),
+  #                         including the macOS dmg
+  #  * push of tag v*   -> draft release for that tag, published by hand;
+  #                         without the dmg, and not blocked by a macOS failure
+  # PR runs never get here, so only trusted refs can write releases.
+  publish:
+    name: Publish release
+    if: >-
+      !cancelled() &&
+      github.event_name != 'pull_request' &&
+      needs.build.result == 'success' &&
+      needs.build-windows.result == 'success' &&
+      needs.build-windows-arm64.result == 'success' &&
+      ((github.ref == 'refs/heads/master' && needs.build-macos.result == 'success') ||
+       startsWith(github.ref, 'refs/tags/v'))
+    needs: [build, build-windows, build-windows-arm64, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create/edit releases and move the nightly tag
+    concurrency:
+      group: publish-${{ github.ref }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wings_*
+          path: dist
+          merge-multiple: true
+
+      - name: Check installers
+        run: |
+          # Tag releases never ship the CI-built (ad-hoc signed) dmg
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            rm -f dist/*.dmg
+            expected=3
+          else
+            expected=4
+          fi
+          ls -l dist
+          # Guard against the 2.3.x.y.WINGS fallback (no tags in checkout)
+          if ls dist | grep -q '2\.3\.x\.y'; then
+            echo "::error::Placeholder version in installer names"; exit 1
+          fi
+          test "$(ls dist | wc -l)" -eq "$expected"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            vsn="${GITHUB_REF_NAME#v}"
+            for f in dist/*; do
+              case "$f" in
+                *"-$vsn-"*|*"-$vsn.exe") ;;
+                *) echo "::error::$f does not match tag $GITHUB_REF_NAME"; exit 1 ;;
+              esac
+            done
+          fi
+
+      - name: Update nightly pre-release
+        if: github.ref == 'refs/heads/master'
+        run: |
+          # Move (or create) the lightweight tag 'nightly' to this commit
+          if gh api "repos/$GH_REPO/git/refs/tags/nightly" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" \
+              -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          else
+            gh api "repos/$GH_REPO/git/refs" \
+              -f ref=refs/tags/nightly -f sha="$GITHUB_SHA" > /dev/null
+          fi
+          notes="Automatic build of master at ${GITHUB_SHA::10} ($(date -u +%Y-%m-%d)).
+          Test builds, not an official release.
+
+          The macOS dmg is ad-hoc signed and not notarized: on first start,
+          right-click Wings3D and choose Open (or remove the quarantine flag)."
+          if gh release view nightly > /dev/null 2>&1; then
+            gh release edit nightly --prerelease --latest=false \
+              --title "Wings3D nightly (master)" --notes "$notes"
+            # File names contain the version, so remove the old assets first
+            gh release view nightly --json assets --jq '.assets[].name' |
+              while read -r a; do gh release delete-asset nightly "$a" -y; done
+          else
+            gh release create nightly --prerelease --latest=false \
+              --title "Wings3D nightly (master)" --notes "$notes"
+          fi
+          gh release upload nightly dist/* --clobber
+
+      - name: Create draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag \
+            --title "Wings3D ${GITHUB_REF_NAME#v}" --generate-notes
