@@ -447,6 +447,7 @@ save_now(Next, #st{file=Name0}=St) ->
 	    maybe_send_action(Next),
 	    {saved,wings_u:caption(St#st{saved=true})};
 	{error,Reason} ->
+        restore_backup(Name),
 	    wings_u:error_msg(?__(1,"Save failed: ") ++ Reason)
     end.
 
@@ -657,6 +658,17 @@ unsaved_filename() ->
 
 backup_filename(File) ->
     File ++ "~".
+
+restore_backup(File) ->
+    case filelib:is_file(File) of
+        true -> ok;
+        false ->
+            Backup = backup_filename(File),
+            case filelib:is_file(Backup) of
+                true -> file:rename(Backup, File);
+                false -> ignore
+            end
+    end.
 
 add_recent(Name) ->
     Base = filename:basename(Name),
