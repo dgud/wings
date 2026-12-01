@@ -4,6 +4,7 @@ rem Usage: eval `cmd.exe /c SetupWSLcross.bat x64`
 
 IF "%~1"=="x86" GOTO search
 IF "%~1"=="x64" GOTO search
+IF "%~1"=="arm64" GOTO search
 
 GOTO badarg
 

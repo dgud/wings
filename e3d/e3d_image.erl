@@ -169,16 +169,16 @@ channel_img(Data, CN, #e3d_image{name=N, extra=X}=Img) ->
 %% Desc: Create a RGBA image from gray image Indata inserted to channel Ch
 %%       the other channels will be white
 expand_channel(r, #e3d_image{type=g8, image=In}=Img) ->
-    RGBA = << <<C:8, -1:24>> || <<C:8>> <= In>>,
+    RGBA = << <<C:8, 16#FFFFFF:24>> || <<C:8>> <= In>>,
     Img#e3d_image{type=r8g8b8a8, bytes_pp=4, name=[], filename=none, extra=[], image=RGBA};
 expand_channel(g, #e3d_image{type=g8, image=In}=Img) ->
-    RGBA = << <<-1:8, C:8, -1:16>> || <<C:8>> <= In>>,
+    RGBA = << <<16#FF:8, C:8, 16#FFFF:16>> || <<C:8>> <= In>>,
     Img#e3d_image{type=r8g8b8a8, bytes_pp=4, name=[], filename=none, extra=[], image=RGBA};
 expand_channel(b, #e3d_image{type=g8, image=In}=Img) ->
-    RGBA = << <<-1:16, C:8, -1:8>> || <<C:8>> <= In>>,
+    RGBA = << <<16#FFFF:16, C:8, 16#FF:8>> || <<C:8>> <= In>>,
     Img#e3d_image{type=r8g8b8a8, bytes_pp=4, name=[], filename=none, extra=[], image=RGBA};
 expand_channel(a, #e3d_image{type=g8, image=In}=Img) ->
-    RGBA = << <<-1:24, C:8>> || <<C:8>> <= In>>,
+    RGBA = << <<16#FFFFFF:24, C:8>> || <<C:8>> <= In>>,
     Img#e3d_image{type=r8g8b8a8, bytes_pp=4, name=[], filename=none, extra=[], image=RGBA}.
 
 
