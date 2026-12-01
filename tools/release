@@ -343,7 +343,13 @@ copy_erts(TargetDir, {BinExecFiles, ErtsExecFiles}) ->
     %% To WINGS/bin
     [copy(File, TargetBin) || File <- BinExecFiles],
     set_cwd(filename:join(Root, "bin")),
-    copy("start.boot", TargetBin),
+    %% Always ship start_clean as start.boot: the build machine's own
+    %% start.boot may be start_sasl (e.g. erlef/otp_builds on macOS), and
+    %% sasl is not part of wings_apps(), so the release would not boot.
+    StartBoot = filename:join(TargetBin, "start.boot"),
+    ok = filelib:ensure_dir(StartBoot),
+    {ok,_} = file:copy("start_clean.boot", StartBoot),
+    ok = file:write_file_info(StartBoot, #file_info{mode=8#444}),
     copy("no_dot_erlang.boot", TargetBin),
     ok.
 
