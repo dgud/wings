@@ -80,18 +80,23 @@ jobs:
              sudo apt-get update
              sudo apt-get install -y unzip build-essential zlib1g-dev libncurses5-dev libssl-dev
 
-      - name: Build erlang in WSLenv and fetch OpenCL lib
+      - name: Install Linux erlang in WSLenv and fetch OpenCL lib
+        env:
+          # Prebuilt OTP from Hex (the builds erlef/setup-beam uses); the
+          # SHA-256 is the 4th column of the builds.txt next to the tarball.
+          BOB_OTP_URL: https://builds.hex.pm/builds/otp/amd64/ubuntu-22.04/OTP-29.0.tar.gz
+          BOB_OTP_SHA256: 25bdee0dd73d5856d3e6046bba982a0ce9516b7b2828350d6a19a4990f0a328f
+          WSLENV: BOB_OTP_URL:BOB_OTP_SHA256
         run: |
              #
              # We need (a recent) erlang (for rebar3)
              #
-             wget -q -O otp.tgz https://github.com/erlang/otp/releases/download/OTP-29.0/otp_src_29.0.tar.gz
+             wget -q -O otp.tgz "$BOB_OTP_URL"
+             echo "$BOB_OTP_SHA256  otp.tgz" | sha256sum --check
              tar zxf otp.tgz
-             mv otp_src_* otp_src
-             cd otp_src
-             export MAKEFLAGS=-j$(($(nproc) + 2))
-             ./configure --without-wx --without-debugger -without-et && make
-             cd ..
+             mv OTP-* otp_src
+             (cd otp_src && ./Install -minimal "$PWD")
+             otp_src/bin/erl -noshell -eval 'io:format("Linux OTP ~s~n", [erlang:system_info(otp_release)]), halt().'
              #
              # wings need opencl libs and headers
              #
