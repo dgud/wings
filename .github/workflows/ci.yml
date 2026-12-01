@@ -345,16 +345,58 @@ jobs:
           path: wings-*.exe
           if-no-files-found: error
 
-  # Publish the installers from the three build jobs:
-  #  * push to master   -> rolling pre-release 'nightly' (assets replaced)
-  #  * push of tag v*   -> draft release for that tag, published by hand
+  # macOS build, published only in the nightly pre-release. Official
+  # macOS releases are signed and notarized by hand, so the tag release
+  # does not include this dmg. erlef/setup-beam uses erlef/otp_builds on
+  # macOS, which links OpenSSL and wxWidgets statically, so the bundled
+  # erts has no Homebrew dependencies.
+  build-macos:
+    name: Build Wings3D (macOS arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags for git describe (version)
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: '29.0'
+          rebar3-version: '3.27.0'
+
+      - name: Wings build
+        run: MAKEFLAGS=-j$(($(sysctl -n hw.ncpu) + 2)) make
+
+      # Ad-hoc signature: no Developer ID on CI, and arm64 macOS will not
+      # run unsigned code. Not notarized, so Gatekeeper warns on first start.
+      - name: Build dmg
+        env:
+          WINGS_CODESIGN_IDENTITY: '-'
+        run: make macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wings_macos_arm64
+          compression-level: 0
+          path: wings-*-macos-*.dmg
+          if-no-files-found: error
+
+  # Publish the installers from the build jobs:
+  #  * push to master   -> rolling pre-release 'nightly' (assets replaced),
+  #                         including the macOS dmg
+  #  * push of tag v*   -> draft release for that tag, published by hand;
+  #                         without the dmg, and not blocked by a macOS failure
   # PR runs never get here, so only trusted refs can write releases.
   publish:
     name: Publish release
     if: >-
+      !cancelled() &&
       github.event_name != 'pull_request' &&
-      (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [build, build-windows, build-windows-arm64]
+      needs.build.result == 'success' &&
+      needs.build-windows.result == 'success' &&
+      needs.build-windows-arm64.result == 'success' &&
+      ((github.ref == 'refs/heads/master' && needs.build-macos.result == 'success') ||
+       startsWith(github.ref, 'refs/tags/v'))
+    needs: [build, build-windows, build-windows-arm64, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create/edit releases and move the nightly tag
@@ -373,12 +415,19 @@ jobs:
 
       - name: Check installers
         run: |
+          # Tag releases never ship the CI-built (ad-hoc signed) dmg
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            rm -f dist/*.dmg
+            expected=3
+          else
+            expected=4
+          fi
           ls -l dist
           # Guard against the 2.3.x.y.WINGS fallback (no tags in checkout)
           if ls dist | grep -q '2\.3\.x\.y'; then
             echo "::error::Placeholder version in installer names"; exit 1
           fi
-          test "$(ls dist | wc -l)" -eq 3
+          test "$(ls dist | wc -l)" -eq "$expected"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             vsn="${GITHUB_REF_NAME#v}"
             for f in dist/*; do
@@ -401,7 +450,10 @@ jobs:
               -f ref=refs/tags/nightly -f sha="$GITHUB_SHA" > /dev/null
           fi
           notes="Automatic build of master at ${GITHUB_SHA::10} ($(date -u +%Y-%m-%d)).
-          Test builds, not an official release."
+          Test builds, not an official release.
+
+          The macOS dmg is ad-hoc signed and not notarized: on first start,
+          right-click Wings3D and choose Open (or remove the quarantine flag)."
           if gh release view nightly > /dev/null 2>&1; then
             gh release edit nightly --prerelease --latest=false \
               --title "Wings3D nightly (master)" --notes "$notes"

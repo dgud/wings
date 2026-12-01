@@ -137,17 +137,37 @@ short_vsn([], _) ->
 codesign(Root) ->
     %% Codesign all executable code in the package with timestamp and
     %% hardened runtime. This is a prerequisite for notarization.
+    %% WINGS_CODESIGN_IDENTITY=- gives an ad-hoc signature (CI nightly
+    %% builds without a Developer ID); arm64 macOS refuses to run
+    %% unsigned code, and strip may invalidate the linker signature.
+    %% Returns true only when the result can be notarized.
+    Identity = os:getenv("WINGS_CODESIGN_IDENTITY", "Developer ID Application"),
     DynLibs = filelib:wildcard(filename:join(Root, "**/*.so")),
     Bin0 = filelib:wildcard(filename:join(Root, "Contents/Resources/bin/*")),
     Bin = [F || F <- Bin0, filename:extension(F) =/= ".boot"],
     WingsConvert = filename:join(Root, "Contents/Resources/wings_convert"),
     ToSign = [WingsConvert] ++ DynLibs ++ Bin,
     Entitlements = "macosx/wings3d.entitlements",
-    run("codesign",
-        ["-s","Developer ID Application",
-         "--timestamp","--options=runtime",
-         "--entitlements",Entitlements | ToSign],
-        true) =:= 0.
+    case Identity of
+        "-" ->
+            %% No --options=runtime: the hardened runtime enables library
+            %% validation, which requires the same Team ID for beam.smp and
+            %% every NIF/driver it loads. Ad-hoc signatures have no Team ID,
+            %% so all dlopen()s would fail. JIT works without the hardened
+            %% runtime, so the allow-jit entitlement is not needed either.
+            Status = run("codesign",
+                         ["-s","-","--force","--timestamp=none" | ToSign],
+                         true),
+            Status =:= 0 orelse fatal("Ad-hoc codesign failed: ~p\n", [Status]),
+            io:format("Ad-hoc signed; not notarized.\n"),
+            false;
+        _ ->
+            run("codesign",
+                ["-s",Identity,
+                 "--timestamp","--options=runtime",
+                 "--entitlements",Entitlements | ToSign],
+                true) =:= 0
+    end.
 
 unix_release(BuildRoot, WingsVsn) ->
     UnixDir = filename:join(lib_dir(wings), "unix"),
