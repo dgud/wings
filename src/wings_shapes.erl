@@ -108,12 +108,12 @@ build_shape(Prefix, Fs, Vs, #st{onext=Oid}=St) ->
 
 tetrahedron(Ask, St) when is_atom(Ask) ->
     Q = [{label_column, [
-	    {?STR(tetrahedron,1,"Edge Length"), {text, 2.0,[{range,{0.001,infinity}}]}}]
+            {?STR(tetrahedron,1,"Edge Length"), {text, 2.0,[{range,{0.001,infinity}}]}}]
 	 },
          wings_shapes_uv:create_uv_dlg(),
 	 transform_obj_dlg()],
   ask(tetrahedron, Ask, Q, St);
-tetrahedron([L,{_,CreateUV}|Transf], St) ->
+tetrahedron([L,{create_uv,CreateUV}|Transf], St) ->
     Xi = L/2.0,
     Hp = sqrt(3.0),
     Li = Xi*Hp,
@@ -132,12 +132,12 @@ tetrahedron([L,{_,CreateUV}|Transf], St) ->
 
 octahedron(Ask, St) when is_atom(Ask) ->
     Q = [{label_column, [
-	{?STR(octahedron,1,"Height"), {text, 2.0,[{range,{0.001,infinity}}]}}]
+        {?STR(octahedron,1,"Height"), {text, 2.0,[{range,{0.001,infinity}}]}}]
 	 },
          wings_shapes_uv:create_uv_dlg(),
 	 transform_obj_dlg()],
     ask(octahedron, Ask, Q, St);
-octahedron([L,{_,CreateUV}|Transf], St) ->
+octahedron([L,{create_uv,CreateUV}|Transf], St) ->
     Fs = [[2,4,0],[4,2,1],[4,3,0],[3,4,1],[5,2,0],[2,5,1],[3,5,0],[5,3,1]],
     Vs0 = [{L,0.0,0.0},{-L,0.0,0.0},{0.0,L,0.0},
 	   {0.0,-L,0.0},{0.0,0.0,L},{0.0,0.0,-L}],
@@ -147,12 +147,12 @@ octahedron([L,{_,CreateUV}|Transf], St) ->
 
 octotoad(Ask, St) when is_atom(Ask) ->
     Q = [{label_column, [
-	{?STR(octotoad,1,"Height"), {text, 2.0,[{range,{0.001,infinity}}]}}]
+        {?STR(octotoad,1,"Height"), {text, 2.0,[{range,{0.001,infinity}}]}}]
 	 },
          wings_shapes_uv:create_uv_dlg(),
 	 transform_obj_dlg()],
     ask(octotoad, Ask, Q, St);
-octotoad([L,{_,CreateUV}|Transf], St) ->
+octotoad([L,{create_uv,CreateUV}|Transf], St) ->
     Fs = [[2,3,1,0],[7,6,4,5],[9,8,0,1],[10,11,3,2],
 	  [12,0,8],[12,14,2,0],[13,9,1],[14,10,2],
 	  [15,3,11],[15,13,1,3],[16,17,5,4],[16,20,12,8],
@@ -181,12 +181,12 @@ octotoad([L,{_,CreateUV}|Transf], St) ->
 
 dodecahedron(Ask, St) when is_atom(Ask) ->
     Q = [{label_column, [
-	    {?STR(dodecahedron,1,"Edge Length"), {text, 1.0,[{range,{0.001,infinity}}]}}
+            {?STR(dodecahedron,1,"Edge Length"), {text, 1.0,[{range,{0.001,infinity}}]}}
 	 ]},
          wings_shapes_uv:create_uv_dlg(),
 	 transform_obj_dlg()],
     ask(dodecahedron, Ask, Q, St);
-dodecahedron([L,{_,CreateUV}|Transf], St) ->
+dodecahedron([L,{create_uv,CreateUV}|Transf], St) ->
 	 Pn = sqrt(5.0),
 	 Phi = (1.0 + Pn)/2.0,
 	 Li = L/2.0 * Phi,
@@ -209,12 +209,12 @@ dodecahedron([L,{_,CreateUV}|Transf], St) ->
 
 icosahedron(Ask, St) when is_atom(Ask) ->
     Q = [{label_column, [
-	    {?STR(icosahedron,1,"Edge Length"), {text,2.0,[{range,{0.001,infinity}}]}}
+            {?STR(icosahedron,1,"Edge Length"), {text,2.0,[{range,{0.001,infinity}}]}}
 	 ]},
          wings_shapes_uv:create_uv_dlg(),
 	 transform_obj_dlg()],
     ask(icosahedron, Ask, Q, St);
-icosahedron([S,{_,CreateUV}|Transf], St) ->
+icosahedron([S,{create_uv,CreateUV}|Transf], St) ->
     T2 = pi()/10.0,
     T4 = 2.0 * T2,
     CT4 = cos(T4),
@@ -279,7 +279,7 @@ cone(Ask, St) when is_atom(Ask) ->
          wings_shapes_uv:create_uv_dlg(),
 	 transform_obj_dlg()],
     ask(cone, Ask, Q, St);
-cone([N,H,Dx,Dy,{_,CreateUV}|Transf], St) ->
+cone([N,H,Dx,Dy,{create_uv,CreateUV}|Transf], St) ->
     Hi = H/2.0,
 	 Di = Dx/2.0,
 	 Dj = Dy/2.0,
@@ -289,14 +289,15 @@ cone([N,H,Dx,Dy,{_,CreateUV}|Transf], St) ->
     Vs0 = C ++ [{0.0,Hi,0.0}],
     Vs = transform_obj(Transf, Vs0),
     Sides = [[N, (I+1) rem N, I] || I <- Ns],
-    Fs = cone_uv_faces(CreateUV, [Lower | Sides], Vs0),
+    Fs = cone_uv_faces(CreateUV, Lower, Sides, Vs0),
     %% The string below is intentionally not translated.
     build_shape("cone", Fs, Vs, St).
-    
+
 %% UV layout: the sides are unfolded as the sector of the cone, the base is
 %% projected beside it.
-cone_uv_faces(false, Fs, _) -> Fs;
-cone_uv_faces(true, [Lower|Sides]=Fs, Vs) ->
+cone_uv_faces(false, Lower, Sides, _) ->
+    [Lower|Sides];
+cone_uv_faces(true, Lower, Sides, Vs) ->
     Vt = list_to_tuple(Vs),
     N = length(Lower),
     Apex = element(N+1, Vt),
@@ -304,8 +305,9 @@ cone_uv_faces(true, [Lower|Sides]=Fs, Vs) ->
     Tris = wings_shapes_uv:fan(Apex, Ps),
     SideUVs = [[A2, Q2, P2] || [A2, P2, Q2] <- Tris],
     BaseUV = [{X,-Z} || {X,_,Z} <- Ps],
-    wings_shapes_uv:pack(Fs, [wings_shapes_uv:island(Sides, SideUVs),
-                              wings_shapes_uv:island([Lower], [BaseUV])]).
+    wings_shapes_uv:pack([Lower|Sides],
+                         [wings_shapes_uv:island(Sides, SideUVs),
+                          wings_shapes_uv:island([Lower], [BaseUV])]).
 
 sphere_circles(Ns, Nl, Xi, Yi) ->
     Delta = pi() / Nl,
@@ -339,7 +341,7 @@ sphere(Ask, St) when is_atom(Ask) ->
          wings_shapes_uv:create_uv_dlg(),
 	 transform_obj_dlg()],
     ask(sphere, Ask, Q, St);
-sphere([Ns,Nl,Xr,Yr,{_,CreateUV}|Transf], St) ->
+sphere([Ns,Nl,Xr,Yr,{create_uv,CreateUV}|Transf], St) ->
     Xi = Xr/2.0,
     Yi = Yr/2.0,
     Vs0 = sphere_circles(Ns, Nl, Xi, Yi) ++ [{0.0, Xi, 0.0}, {0.0, -Xi, 0.0}],
@@ -359,17 +361,13 @@ sphere_uv_faces(true, Fs, Ns, Nl, Vs) ->
     Ks = seq(0, Ns-1),
     Pos = fun(K, N) -> element(N*Ns + (K rem Ns) + 1, Vt) end,
     {Cum, _} = wings_shapes_uv:lengths(Pos, Ns, Rings, false),
-    RingLen =
-        fun(N) ->
-            lists:sum([e3d_vec:dist(Pos(K, N), Pos(K+1, N)) || K <- Ks])
-        end,
     PoleDist =
         fun(Pole, N) ->
             Ds = [e3d_vec:dist(Pole, Pos(K, N)) || K <- Ks],
             DSum = lists:sum(Ds),
             DSum / Ns
         end,
-    W = lists:max([RingLen(N) || N <- seq(0, Rings-1)]),
+    W = lists:max([wings_shapes_uv:ring_len(Pos, Ns, N) || N <- seq(0, Rings-1)]),
     DTop = PoleDist(element(Topi+1, Vt), 0),
     DBot = PoleDist(element(Topi+2, Vt), Rings-1),
     H = DTop + element(Rings, Cum) + DBot,
@@ -377,20 +375,20 @@ sphere_uv_faces(true, Fs, Ns, Nl, Vs) ->
     UVs = [sphere_face_uv(F, Ns, Topi, Pt, H) || F <- Fs],
     wings_shapes_uv:pack(Fs, [wings_shapes_uv:island(Fs, UVs)]).
 
+%% The poles get the U of the middle of their triangle.
 sphere_face_uv(F, Ns, Topi, Pt, H) ->
     Ks = [V rem Ns || V <- F, V < Topi],
     Seam = lists:member(0, Ks) andalso lists:member(Ns-1, Ks),
-    Ctx = {Ns, Topi, Seam, Pt},
-    Us = [U || V <- F, V < Topi, {U,_} <- [sphere_vertex_uv(V, Ctx, 0.0, H)]],
-    USum = lists:sum(Us),
-    UMid = USum / length(Us),
-    [sphere_vertex_uv(V, Ctx, UMid, H) || V <- F].
+    RingPt = fun(V) -> Pt(sphere_wrap(V rem Ns, Ns, Seam), V div Ns) end,
+    Us = [element(1, RingPt(V)) || V <- F, V < Topi],
+    UMid = lists:sum(Us) / length(Us),
+    [sphere_vertex_uv(V, Topi, RingPt, UMid, H) || V <- F].
 
-sphere_vertex_uv(V, {Ns, Topi, Seam, Pt}, _, _) when V < Topi ->
-    Pt(sphere_wrap(V rem Ns, Ns, Seam), V div Ns);
-sphere_vertex_uv(Topi, {_, Topi, _, _}, UMid, H) ->
+sphere_vertex_uv(V, Topi, RingPt, _, _) when V < Topi ->
+    RingPt(V);
+sphere_vertex_uv(Topi, Topi, _, UMid, H) ->
     {UMid, H};
-sphere_vertex_uv(_, _, UMid, _) ->
+sphere_vertex_uv(_, _, _, UMid, _) ->
     {UMid, 0.0}.
 
 sphere_wrap(0, Ns, true) -> Ns;
@@ -406,9 +404,13 @@ grid(Ask, St) when is_atom(Ask) ->
          wings_shapes_uv:create_uv_dlg(),
 	 transform_obj_dlg()],
     ask(grid, Ask, Q, St);
-grid([Rc,Sp,Zp,Ht,{_,CreateUV}|Transf], St) ->
+grid([Rc,Sp,Zp,Ht,{create_uv,CreateUV}|Transf], St) ->
     Vs0 = grid_vertices(Rc,Sp,Zp,Ht),
     Vs = transform_obj(Transf, Vs0),
+    %% The half sizes of the box the grid is mapped on, as wings_shapes_uv:cross/4
+    %% expects them: {X, Y, Z} of the box are the width (X), the depth (Z) and
+    %% the height (Y) of the grid, so that the top of the grid is the front of
+    %% the box. The grid vertices go from -Ht to Ht.
     Fs = grid_uv_faces(CreateUV, grid_faces(Rc), Rc, {Rc*Sp/2, Rc*Zp/2, Ht}),
     %% The string below is intentionally not translated.
     build_shape("grid", Fs, Vs, St).
@@ -423,22 +425,25 @@ grid_vertices(Rc,Sp,Zp,Ht) ->
     VsBot = [{I*Sp/2,-Ht,J*Zp/2} || J <- BotSeq, I <- BotSeq],
     [{I*Sp/2,Ht,J*Zp/2} || J <- TopSeq, I <- TopSeq] ++ VsBot.
 
+%% {East, South, West, North, Bottom, TopFs}: the five single faces and the
+%% faces of the top, kept apart for the UV layout.
 grid_faces(Rc) ->
     TopSeq = seq(0, Rc-1),
     Rsz = Rc+1,
     TopFs = [grid_face(I, J, Rsz) || I <- TopSeq, J <- TopSeq],
     ULv = Rsz*Rsz,
-    Fs0 = [[ULv,ULv+1,ULv+3,ULv+2]|TopFs],	%Add bottom.
-    Fs1 = [[ULv+1,ULv|seq(0, Rsz-1)]|Fs0],	%North
-    Fs2 = [[ULv,ULv+2|seq(Rsz*Rsz-Rsz, 0, -Rsz)]|Fs1], %West
-    Fs = [[ULv+2,ULv+3|seq(Rsz*Rsz-1, Rsz*Rsz-Rsz, -1)]|Fs2], % South.
-    [[ULv+3,ULv+1|seq(Rsz-1, Rsz*Rsz-1, Rsz)]|Fs]. %East
+    Bottom = [ULv,ULv+1,ULv+3,ULv+2],
+    North = [ULv+1,ULv|seq(0, Rsz-1)],
+    West = [ULv,ULv+2|seq(Rsz*Rsz-Rsz, 0, -Rsz)],
+    South = [ULv+2,ULv+3|seq(Rsz*Rsz-1, Rsz*Rsz-Rsz, -1)],
+    East = [ULv+3,ULv+1|seq(Rsz-1, Rsz*Rsz-1, Rsz)],
+    {East, South, West, North, Bottom, TopFs}.
 
 %% UV layout: the grid is unfolded like an opened box with the real
-%% proportions, the top being the front of the box. The faces come as
-%% [East,South,West,North,Bottom|Top].
-grid_uv_faces(false, Fs, _, _) -> Fs;
-grid_uv_faces(true, [East,South,West,North,Bot|Top], Rc, Sizes) ->
+%% proportions, the top being the front of the box.
+grid_uv_faces(false, {East,South,West,North,Bot,Top}, _, _) ->
+    [East,South,West,North,Bot|Top];
+grid_uv_faces(true, {East,South,West,North,Bot,Top}, Rc, Sizes) ->
     Scale = wings_shapes_uv:cross_scale(Sizes),
     Groups = [{right, [East]}, {bottom, [South]}, {left, [West]},
               {top, [North]}, {back, [Bot]}, {front, Top}],
@@ -448,8 +453,9 @@ grid_uv_faces(true, [East,South,West,North,Bot|Top], Rc, Sizes) ->
         end,
     [{default,F,CalcUV(Side, F),none,none} || {Side, Fs} <- Groups, F <- Fs].
 
-%% The position of a vertex in the unit cube: the top ones by their row and
-%% column, the four bottom ones by their corner.
+%% The position of a vertex in the unit cube, following the vertex order of
+%% grid_vertices/4: the top ones by their row and column, then the four
+%% bottom ones by their corner.
 grid_cube_pos(V, Rc) ->
     Rsz = Rc+1,
     case V < Rsz*Rsz of

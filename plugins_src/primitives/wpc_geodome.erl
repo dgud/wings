@@ -50,56 +50,56 @@ make_geodome(Arg, _) ->
     Ground = dict:fetch(ground, ArgDict),
     CreateUV = dict:fetch(create_uv, ArgDict),
 
-    {Verts, Faces0} = geodome_main(Resolution, AlgorithmFlag, BaseFlag, SpherizeFlag, DomeFlag),
+    {Verts, Faces0, BaseFaces} =
+        geodome_main(Resolution, AlgorithmFlag, BaseFlag, SpherizeFlag, DomeFlag),
     Vs = wings_shapes:transform_obj({Rot_X,Rot_Y,Rot_Z},{Mov_X,Mov_Y,Mov_Z},Ground, Verts),
     [H|_] = atom_to_list(AlgorithmFlag),
     Name = ?__(2,":GeoDome"),
     ObjName = lists:concat([[H-32], Resolution, Name]),
     Base = {base_shape(BaseFlag, DomeFlag), base_shape(BaseFlag, false)},
-    Faces = geodome_uv_faces(CreateUV, SpherizeFlag, Faces0, Verts, Base),
+    Faces = geodome_uv_faces(CreateUV, SpherizeFlag, {Faces0, BaseFaces}, Verts, Base),
     {new_shape, ObjName, Faces, Vs}.
 
 %% UV layout: a flat geodome is unfolded like the polyhedron, its coplanar
 %% faces together; a spherized one is cut along the edges of the regular
 %% polyhedron, its faces in pairs across their most horizontal edge when the
 %% pair fits in a hemisphere, each piece projected around its center. The
-%% faces of the inside of a dome make pieces of their own.
-geodome_uv_faces(false, _, Fs, _, _) -> Fs;
-geodome_uv_faces(true, false, Fs, Vs, _) ->
+%% faces of the inside of a dome make pieces of their own. BaseFaces are the
+%% faces of the subdivision grouped by the base face they come from.
+geodome_uv_faces(false, _, {Fs, _}, _, _) -> Fs;
+geodome_uv_faces(true, false, {Fs, _}, Vs, _) ->
     wings_shapes_uv:pack(Fs, wings_shapes_uv:unfold(Fs, list_to_tuple(Vs)));
-geodome_uv_faces(true, true, Fs, Vs, {{BaseVs, BaseFs}, {RegVs, RegFs}}) ->
+geodome_uv_faces(true, true, {Fs, BaseFaces}, Vs, {{BaseVs, BaseFs}, {RegVs, RegFs}}) ->
     Vt = list_to_tuple(Vs),
-    FsT = list_to_tuple(Fs),
-    K = length(Fs) div length(BaseFs),
-    Piece = fun(I) -> [element(I*K + J + 1, FsT) || J <- lists:seq(0, K-1)] end,
+    PerBase = list_to_tuple(BaseFaces),
     Regions = base_regions(BaseVs, BaseFs, RegVs, RegFs),
     Groups = base_groups(RegVs, RegFs),
-    Keys = lists:usort([{G, Out} || {{R, Out}, _} <- maps:to_list(Regions), G <- Groups, lists:member(R, G)]),
+    Keys = lists:usort([{G, Out} || {R, Out} := _ <- Regions, G <- Groups, lists:member(R, G)]),
     Faces =
         fun({G, Out}) ->
-            lists:append([Piece(I) || R <- G, I <- maps:get({R, Out}, Regions, [])])
+            lists:append([element(I+1, PerBase) || R <- G, I <- maps:get({R, Out}, Regions, [])])
         end,
     Islands = [wings_shapes_uv:azimuthal(Faces(Key), Vt) || Key <- Keys],
     wings_shapes_uv:pack(Fs, Islands).
 
-%% The faces of the subdivision come in the order of the base faces, so each
-%% base face is an index. The regions are the base faces by the face of the
+%% The regions are the base faces (by index) grouped by the face of the
 %% regular polyhedron they look at and by the side they look to:
 %% #{{RegularFace, Outwards} => [BaseFace]}.
 base_regions(BaseVs, BaseFs, RegVs, RegFs) ->
-    Centers = list_to_tuple([e3d_vec:norm(e3d_vec:average(Ps)) || Ps <- base_points(RegVs, RegFs)]),
+    Centers = lists:enumerate(0, [e3d_vec:norm(e3d_vec:average(Ps))
+                                  || Ps <- base_points(RegVs, RegFs)]),
     Nearest =
         fun(C) ->
-            {_, R} = lists:max([{e3d_vec:dot(C, element(R+1, Centers)), R} || R <- lists:seq(0, tuple_size(Centers)-1)]),
+            {_, R} = lists:max([{e3d_vec:dot(C, Center), R} || {R, Center} <- Centers]),
             R
         end,
-    Add =
-        fun({I, Ps}, Map) ->
+    Key =
+        fun({_, Ps}) ->
             C = e3d_vec:norm(e3d_vec:average(Ps)),
-            Key = {Nearest(C), e3d_vec:dot(e3d_vec:normal(Ps), C) > 0},
-            Map#{Key => maps:get(Key, Map, []) ++ [I]}
+            {Nearest(C), e3d_vec:dot(e3d_vec:normal(Ps), C) > 0}
         end,
-    lists:foldl(Add, #{}, lists:zip(lists:seq(0, length(BaseFs)-1), base_points(BaseVs, BaseFs))).
+    maps:groups_from_list(Key, fun({I, _}) -> I end,
+                          lists:enumerate(0, base_points(BaseVs, BaseFs))).
 
 base_points(Vs, Fs) ->
     Vt = list_to_tuple(Vs),
@@ -169,23 +169,30 @@ dialog() ->
      wings_shapes_uv:create_uv_dlg(),
      wings_shapes:transform_obj_dlg()].
 
+%% {Vs, Fs, BaseFaces}: BaseFaces are the faces Fs grouped by the face of
+%% the base shape they subdivide, in the order of the base faces.
 geodome_main(Resolution, AlgorithmFlag, BaseFlag, SpherizeFlag, DomeFlag) ->
     {Verts, Faces} = base_shape(BaseFlag, DomeFlag),
     RawTriangles1 = e3d_util:indexed_to_raw(Verts, Faces),
-    case AlgorithmFlag of
-	frequency ->
-	    Frequency = Resolution,
-	    RawTriangles2 = subdivide_rawtriangles_by_frequency(RawTriangles1, Frequency);
-	depth ->
-	    Depth = Resolution,
-	    RawTriangles2 = subdivide_rawtriangles_by_depth(RawTriangles1, Depth)
-    end,
-    {Vs, Fs} = e3d_util:raw_to_indexed(RawTriangles2),
+    Subdivide =
+        case AlgorithmFlag of
+            frequency ->
+                fun(T) -> subdivide_rawtriangles_by_frequency([T], Resolution) end;
+            depth ->
+                fun(T) -> subdivide_rawtriangles_by_depth([T], Resolution) end
+        end,
+    PerBase = [Subdivide(T) || T <- RawTriangles1],
+    {Vs, Fs} = e3d_util:raw_to_indexed(lists:append(PerBase)),
     case SpherizeFlag of
 	true -> Vs2 = lists:map(fun e3d_vec:norm/1, Vs);
 	false -> Vs2 = Vs
     end,
-    {Vs2, Fs}.
+    {Vs2, Fs, split_faces([length(P) || P <- PerBase], Fs)}.
+
+split_faces([N|Ns], Fs0) ->
+    {Fs, Rest} = lists:split(N, Fs0),
+    [Fs | split_faces(Ns, Rest)];
+split_faces([], []) -> [].
 
 base_shape(octahedron, DomeFlag) -> octahedron(DomeFlag);
 base_shape(icosahedron, DomeFlag) -> icosahedron(DomeFlag);

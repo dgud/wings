@@ -693,12 +693,12 @@ text_faces(false, Fs, _, _) ->
     {[#e3d_face{vs=F} || F <- Fs], []};
 text_faces(true, Fs, Vs, Parts) ->
     Vt = list_to_tuple(Vs),
-    Xs = [X || {X,_,_} <- Vs],
-    MaxLen = lists:max(Xs) - lists:min(Xs),
+    {{XMin,_,_}, {XMax,_,_}} = e3d_bv:box(Vs),
+    MaxLen = XMax - XMin,
     Islands = append([text_islands(Part, Vt, MaxLen) || Part <- Parts]),
     UvFs = wings_shapes_uv:pack(Fs, Islands),
     Uvs = lists:usort(append([Uv || {default,_,Uv,_,_} <- UvFs])),
-    Index = maps:from_list(lists:zip(Uvs, seq(0, length(Uvs)-1))),
+    Index = #{Uv => I || {I, Uv} <- lists:enumerate(0, Uvs)},
     {[#e3d_face{vs=F,tx=[maps:get(Uv, Index) || Uv <- FUvs]} || {default,F,FUvs,_,_} <- UvFs], Uvs}.
 
 text_islands({side, Quads}, Vt, MaxLen) ->
@@ -707,27 +707,26 @@ text_islands({side, Quads}, Vt, MaxLen) ->
     Turns = [math:acos(max(-1.0, min(1.0, e3d_vec:dot(D0, D1))))
              || {D0, D1} <- lists:zip([lists:last(Dirs) | lists:droplast(Dirs)], Dirs)],
     Items = lists:zip3(Quads, Lens, Turns),
-    [text_strip(Seg, Vt) || Seg <- text_segments(Items, MaxLen)];
+    [text_strip(Seg) || Seg <- text_segments(Items, MaxLen)];
 text_islands({_, Fs}, Vt, _) ->
     [wings_shapes_uv:island(Fs, [[{X,Y} || V <- F, {X,Y,_} <- [element(V+1, Vt)]] || F <- Fs])].
 
 %% The strip of the side quads [Top,Bottom,NextBottom,NextTop] of a run of
-%% consecutive edges, the height being the thickness of the text.
-text_strip(Quads, Vt) ->
-    Lens = [e3d_vec:dist(element(A+1, Vt), element(B+1, Vt)) || [A,_,_,B] <- Quads],
-    {Starts, _} =
-        lists:mapfoldl(fun(L, Acc) ->
-                           {Acc, Acc+L}
-                       end, 0.0, Lens),
-    Uvs = [[{U0,0.2}, {U0,0.0}, {U0+L,0.0}, {U0+L,0.2}] || {U0, L} <- lists:zip(Starts, Lens)],
-    wings_shapes_uv:island(Quads, Uvs).
+%% consecutive edges, given as {Quad, EdgeLength}, the height being the
+%% thickness of the text.
+text_strip(QLs) ->
+    {Uvs, _} =
+        lists:mapfoldl(fun({_, L}, U0) ->
+                           {[{U0,0.2}, {U0,0.0}, {U0+L,0.0}, {U0+L,0.2}], U0+L}
+                       end, 0.0, QLs),
+    wings_shapes_uv:island([Q || {Q, _} <- QLs], Uvs).
 
 %% The quads {Quad,Len,Turn} of the loop in runs no longer than MaxLen: the
 %% loop is opened at its sharpest corner and each run is cut at the sharpest
 %% corner it has when it gets too long. Turn is the angle of the outline at
-%% the first corner of the quad.
+%% the first corner of the quad. The runs are lists of {Quad, Len}.
 text_segments(Items, MaxLen) ->
-    {_, Start} = lists:max([{T, I} || {I, {_, _, T}} <- lists:zip(seq(1, length(Items)), Items)]),
+    {_, Start} = lists:max([{T, I} || {I, {_, _, T}} <- lists:enumerate(Items)]),
     {Head, Tail} = lists:split(Start-1, Items),
     text_segments(Tail ++ Head, MaxLen, 0.0, none, [], []).
 
@@ -748,7 +747,7 @@ text_segments([{Q, L, T}|Rest]=Items, MaxLen, Len, Best, Cur, Acc) ->
                         true -> {T, Cur, Items};
                         false -> Best
                     end,
-            text_segments(Rest, MaxLen, Len + L, Best1, [Q | Cur], Acc)
+            text_segments(Rest, MaxLen, Len + L, Best1, [{Q, L} | Cur], Acc)
     end.
 
 %% Return {Vs,Fs} where Vs is list of {X,Y,Z} for vertices 0, 1, ...

@@ -136,14 +136,14 @@ thread_faces(helicoid=Type, N, Rows) ->
     Top = lists:seq(0,N-1),
     Bottom = lists:seq(R+N-1,R, -1),
     Sides = build_sides(Type,R0,N),
-    [Top, Bottom | Sides];
+    {Top, Bottom, Sides};
 thread_faces(non_helicoid=Type, N, Rows) ->
     R0 = (Rows-1)*2,
     R = (Rows*2-1)*N,
     Top = lists:reverse(lists:seq(N-1,0,-1)),
     Bottom = lists:seq(R+N-1,R, -1),
     Sides = build_sides(Type,R0,N),
-    [Top, Bottom | Sides].
+    {Top, Bottom, Sides}.
 
 build_sides(helicoid=Type, R, N) ->
     Ns = lists:seq(0, N-2),
@@ -178,10 +178,11 @@ ring_of_verts(non_helicoid, Rings, _, Delta, YAxis, XZAxis) ->
 
 set_direction(left,Vs,Fs) ->
     {Vs,Fs};
-set_direction(right,Vs0,Fs0) ->
+set_direction(right,Vs0,{Top,Bottom,Sides}) ->
     FlipX = e3d_mat:scale(-1.0, 1.0, 1.0),
     Vs = [e3d_mat:mul_point(FlipX, Pos) || Pos <- Vs0],
-    Fs = [lists:reverse(F) || F <- Fs0],
+    Fs = {lists:reverse(Top), lists:reverse(Bottom),
+          [lists:reverse(F) || F <- Sides]},
     {Vs,Fs}.
 
 %%%
@@ -190,11 +191,10 @@ set_direction(right,Vs0,Fs0) ->
 %%% in the lower quarter.
 %%%
 
-thread_uv_faces(false, _, _, _, Fs) -> Fs;
-thread_uv_faces(true, Dir, N, Vs, [Top,Bottom|Sides]) ->
-    Ys = [Y || {_,Y,_} <- Vs],
-    YMin = lists:min(Ys),
-    YDiff = max(lists:max(Ys)-YMin, ?EPSILON),
+thread_uv_faces(false, _, _, _, {Top,Bottom,Sides}) -> [Top,Bottom|Sides];
+thread_uv_faces(true, Dir, N, Vs, {Top,Bottom,Sides}) ->
+    {{_,YMin,_}, {_,YMax,_}} = e3d_bv:box(Vs),
+    YDiff = max(YMax-YMin, ?EPSILON),
     Vt = list_to_tuple(Vs),
     Ctx = {Dir,N,Vt,YMin,YDiff},
     Factor = thread_cap_factor(Top, Vt, YDiff),
@@ -220,6 +220,8 @@ thread_cap_radius(Idx, Vt, Factor) ->
     Ps = [element(V+1, Vt) || V <- Idx],
     wings_shapes_uv:cap_radius(Ps, Factor).
 
+%% U follows the vertex order of thread_verts/8: rings of N vertices, so
+%% V rem N is the section around the thread.
 thread_side(F, {_,N,_,_,_}=Ctx) ->
     Ss = [V rem N || V <- F],
     Seam = lists:member(0, Ss) andalso lists:member(N-1, Ss),

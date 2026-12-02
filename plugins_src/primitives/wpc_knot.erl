@@ -57,7 +57,7 @@ make_knot(Arg, _) ->
     Vres = Ures div 10,
     Verts = make_verts(Ures, Vres, Knot_Func),
     Vs = wings_shapes:transform_obj({Rot_X,Rot_Y,Rot_Z},{Mov_X,Mov_Y,Mov_Z},Ground, Verts),
-    Faces = uv_faces(CreateUV, make_faces(Ures, Vres), Ures, Vres, Vs),
+    Faces = knot_faces(CreateUV, Ures, Vres, Verts),
     {new_shape,"knot",Faces,Vs}.
 
 dialog() ->
@@ -105,48 +105,31 @@ make_verts(Ures, Vres, Knot_Func) ->
     Verts = lists:map(Process_Us, Us),
     lists:flatten(Verts).
 
-make_faces(Ures, Vres) ->
-    Us = lists:seq(0, Ures-1),
-    Vs = lists:seq(0, Vres-1),
-    Make_Face = fun(I,J) ->
-	Idx1 = (J+1) rem Vres + I*Vres,
-	Idx2 = (J+1) rem Vres + ((I+1) rem Ures)*Vres,
-	Idx3 = J + ((I+1) rem Ures) * Vres,
-	Idx4 = J + I*Vres,
-	[Idx1,Idx2,Idx3,Idx4]
-    end,
-    [Make_Face(I,J) || I <- Us, J <- Vs].
+%% The face of the tube segment I (along the knot) and the column J (around
+%% the tube), following the vertex order of make_verts/3.
+make_face(I, J, Ures, Vres) ->
+    Idx1 = (J+1) rem Vres + I*Vres,
+    Idx2 = (J+1) rem Vres + ((I+1) rem Ures)*Vres,
+    Idx3 = J + ((I+1) rem Ures) * Vres,
+    Idx4 = J + I*Vres,
+    [Idx1,Idx2,Idx3,Idx4].
 
-uv_faces(false, Fs, _, _, _) -> Fs;
-uv_faces(true, Fs, Ures, Vres, Vs) ->
+knot_faces(false, Ures, Vres, _) ->
+    [make_face(I, J, Ures, Vres) || I <- lists:seq(0, Ures-1), J <- lists:seq(0, Vres-1)];
+knot_faces(true, Ures, Vres, Vs) ->
     Vt = list_to_tuple(Vs),
     Pos = fun(K, N) ->
               element((N rem Ures)*Vres + (K rem Vres) + 1, Vt)
           end,
     {Cum, Lv} = wings_shapes_uv:lengths(Pos, Vres, Ures, true),
-    Total = element(Ures+1, Cum),
-    Mid = Total / 2,
-    Cuts = [{abs(element(I+1, Cum) - Mid), I} || I <- lists:seq(1, Ures-1)],
-    {_, Half} = lists:min(Cuts),
-    LenA = element(Half+1, Cum),
-    LenB = Total - LenA,
-    Gap = 0.01,
-    Scale = min(1.0 / max(LenA, LenB), (1.0 - Gap) / (2*Lv)),
+    {Rect, _} = wings_shapes_uv:split_strip(Cum, Lv, {0.0, 1.0}),
     Make_UV =
         fun(I,J) ->
-            {Start, Len, Base} =
-                case I < Half of
-                    true -> {0.0, LenA, 0.0};
-                    false -> {LenA, LenB, Lv*Scale + Gap}
-                end,
-            U0 = (Len - (element(I+1, Cum) - Start)) * Scale,
-            U1 = (Len - (element(I+2, Cum) - Start)) * Scale,
-            V0 = Base + (J/Vres) * Lv * Scale,
-            V1 = Base + ((J+1)/Vres) * Lv * Scale,
+            {U0, U1, V0, V1} = Rect(I, J/Vres, (J+1)/Vres),
             [{U0,V1},{U1,V1},{U1,V0},{U0,V0}]
         end,
-    UVs = [Make_UV(I,J) || I <- lists:seq(0, Ures-1), J <- lists:seq(0, Vres-1)],
-    [{default,F,UV,none,none} || {F,UV} <- lists:zip(Fs, UVs)].
+    [{default, make_face(I, J, Ures, Vres), Make_UV(I, J), none, none}
+     || I <- lists:seq(0, Ures-1), J <- lists:seq(0, Vres-1)].
 
 knot1(T) ->
     X = math:cos(T) - 2*math:cos(2*T),

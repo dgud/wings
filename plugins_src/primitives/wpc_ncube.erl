@@ -66,7 +66,7 @@ make_ncube(Arg, _) ->
     Faces = ncube_faces(Xres+1, Yres+1, Zres+1),
     {Vs0, Fs} = clean_indexed_mesh(Verts, Faces),
     Vs1 = transform_mesh(SpherizeFlag, {X,Y,Z}, Vs0),
-    FsUv = ncube_uv_faces(CreateUV, SpherizeFlag, Vs0, Fs, {X,Y,Z}),
+    FsUv = ncube_uv_faces(CreateUV, SpherizeFlag, {Vs0, Vs1}, Fs, {X,Y,Z}),
     Vs = wings_shapes:transform_obj({Rot_X,Rot_Y,Rot_Z},{Mov_X,Mov_Y,Mov_Z},Ground, Vs1),
     {new_shape,cube_str(),FsUv,Vs}.
 
@@ -231,57 +231,52 @@ ngon_verts(NumVerts, Radius) ->
       +0.0,
       Radius*sin(I*Delta)} || I <- lists:seq(0, Nres-1)].
 
+%% {Top, Bottom}, kept apart for the UV layout.
 ngon_faces(NumVerts) ->
     Nres = NumVerts,
     BotFaces = lists:seq(0, Nres-1),
     TopFaces = lists:reverse(BotFaces),
-    Faces = [TopFaces, BotFaces],
-    Faces.
+    {TopFaces, BotFaces}.
 
 %% UV layout: the sides are unfolded like an opened box with the real
 %% proportions of the box, from the positions of the cube before the spherize
-%% and the sizes. With the spherize each side is an island of the azimuthal
-%% projection around its center, and the six islands are packed.
+%% (Vs0, in -1..1) and the half sizes. With the spherize each side is an
+%% island of the azimuthal projection of the spherized positions (Vs1)
+%% around its center, and the six islands are packed.
 ncube_uv_faces(false, _, _, Fs, _) -> Fs;
-ncube_uv_faces(true, false, Vs, Fs, Sizes) ->
-    Vt = list_to_tuple(Vs),
+ncube_uv_faces(true, false, {Vs0, _}, Fs, Sizes) ->
+    Vt = list_to_tuple(Vs0),
     Scale = wings_shapes_uv:cross_scale(Sizes),
     CalcUV =
         fun(Ps) ->
             [wings_shapes_uv:cross(cube_side(Ps), P, Sizes, Scale) || P <- Ps]
         end,
     [{default,F,CalcUV(Ps),none,none} || F <- Fs, Ps <- [[element(V+1, Vt) || V <- F]]];
-ncube_uv_faces(true, true, Vs, Fs, Sizes) ->
-    Vt = list_to_tuple(Vs),
-    Vp = list_to_tuple(transform_mesh(true, Sizes, Vs)),
+ncube_uv_faces(true, true, {Vs0, Vs1}, Fs, _) ->
+    Vt = list_to_tuple(Vs0),
     Side = fun(F) -> cube_side([element(V+1, Vt) || V <- F]) end,
-    Patch = fun(S) -> [F || F <- Fs, Side(F) =:= S] end,
-    Sides = [right, left, top, bottom, front, back],
-    Islands = [wings_shapes_uv:azimuthal(Patch(S), Vp) || S <- Sides],
+    Patches = maps:groups_from_list(Side, Fs),
+    Vp = list_to_tuple(Vs1),
+    Islands = [wings_shapes_uv:azimuthal(maps:get(S, Patches), Vp)
+               || S <- [right, left, top, bottom, front, back]],
     wings_shapes_uv:pack(Fs, Islands).
 
+%% The side of the unit cube a face lies on.
 cube_side(Ps) ->
-    Xs = [X || {X,_,_} <- Ps],
-    Ys = [Y || {_,Y,_} <- Ps],
-    Zs = [Z || {_,_,Z} <- Ps],
-    case {cube_flat(Xs), cube_flat(Ys), cube_flat(Zs)} of
-        {true,_,_} when hd(Xs) > 0 -> right;
-        {true,_,_} -> left;
-        {_,true,_} when hd(Ys) > 0 -> top;
-        {_,true,_} -> bottom;
-        {_,_,true} when hd(Zs) > 0 -> front;
-        {_,_,true} -> back
+    {{X0,Y0,Z0}, {X1,Y1,Z1}} = e3d_bv:box(Ps),
+    if
+        X1-X0 < ?EPSILON, X0 > 0 -> right;
+        X1-X0 < ?EPSILON -> left;
+        Y1-Y0 < ?EPSILON, Y0 > 0 -> top;
+        Y1-Y0 < ?EPSILON -> bottom;
+        Z1-Z0 < ?EPSILON, Z0 > 0 -> front;
+        Z1-Z0 < ?EPSILON -> back
     end.
-
-cube_flat(Cs) ->
-    Min = lists:min(Cs),
-    Max = lists:max(Cs),
-    ((Max-Min) < ?EPSILON) andalso (abs(Max) > (1.0-?EPSILON)).
 
 %% UV layout of the N-Gon: the top and the bottom side by side with the
 %% real size.
-ngon_uv_faces(false, _, Fs) -> Fs;
-ngon_uv_faces(true, Vs, [Top,Bot]) ->
+ngon_uv_faces(false, _, {Top,Bot}) -> [Top,Bot];
+ngon_uv_faces(true, Vs, {Top,Bot}) ->
     Vt = list_to_tuple(Vs),
     Rs = [max(abs(X), abs(Z)) || {X,_,Z} <- Vs],
     R = lists:max(Rs),

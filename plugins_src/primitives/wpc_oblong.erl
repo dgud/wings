@@ -241,6 +241,9 @@ calc_vertices(SideSec, Width, Middle, Vs1) ->
     Right = [[{-X,Y,Z} || {X,Y,Z} <- Vs] || Vs <- Tmp],
     Left ++ Right.
 
+%% {Sides, Ends}: for a regular oblong Ends are the top and bottom caps, for
+%% a void one the faces that close the wall between the outer and the inner
+%% contour; kept apart for the UV layout.
 calc_faces(Type, [Vs|_]=Vss) ->
     NSecs = length(Vss),
     NVs = length(Vs),
@@ -256,11 +259,11 @@ calc_faces(Type, [Vs|_]=Vss) ->
         Caps = [[I*NVs, ((I+1)*NVs)-1,
                 (((I+2)*NVs-1) rem NTot), (((I+1)*NVs) rem NTot)] || I <- lists:seq(0,NSecs-1)]
     end,
-    lists:foldr(fun(Item, Acc) ->
-                    Item++Acc
-                end, Caps, Sides).
+    {lists:append(Sides), Caps}.
 
-oblong_uv_faces(false, _, _, Fs) -> Fs;
+%% Pos and Cell follow the vertex order of calc_vertices/4: one contour
+%% (NVs vertices) per section.
+oblong_uv_faces(false, _, _, {Sides, Ends}) -> Sides ++ Ends;
 oblong_uv_faces(true, Type, [Vs0|_]=Vss, Fs) ->
     NSecs = length(Vss),
     NVs = length(Vs0),
@@ -273,12 +276,11 @@ oblong_uv_faces(true, Type, [Vs0|_]=Vss, Fs) ->
            end,
     oblong_uv_layout(Type, {Pos, NSecs, NVs, Cell}, Fs, Vt).
 
-%% A regular oblong has the top and bottom caps as its last two faces, a
-%% void one is a single wall closed around the contour.
-oblong_uv_layout(regular, {Pos, M, L, Cell}, Fs, Vt) ->
-    {Walls, [Up,Down]} = lists:split(length(Fs)-2, Fs),
-    {Caps, WallFs} = wings_shapes_uv:layout({Pos, M, L, false, Cell, Walls}, [Up,Down], Vt),
+%% A regular oblong has a top and a bottom cap, a void one is a single wall
+%% closed around the contour.
+oblong_uv_layout(regular, {Pos, M, L, Cell}, {Walls, Caps0}, Vt) ->
+    {Caps, WallFs} = wings_shapes_uv:layout({Pos, M, L, false, Cell, Walls}, Caps0, Vt),
     WallFs ++ Caps;
-oblong_uv_layout(void, {Pos, M, L, Cell}, Fs, Vt) ->
-    {[], WallFs} = wings_shapes_uv:layout({Pos, M, L, true, Cell, Fs}, [], Vt),
+oblong_uv_layout(void, {Pos, M, L, Cell}, {Sides, Ends}, Vt) ->
+    {[], WallFs} = wings_shapes_uv:layout({Pos, M, L, true, Cell, Sides ++ Ends}, [], Vt),
     WallFs.

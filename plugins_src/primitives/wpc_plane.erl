@@ -77,27 +77,27 @@ plane_dialog() ->
 make_plane(Ask, St) when is_atom(Ask) ->
     Qs = plane_dialog(),
     wings_dialog:dialog_preview({shape,plane}, Ask, ?__(1,"Plane Options"), Qs, St);
-make_plane([{_,Nres},{_,Size},{_,Thickness},{_,regular},_,_,_,{_,CreateUV}|Transf], _) ->
+make_plane([{_,Nres},{_,Size},{_,Thickness},{_,regular},_,_,_,{create_uv,CreateUV}|Transf], _) ->
     Vs0 = regular_plane_verts(Nres, Size, +Thickness/2) ++
 	 regular_plane_verts(Nres, Size, -Thickness/2),
     Vs = wings_shapes:transform_obj(Transf, Vs0),
     Fs = plane_faces(CreateUV, Nres, Size, Thickness),
     {new_shape,"Regular Plane",Fs,Vs};
-make_plane([{_,Nres},{_,Size},{_,Thickness},{_,lumpy},{_,Lumps},_,_,{_,CreateUV},
+make_plane([{_,Nres},{_,Size},{_,Thickness},{_,lumpy},{_,Lumps},_,_,{create_uv,CreateUV},
             Rot_X, Rot_Y, Rot_Z, Mov_X ,Mov_Y ,Mov_Z ,Ground], _) ->
     Vs0 = lumpy_plane_verts(Nres, Size, Lumps, +Thickness/2) ++
 	 lumpy_plane_verts(Nres, Size, Lumps, -Thickness/2),
     Vs = wings_shapes:transform_obj([Rot_X,Rot_Y,Rot_Z,Mov_X,Mov_Y,Mov_Z,Ground], Vs0),
     Fs = plane_faces(CreateUV, Nres, Size, Thickness),
     {new_shape,"Lumpy Plane",Fs,Vs};
-make_plane([{_,Nres},{_,Size},{_,Thickness},{_,wavy},{_,Waves},{_,Height},_,{_,CreateUV}|Transf], _) ->
+make_plane([{_,Nres},{_,Size},{_,Thickness},{_,wavy},{_,Waves},{_,Height},_,{create_uv,CreateUV}|Transf], _) ->
     Vs0 = wavy_plane_verts(Nres, Size, Waves, Height, +Thickness/2) ++
 	 wavy_plane_verts(Nres, Size, Waves, Height, -Thickness/2),
     Vs = wings_shapes:transform_obj(Transf, Vs0),
     Fs = plane_faces(CreateUV, Nres, Size, Thickness),
     {new_shape,"Wavy Plane",Fs,Vs};
 make_plane([{_,Nres},{_,Size},{_,Thickness},{_,sombrero},
-            {_,Waves},{_,Height},{_,Falloff},{_,CreateUV}|Transf], _) ->
+            {_,Waves},{_,Height},{_,Falloff},{create_uv,CreateUV}|Transf], _) ->
     Vs0 = sombrero_plane_verts(Nres, Size, Waves, Falloff, Height, +Thickness/2) ++
 	 sombrero_plane_verts(Nres, Size, Waves, Falloff, Height, -Thickness/2),
     Vs = wings_shapes:transform_obj(Transf, Vs0),
@@ -140,7 +140,8 @@ sombrero_plane_verts(Nres, Size, Waves, Falloff, Height, Thickness) ->
       || I <- lists:seq(0, Nres-1), J <- lists:seq(0, Nres-1)].
 
 %% UV layout: the plane is unfolded like an opened box with the real
-%% proportions, the top being the front of the box.
+%% proportions, the top being the front of the box; the front and back
+%% edges of the plane are the top and bottom of the cross.
 plane_faces(CreateUV, N, Size, Thickness) ->
     Groups = [{front, plane_faces_top(N, N)},
               {back, plane_faces_bot(N, N)},
@@ -161,6 +162,9 @@ plane_uv_faces(true, Groups, N, Size, Thickness) ->
         end,
     [{default,F,CalcUV(Side,F),none,none} || {Side, Fs} <- Groups, F <- Fs].
 
+%% The position of the vertex V in the unit cube, following the vertex order
+%% of the *_plane_verts functions: an N x N grid (I outer, J inner) for the
+%% top, then the same grid for the bottom.
 plane_uv(Side, V, N, Sizes, Scale) ->
     L = V rem (N*N),
     X = 2*((L div N)/(N-1)) - 1,

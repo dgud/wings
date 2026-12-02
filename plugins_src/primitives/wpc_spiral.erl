@@ -46,10 +46,10 @@ make_spiral(Ask, St) when is_atom(Ask) ->
         wings_shapes_uv:create_uv_dlg(),
 	wings_shapes:transform_obj_dlg()],
     wings_dialog:dialog_preview({shape,spiral}, Ask, ?__(1,"Create Spiral"), Qs, St);
-make_spiral([L,Ns,Nl,{_,CreateUV}|Transf], _) ->
+make_spiral([L,Ns,Nl,{create_uv,CreateUV}|Transf], _) ->
     Vs0 = spiral_vertices(Ns, Nl, L),
     Vs = wings_shapes:transform_obj(Transf, Vs0),
-    Fs = spiral_uv_faces(CreateUV, spiral_faces(Ns, Nl, L), Ns, Nl, L, Vs),
+    Fs = spiral_faces(CreateUV, Ns, Nl, L, Vs0),
     {new_shape,"spiral",Fs,Vs}.
 
 make_spring(Ask, St) when is_atom(Ask) ->
@@ -62,65 +62,51 @@ make_spring(Ask, St) when is_atom(Ask) ->
         wings_shapes_uv:create_uv_dlg(),
 	wings_shapes:transform_obj_dlg()],
     wings_dialog:dialog_preview({shape,spring}, Ask, ?__(1,"Create Spring"), Qs, St);
-make_spring([L,Ns,Nl,{_,CreateUV}|Transf], _) ->
+make_spring([L,Ns,Nl,{create_uv,CreateUV}|Transf], _) ->
     Vs0 = spiral_vertices2(Ns, Nl, L),
     Vs = wings_shapes:transform_obj(Transf, Vs0),
-    Fs = spiral_uv_faces(CreateUV, spiral_faces(Ns, Nl, L), Ns, Nl, L, Vs),
+    Fs = spiral_faces(CreateUV, Ns, Nl, L, Vs0),
     {new_shape,"spring",Fs,Vs}.
 
-spiral_faces(Ns0, Nl, L) ->
-    Nl2= Nl*2,
+%% The faces of the spiral and the spring, which share the vertex order of
+%% spiral_vertices/3 and spiral_vertices2/3: Nl*2 circles along the body,
+%% each of Ns*L points around the tube.
+spiral_faces(CreateUV, Ns0, Nl, L, Vs) ->
+    Nl2 = Nl*2,
     Ns = Ns0*L,
-    Slices= [ [ [(I+1) rem Ns + J*Ns, I + J*Ns,
-		 I+ ((J+1) rem Nl2) *Ns, (I+1) rem Ns + ((J+1) rem Nl2)*Ns]
-		|| I <- lists:seq(0, Ns - 2)]
-	      || J <- lists:seq(0, Nl2 - 1)],
-    F0 = lists:append(Slices),
-    F1 = [lists:seq((Nl2-1)*Ns, 0, -Ns) | F0],
-    F = [lists:seq(Ns-1, Ns*Nl2-1, Ns) | F1],
-    F.
+    CapB = lists:seq(Ns-1, Ns*Nl2-1, Ns),
+    CapA = lists:seq((Nl2-1)*Ns, 0, -Ns),
+    IJs = [{I, J} || J <- lists:seq(0, Nl2 - 1), I <- lists:seq(0, Ns - 2)],
+    case CreateUV of
+        false ->
+            [CapB, CapA | [spiral_face(I, J, Ns, Nl2) || {I, J} <- IJs]];
+        true ->
+            Vt = list_to_tuple(Vs),
+            {UvFun, Scale} = spiral_uv_fun(Vt, Ns, Nl2),
+            Factor = Scale*Scale,
+            [spiral_cap(CapB, {0.375,0.125}, Vt, Factor),
+             spiral_cap(CapA, {0.125,0.125}, Vt, Factor) |
+             [{default, spiral_face(I, J, Ns, Nl2), UvFun(I, J), none, none}
+              || {I, J} <- IJs]]
+    end.
+
+spiral_face(I, J, Ns, Nl2) ->
+    [(I+1) rem Ns + J*Ns, I + J*Ns,
+     I + ((J+1) rem Nl2)*Ns, (I+1) rem Ns + ((J+1) rem Nl2)*Ns].
 
 %% UV layout: the body is cut near the middle of its length into two strips
 %% stacked in the upper three quarters, with the proportions of the real
 %% lengths; the two end caps are polygons in the lower quarter, sized to
 %% keep the texture scale of the body.
-spiral_uv_faces(false, Fs, _, _, _, _) -> Fs;
-spiral_uv_faces(true, [CapB,CapA|Body], Ns0, Nl, L, Vs) ->
-    Nl2 = Nl*2,
-    Ns = Ns0*L,
-    {UvFun, Scale} = spiral_uv_fun(Vs, Ns, Nl2),
-    Vt = list_to_tuple(Vs),
-    Factor = Scale*Scale,
-    UVs = [UvFun(I, J) || J <- lists:seq(0, Nl2 - 1), I <- lists:seq(0, Ns - 2)],
-    BodyUV = [{default,F,UV,none,none} || {F,UV} <- lists:zip(Body, UVs)],
-    [spiral_cap(CapB, {0.375,0.125}, Vt, Factor),
-     spiral_cap(CapA, {0.125,0.125}, Vt, Factor) | BodyUV].
-
-spiral_uv_fun(Vs, Ns, Nl2) ->
-    Vt = list_to_tuple(Vs),
+spiral_uv_fun(Vt, Ns, Nl2) ->
     Pos = fun(K, N) ->
               element(N + (K rem Nl2)*Ns + 1, Vt)
           end,
     {Cum, Lv} = wings_shapes_uv:lengths(Pos, Nl2, Ns, false),
-    Total = element(Ns, Cum),
-    Mid = Total / 2,
-    Cuts = [{abs(element(I+1, Cum) - Mid), I} || I <- lists:seq(1, Ns-2)],
-    {_, Half} = lists:min(Cuts),
-    LenA = element(Half+1, Cum),
-    LenB = Total - LenA,
-    Gap = 0.01,
-    Scale = min(1.0 / max(LenA, LenB), (0.75 - Gap) / (2*Lv)),
+    {Rect, Scale} = wings_shapes_uv:split_strip(Cum, Lv, {0.25, 0.75}),
     UvFun =
         fun(I, J) ->
-            {Start, Len, Base} =
-                case I < Half of
-                    true -> {0.0, LenA, 0.25};
-                    false -> {LenA, LenB, 0.25 + Lv*Scale + Gap}
-                end,
-            U0 = (Len - (element(I+1, Cum) - Start)) * Scale,
-            U1 = (Len - (element(I+2, Cum) - Start)) * Scale,
-            V0 = Base + (J/Nl2) * Lv * Scale,
-            V1 = Base + ((J+1)/Nl2) * Lv * Scale,
+            {U0, U1, V0, V1} = Rect(I, J/Nl2, (J+1)/Nl2),
             [{U1,V0},{U0,V0},{U0,V1},{U1,V1}]
         end,
     {UvFun, Scale}.

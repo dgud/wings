@@ -136,7 +136,7 @@ cylinder_faces(N) ->
     Upper= Ns,
     Lower= lists:seq(N, N+N-1),
     Sides= [[I, (I+1) rem N, N + (I+1) rem N, N + I] || I <- Ns],
-    [Upper, Lower | Sides].
+    {[Upper, Lower], Sides}.
 
 %%%
 %%% Gear
@@ -177,7 +177,7 @@ gear_faces(Nres) ->
     SideFacesE = [[I+Nres, I, 2*Nres+I, 3*Nres+I]
 		  || I <- lists:seq(2, Nres-2, 2)]
 		  ++ [[Nres, 0, 2*Nres, 3*Nres]], % the last face
-    [TopFace]++[BotFace] ++ InnerFaces++OuterFaces ++ SideFacesO++SideFacesE.
+    {[TopFace, BotFace], InnerFaces++OuterFaces ++ SideFacesO++SideFacesE}.
 
 %%%
 %%% Tube
@@ -215,31 +215,36 @@ tube_faces(Nres) ->
 	[[2*Nres-1, Nres, 3*Nres, 4*Nres-1] ], % the last face
     TopFaces ++ BotFaces ++ InnerFaces ++ OuterFaces.
 
-cylinder_uv_faces(false, _, _, Fs) -> Fs;
-cylinder_uv_faces(true, N, Vs, [Upper,Lower|Sides]) ->
+%% Pos and Cell follow the vertex order of cylinder_verts/6 and pie_verts/8:
+%% the top ring (0..N-1) and then the bottom ring (N..2N-1).
+cylinder_uv_faces(false, _, _, {Caps, Sides}) -> Caps ++ Sides;
+cylinder_uv_faces(true, N, Vs, {Caps0, Sides}) ->
     Vt = list_to_tuple(Vs),
     Pos = fun(I, Lv) -> element(Lv*N + (I rem N) + 1, Vt) end,
     Cell = fun(V) -> {V rem N, V div N} end,
-    {Caps, WallFs} = wings_shapes_uv:layout({Pos, N, 2, false, Cell, Sides}, [Upper,Lower], Vt),
+    {Caps, WallFs} = wings_shapes_uv:layout({Pos, N, 2, false, Cell, Sides}, Caps0, Vt),
     Caps ++ WallFs.
 
 %% The outline of the gear walks the tips, the flanks and the valleys; the
-%% vertices of a ring are numbered outer first and then inner.
-gear_uv_faces(false, _, _, Fs) -> Fs;
-gear_uv_faces(true, Nres, Vs, [Top,Bot|Walls]) ->
+%% vertices of a ring are numbered outer first and then inner
+%% (gear_verts/7), the top ring before the bottom one.
+gear_uv_faces(false, _, _, {Caps, Walls}) -> Caps ++ Walls;
+gear_uv_faces(true, Nres, Vs, {Caps0, Walls}) ->
     Vt = list_to_tuple(Vs),
     Count = Nres*2,
     Steps = [[2*J, 2*J+1, Nres+2*J+1, Nres+((2*J+2) rem Nres)]
              || J <- lists:seq(0, (Nres div 2)-1)],
-    Outline = list_to_tuple(lists:append(Steps)),
-    Index = maps:from_list(lists:zip(tuple_to_list(Outline), lists:seq(0, Count-1))),
+    OutlineL = lists:append(Steps),
+    Outline = list_to_tuple(OutlineL),
+    Index = #{ V => I || {I, V} <- lists:enumerate(0, OutlineL)},
     Pos = fun(I, Lv) -> element(Lv*Count + element((I rem Count)+1, Outline) + 1, Vt) end,
     Cell = fun(V) -> {maps:get(V rem Count, Index), V div Count} end,
-    {Caps, WallFs} = wings_shapes_uv:layout({Pos, Count, 2, false, Cell, Walls}, [Top,Bot], Vt),
+    {Caps, WallFs} = wings_shapes_uv:layout({Pos, Count, 2, false, Cell, Walls}, Caps0, Vt),
     Caps ++ WallFs.
 
 %% The levels of the loop around the wall are the top outer, bottom outer,
-%% bottom inner and top inner rings, so the vertex groups are swapped 2 <-> 3.
+%% bottom inner and top inner rings (tube_verts/7 numbers them top outer,
+%% bottom outer, top inner, bottom inner), so the groups are swapped 2 <-> 3.
 tube_uv_faces(false, _, _, Fs) -> Fs;
 tube_uv_faces(true, Nres, Vs, Fs) ->
     Vt = list_to_tuple(Vs),
@@ -265,7 +270,7 @@ zip_lists_2e(A, B) ->	      % Both lists must be equal in length
 make_pie(Sections, TopX, TopZ, BotX, BotZ, Height, Degrees, AngleOffset, CreateUV, [Rot, Mov, Ground]) ->
     Vs0 = pie_verts(Sections, TopX, TopZ, BotX, BotZ, Height, Degrees, AngleOffset),
     Vs = wings_shapes:transform_obj(Rot,Mov,Ground, Vs0),
-    Count = trunc(length(Vs0)/2),
+    Count = length(Vs0) div 2,
     Fs = cylinder_uv_faces(CreateUV, Count, Vs0, cylinder_faces(Count)),
     {new_shape,cylinder_type(pie),Fs,Vs}.
 

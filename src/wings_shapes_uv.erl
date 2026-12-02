@@ -13,9 +13,22 @@
 
 -module(wings_shapes_uv).
 -export([create_uv_dlg/0,layout/3,unfold/2,azimuthal/2,island/2,pack/2,fan/2,
-         lengths/4,cap_radius/2,cap_face/3,cross_scale/1,cross/4]).
+         lengths/4,ring_len/3,split_strip/3,cap_radius/2,cap_face/3,cross_scale/1,cross/4]).
+-export_type([face/0, island/0, grid_pos/0]).
 
 -include("wings.hrl").
+
+%% A face as a list of vertex indexes (0-based).
+-type face() :: [non_neg_integer()].
+%% Faces with their UVs, and the width and height of the island.
+-type island() :: {[face()], [[wings_va:uv_coords()]], float(), float()}.
+%% Pos(K, N): the position of the grid point of column K and level N.
+-type grid_pos() :: fun((integer(), integer()) -> e3d_vec:point()).
+%% Cell(V): the {Column, Level} of the vertex V.
+-type grid_cell() :: fun((non_neg_integer()) -> {integer(), integer()}).
+%% The vertex positions, indexed by vertex index + 1.
+-type vtab() :: tuple().
+-type cross_side() :: front | left | right | back | top | bottom.
 
 %%%
 %%% The walls of a primitive are a grid of M columns around a closed loop (K)
@@ -38,9 +51,14 @@
 %%% UV coordinates are created.
 %%%
 
+-spec create_uv_dlg() -> {string(), boolean(), [{key, create_uv}]}.
 create_uv_dlg() ->
-    {?__(1,"Create UV coordinates"),wings_pref:get_value(primitive_uv, false),[{key,create_uv}]}.
+    {?__(1,"Create UV coordinates"),wings_pref:get_value(primitive_uv, true),[{key,create_uv}]}.
 
+-spec layout({Pos::grid_pos(), M::pos_integer(), L::pos_integer(),
+              Closed::boolean(), Cell::grid_cell(), Walls::[face()]},
+             Caps::[face()], vtab()) ->
+          {CapFs::[wings_we_build:face()], WallFs::[wings_we_build:face()]}.
 layout({Pos, M, L, Closed, Cell, Walls}, Caps, Vt) ->
     Parts = parts(Pos, M, L, Closed, Cell, Walls),
     Strips = [strip(Part, M) || {strip, Part} <- Parts],
@@ -55,7 +73,7 @@ layout({Pos, M, L, Closed, Cell, Walls}, Caps, Vt) ->
     NFlats = length(Flats),
     TotW = max(StripW, FlatW + Gap*NFlats),
     TotH = StripH + Gap*NStrips + FlatH,
-    Scale = 1.0 / max(TotW, TotH),
+    Scale = 1.0 / max(max(TotW, TotH), ?EPSILON),
     {StripUvs, Y0} =
         lists:mapfoldl(fun({Fs, Uvs, _, H}, Y) ->
                            {place(Fs, Uvs, 0.0, Y, Scale), Y+H+Gap}
@@ -64,7 +82,7 @@ layout({Pos, M, L, Closed, Cell, Walls}, Caps, Vt) ->
         lists:mapfoldl(fun({Fs, Uvs, W, _}, X) ->
                            {place(Fs, Uvs, X, Y0, Scale), X+W+Gap}
                        end, 0.0, Flats),
-    Map = maps:from_list(lists:append(StripUvs ++ FlatUvs)),
+    Map = #{F => Uv || Part <- StripUvs ++ FlatUvs, {F, Uv} <- Part},
     Face = fun(F) -> {default,F,maps:get(F, Map),none,none} end,
     {[Face(F) || F <- Caps], [Face(F) || F <- Walls]}.
 
@@ -145,12 +163,9 @@ cols(K, M, Pos, {A2,D2}=Col) ->
 %% The band is the run of segments between rings with the same length (the
 %% vertical wall), or the first segment when there is none.
 wall_band(Pos, M, L) ->
-    Tots = list_to_tuple([element(M+1, ring(Pos, M, N)) || N <- lists:seq(0, L-1)]),
-    Same =
-        fun(N) ->
-            abs(element(N+1, Tots) - element(N+2, Tots)) < ?EPSILON
-        end,
-    Runs = runs([{Same(N), N} || N <- lists:seq(0, L-2)]),
+    Tots = [ring_len(Pos, M, N) || N <- lists:seq(0, L-1)],
+    Same = [abs(T0 - T1) < ?EPSILON || {T0, T1} <- lists:zip(lists:droplast(Tots), tl(Tots))],
+    Runs = runs(lists:zip(Same, lists:seq(0, L-2))),
     Bands = [Segs || {true, Segs} <- Runs],
     case Bands of
         [] -> {0, 0};
@@ -203,10 +218,7 @@ group(Pos, K, {A, B, L}) ->
     Len = fun(N) -> e3d_vec:dist(Pos(K, N), Pos(K+1, N)) end,
     Wall = Len(A),
     Levels = lists:seq(0, A-1) ++ lists:seq(B+2, L-1),
-    Widen =
-        lists:any(fun(N) ->
-                      Len(N) > Wall + ?EPSILON
-                  end, Levels),
+    Widen = lists:any(fun(N) -> Len(N) > Wall + ?EPSILON end, Levels),
     case Widen of
         true -> {widen, K};
         false -> wall
@@ -267,6 +279,7 @@ project(Fs, Vt) ->
 %%  Places the islands {Fs,Uvs,W,H} in rows, the tallest first, choosing the
 %%  width of the rows that gives the squarest result, scaled to fit in 0..1,
 %%  and returns the faces Fs with their UVs.
+-spec pack([face()], [island(), ...]) -> [wings_we_build:face()].
 pack(Fs, Islands0) ->
     Islands = lists:reverse(lists:keysort(4, Islands0)),
     Ws = [W || {_,_,W,_} <- Islands],
@@ -280,7 +293,7 @@ pack(Fs, Islands0) ->
     {Size, Placed} = lists:min(Layouts),
     Scale = 1.0 / max(Size, ?EPSILON),
     Pairs = [place(Fs1, Uvs, X, Y, Scale) || {{Fs1, Uvs, _, _}, X, Y} <- Placed],
-    Map = maps:from_list(lists:append(Pairs)),
+    Map = #{F => Uv || Part <- Pairs, {F, Uv} <- Part},
     [{default,F,maps:get(F, Map),none,none} || F <- Fs].
 
 %% The islands in rows of at most the width Wt: {Size, [{Island,X,Y}]}, where
@@ -300,6 +313,7 @@ shelves(Islands, Wt, Gap) ->
 %% fan(Apex, Ps) -> [[A2,P2,Q2]]
 %%  Unfolds the triangles {Apex,P,Q} of the consecutive points of the closed
 %%  loop Ps side by side, as the sector of a cone.
+-spec fan(Apex::e3d_vec:point(), Loop::[e3d_vec:point(), ...]) -> [[wings_va:uv_coords()]].
 fan(Apex, [P0|_]=Ps) ->
     A2 = {0.0, 0.0},
     Start = {e3d_vec:dist(Apex, P0), 0.0},
@@ -316,52 +330,57 @@ fan(Apex, [P0|_]=Ps) ->
 %%  as one piece; each piece is attached to a placed neighbor through a
 %%  common edge, breadth first from the first piece, and a piece that would
 %%  overlap the island is left for another neighbor or for a new island.
+-spec unfold([face()], vtab()) -> [island()].
 unfold(Fs, Vt) ->
     FsT = list_to_tuple(Fs),
-    Pieces = list_to_tuple(pieces(FsT, Vt)),
-    Edges = edge_map(Pieces, FsT),
+    PieceList0 = pieces(lists:enumerate(Fs), FsT, Vt),
+    PieceList = lists:enumerate(PieceList0),
+    Pieces = list_to_tuple(PieceList0),
+    Edges = edge_map(PieceList, FsT),
     Ctx = {Pieces, FsT, Vt, Edges},
-    unfold_islands(lists:seq(1, tuple_size(Pieces)), Ctx, []).
+    unfold_islands([J || {J, _} <- PieceList], Ctx, []).
 
 unfold_islands([], _, Acc) ->
     lists:reverse(Acc);
 unfold_islands([Root|Rest], {Pieces, FsT, Vt, _}=Ctx, Acc) ->
-    {_, [P,Q|_]} = element(Root, Pieces),
+    {_, [P,Q|_]=Hull} = element(Root, Pieces),
     Anchor = {{P, Q}, {{0.0,0.0}, {e3d_vec:dist(P, Q), 0.0}}},
-    Placed = unfold_bfs([Root], #{Root => Anchor}, Ctx),
+    {P3, P2} = Anchor,
+    Placed = unfold_bfs([Root], #{Root => Anchor}, [place_face(Hull, P3, P2)], Ctx),
     Ids = lists:sort(maps:keys(Placed)),
     Members = [{F, maps:get(Id, Placed)} || Id <- Ids, F <- element(1, element(Id, Pieces))],
-    Uvs = [place_face(face_points(element(F, FsT), Vt), P3, P2) || {F, {P3, P2}} <- Members],
+    Uvs = [place_face(face_points(element(F, FsT), Vt), FP3, FP2) || {F, {FP3, FP2}} <- Members],
     Island = island([element(F, FsT) || {F, _} <- Members], Uvs),
     unfold_islands(Rest -- Ids, Ctx, [Island|Acc]).
 
 %% The placed pieces are kept with the anchor of their placement: two of
-%% their points and the positions of these in the plane.
-unfold_bfs([], Placed, _) ->
+%% their points and the positions of these in the plane. Hulls are the
+%% outlines in the plane of all placed pieces; a piece is checked against
+%% all of them, including the ones placed in the same step.
+unfold_bfs([], Placed, _, _) ->
     Placed;
-unfold_bfs([I|Queue], Placed0, {Pieces, FsT, Vt, Edges}=Ctx) ->
+unfold_bfs([I|Queue], Placed0, Hulls0, {Pieces, FsT, Vt, Edges}=Ctx) ->
     {Members, _} = element(I, Pieces),
     {P3, P2} = maps:get(I, Placed0),
     Outline = fun(J) -> {_, Hull} = element(J, Pieces), Hull end,
-    Placed2D = [place_face(Outline(J), JP3, JP2) || {J, {JP3, JP2}} <- maps:to_list(Placed0)],
     Attach =
-        fun({A, B, A2, B2}, {Placed, New}) ->
+        fun({A, B, A2, B2}, {Placed, Hulls, New}=Acc) ->
             case neighbor(A, B, Edges, Placed) of
                 none ->
-                    {Placed, New};
+                    Acc;
                 J ->
                     PA = element(A+1, Vt),
                     PB = element(B+1, Vt),
                     Hull2 = place_face(Outline(J), {PB, PA}, {B2, A2}),
-                    case overlaps(Hull2, Placed2D) of
-                        true -> {Placed, New};
-                        false -> {Placed#{J => {{PB, PA}, {B2, A2}}}, New ++ [J]}
+                    case overlaps(Hull2, Hulls) of
+                        true -> Acc;
+                        false -> {Placed#{J => {{PB, PA}, {B2, A2}}}, [Hull2|Hulls], [J|New]}
                     end
             end
         end,
     EdgeList = [E || F <- Members, E <- face_edges(element(F, FsT), Vt, P3, P2)],
-    {Placed1, New} = lists:foldl(Attach, {Placed0, []}, EdgeList),
-    unfold_bfs(Queue ++ New, Placed1, Ctx).
+    {Placed1, Hulls1, New} = lists:foldl(Attach, {Placed0, Hulls0, []}, EdgeList),
+    unfold_bfs(Queue ++ lists:reverse(New), Placed1, Hulls1, Ctx).
 
 face_edges(F, Vt, P3, P2) ->
     F2 = place_face(face_points(F, Vt), P3, P2),
@@ -372,19 +391,20 @@ face_points(F, Vt) ->
     [element(V+1, Vt) || V <- F].
 
 %% The pieces of coplanar faces: {Members, Hull}, the members as indexes in
-%% FsT and the hull as the points of their convex outline.
-pieces(FsT, Vt) ->
+%% FsT and the hull as the points of their convex outline. IFs are the
+%% faces numbered from 1.
+pieces(IFs, FsT, Vt) ->
     Key =
-        fun(I) ->
-            Ps = face_points(element(I, FsT), Vt),
+        fun(F) ->
+            Ps = face_points(F, Vt),
             N = e3d_vec:normal(Ps),
             D = e3d_vec:dot(N, hd(Ps)),
             {round_key(N), round(D*1.0e4)}
         end,
-    Groups = lists:foldl(fun(I, Map) ->
-                             K = Key(I),
+    Groups = lists:foldl(fun({I, F}, Map) ->
+                             K = Key(F),
                              Map#{K => [I | maps:get(K, Map, [])]}
-                         end, #{}, lists:seq(1, tuple_size(FsT))),
+                         end, #{}, IFs),
     [{lists:reverse(Is), hull(Is, FsT, Vt)} || {_, Is} <- lists:sort(maps:to_list(Groups))].
 
 round_key({X,Y,Z}) ->
@@ -397,7 +417,9 @@ hull([I|_]=Is, FsT, Vt) ->
     Ex = e3d_vec:norm_sub(P1, P0),
     Ey = e3d_vec:cross(e3d_vec:normal(Ps0), Ex),
     Ps = lists:usort(lists:append([face_points(element(J, FsT), Vt) || J <- Is])),
-    Flat = lists:sort([{e3d_vec:dot(e3d_vec:sub(P, P0), Ex), e3d_vec:dot(e3d_vec:sub(P, P0), Ey), P} || P <- Ps]),
+    Flat = lists:sort([{e3d_vec:dot(e3d_vec:sub(P, P0), Ex),
+                        e3d_vec:dot(e3d_vec:sub(P, P0), Ey), P}
+                       || P <- Ps]),
     Lower = chain(Flat, []),
     Upper = chain(lists:reverse(Flat), []),
     [P || {_,_,P} <- tl(Lower) ++ tl(Upper)].
@@ -416,7 +438,8 @@ chain([P|Rest], Acc) ->
 turn({Ax,Ay,_}, {Bx,By,_}, {Px,Py,_}) ->
     (Bx-Ax)*(Py-Ay) - (By-Ay)*(Px-Ax).
 
-edge_map(Pieces, FsT) ->
+%% PieceList is [{J, {Members, Hull}}]; returns the pieces of each edge.
+edge_map(PieceList, FsT) ->
     Add =
         fun({J, {Members, _}}, Map0) ->
             lists:foldl(fun(I, Map) ->
@@ -427,7 +450,7 @@ edge_map(Pieces, FsT) ->
                                         end, Map, lists:zip(F, tl(F) ++ [hd(F)]))
                         end, Map0, Members)
         end,
-    lists:foldl(Add, #{}, lists:zip(lists:seq(1, tuple_size(Pieces)), tuple_to_list(Pieces))).
+    lists:foldl(Add, #{}, PieceList).
 
 neighbor(A, B, Edges, Placed) ->
     Others = [J || J <- maps:get({min(A, B), max(A, B)}, Edges, []),
@@ -480,6 +503,7 @@ perimeter(P) ->
 %%  The azimuthal equidistant projection of the faces of a patch of a sphere
 %%  around the mean direction of their vertices: the distances from the
 %%  center of the patch are kept and the directions around it too.
+-spec azimuthal([face()], vtab()) -> island().
 azimuthal(Fs, Vt) ->
     Points = fun(F) -> [element(V+1, Vt) || V <- F] end,
     Ps = lists:append([Points(F) || F <- Fs]),
@@ -508,12 +532,9 @@ azimuthal_uv(D, {C, E1, E2, R}) ->
     end.
 
 %% Moves the island to the origin and mirrors it when it is turned over.
+-spec island([face()], [[wings_va:uv_coords()], ...]) -> island().
 island(Fs, Uvs0) ->
-    All = lists:append(Uvs0),
-    UMin = lists:min([U || {U,_} <- All]),
-    VMin = lists:min([V || {_,V} <- All]),
-    UMax = lists:max([U || {U,_} <- All]),
-    VMax = lists:max([V || {_,V} <- All]),
+    {{UMin,VMin}, {UMax,VMax}} = bb_2d(Uvs0),
     W = UMax - UMin,
     Uvs = [[{U-UMin, V-VMin} || {U,V} <- Uv] || Uv <- Uvs0],
     Areas = [area(Uv) || Uv <- Uvs],
@@ -523,10 +544,22 @@ island(Fs, Uvs0) ->
         false -> {Fs, Uvs, W, VMax-VMin}
     end.
 
+%% bb_2d(Uvs) -> {{UMin,VMin}, {UMax,VMax}}
+%%  The bounding box of the UV points of a list of faces.
+bb_2d([[{U0,V0}|_]|_]=Uvs) ->
+    Extend =
+        fun({U,V}, {{UMin,VMin}, {UMax,VMax}}) ->
+            {{min(U, UMin), min(V, VMin)}, {max(U, UMax), max(V, VMax)}}
+        end,
+    lists:foldl(fun(Uv, BB) -> lists:foldl(Extend, BB, Uv) end,
+                {{U0,V0}, {U0,V0}}, Uvs).
+
 %% lengths(Pos, M, L, Closed) -> {Cum, RingLen}
 %%  Cum is a tuple with the cumulative average distance between the levels
 %%  (L+1 entries when the levels are a closed loop, L when they are not) and
 %%  RingLen is the average length of the rings.
+-spec lengths(grid_pos(), M::pos_integer(), L::pos_integer(), Closed::boolean()) ->
+          {Cum::tuple(), RingLen::float()}.
 lengths(Pos, M, L, Closed) ->
     NSegs = case Closed of
                 true -> L;
@@ -537,10 +570,49 @@ lengths(Pos, M, L, Closed) ->
         lists:mapfoldl(fun(D, Acc) ->
                            {Acc, Acc+D}
                        end, 0.0, Dvs),
-    Rings = [element(M+1, ring(Pos, M, N)) || N <- lists:seq(0, L-1)],
+    Rings = [ring_len(Pos, M, N) || N <- lists:seq(0, L-1)],
     RingSum = lists:sum(Rings),
     {list_to_tuple(Starts ++ [Total]), RingSum / L}.
 
+%% split_strip(Cum, RingLen, {VBase, VHeight}) -> {Rect, Scale}
+%%  Lays out a tube (a grid closed around, see lengths/4) as two strips:
+%%  it is cut at the level nearest the middle of its length and the two
+%%  halves are stacked in the band VBase..VBase+VHeight, keeping the real
+%%  proportions. Rect(I, T0, T1) gives {U0, U1, V0, V1} of the segment I
+%%  between the fractions T0 and T1 (0..1) around the tube.
+-spec split_strip(Cum::tuple(), RingLen::float(), {float(), float()}) ->
+          {Rect::fun((non_neg_integer(), float(), float()) ->
+                            {float(), float(), float(), float()}),
+           Scale::float()}.
+split_strip(Cum, Lv, {VBase, VHeight}) ->
+    NSegs = tuple_size(Cum) - 1,
+    Total = element(NSegs+1, Cum),
+    Mid = Total / 2,
+    Cuts = [{abs(element(I+1, Cum) - Mid), I} || I <- lists:seq(1, NSegs-1)],
+    {_, Half} = lists:min(Cuts),
+    LenA = element(Half+1, Cum),
+    LenB = Total - LenA,
+    Gap = 0.01,
+    Scale = min(1.0 / max(LenA, LenB), (VHeight - Gap) / (2*Lv)),
+    Rect =
+        fun(I, T0, T1) ->
+            {Start, Len, Base} =
+                case I < Half of
+                    true -> {0.0, LenA, VBase};
+                    false -> {LenA, LenB, VBase + Lv*Scale + Gap}
+                end,
+            U0 = (Len - (element(I+1, Cum) - Start)) * Scale,
+            U1 = (Len - (element(I+2, Cum) - Start)) * Scale,
+            V0 = Base + T0 * Lv * Scale,
+            V1 = Base + T1 * Lv * Scale,
+            {U0, U1, V0, V1}
+        end,
+    {Rect, Scale}.
+
+%% cap_radius(Ps, Factor) -> R
+%%  The radius of the regular polygon with as many sides as Ps and Factor
+%%  times the area of the planar polygon Ps.
+-spec cap_radius([e3d_vec:point(), ...], Factor::float()) -> float().
 cap_radius(Ps, Factor) ->
     N = length(Ps),
     Pairs = lists:zip(Ps, tl(Ps) ++ [hd(Ps)]),
@@ -552,15 +624,27 @@ cap_radius(Ps, Factor) ->
     RegArea = (N/2) * math:sin(2*math:pi()/N),
     math:sqrt(Area*Factor/RegArea).
 
+%% cap_face(Face, Center, R) -> UvFace
+%%  The face with its UVs on a regular polygon of radius R around Center.
+-spec cap_face(face(), Center::wings_va:uv_coords(), R::float()) -> wings_we_build:face().
 cap_face(Idx, {Cx,Cy}, R) ->
     N = length(Idx),
     Delta = math:pi()*2/N,
     UVs = [{Cx+R*math:cos(I*Delta), Cy+R*math:sin(I*Delta)} || I <- lists:seq(0, N-1)],
     {default,Idx,UVs,none,none}.
 
+%% cross_scale(Sizes) -> Scale
+%%  The scale that fits the opened-box cross of a box with the half sizes
+%%  Sizes in 0..1.
+-spec cross_scale({Sx::float(), Sy::float(), Sz::float()}) -> float().
 cross_scale({Sx,Sy,Sz}) ->
     1.0 / max(max(4*Sz + 4*Sx, 2*Sy + 4*Sz), ?EPSILON).
 
+%% cross(Side, Pt, Sizes, Scale) -> UV
+%%  The UV of the point Pt of the unit cube (-1..1) on the side Side of the
+%%  opened-box cross of a box with the half sizes Sizes.
+-spec cross(cross_side(), Pt::{number(), number(), number()},
+            Sizes::{float(), float(), float()}, Scale::float()) -> wings_va:uv_coords().
 cross(Side, Pt, Sizes, Scale) ->
     {U, V} = cross_uv(Side, Pt, Sizes),
     {U*Scale, V*Scale}.
@@ -573,12 +657,21 @@ cross_uv(top, {X,_,Z}, {Sx,Sy,Sz}) -> {2*Sz+(X+1)*Sx, 2*Sz+2*Sy+(1-Z)*Sz};
 cross_uv(bottom, {X,_,Z}, {Sx,_,Sz}) -> {2*Sz+(X+1)*Sx, (Z+1)*Sz}.
 
 ring(Pos, M, N) ->
-    Ds = [e3d_vec:dist(Pos(I, N), Pos(I+1, N)) || I <- lists:seq(0, M-1)],
+    Ds = ring_dists(Pos, M, N),
     {Starts, Total} =
         lists:mapfoldl(fun(D, Acc) ->
                            {Acc, Acc+D}
                        end, 0.0, Ds),
     list_to_tuple(Starts ++ [Total]).
+
+%% ring_len(Pos, M, N) -> Length
+%%  The length of the closed ring of the level N of a grid of M columns.
+-spec ring_len(grid_pos(), M::pos_integer(), N::integer()) -> float().
+ring_len(Pos, M, N) ->
+    lists:sum(ring_dists(Pos, M, N)).
+
+ring_dists(Pos, M, N) ->
+    [e3d_vec:dist(Pos(I, N), Pos(I+1, N)) || I <- lists:seq(0, M-1)].
 
 avg_dist(Pos, M, N0, N1) ->
     Ds = [e3d_vec:dist(Pos(I, N0), Pos(I, N1)) || I <- lists:seq(0, M-1)],
