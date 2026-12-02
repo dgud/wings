@@ -10,7 +10,12 @@
 %%
 %%     $Id$
 %%
+
+%% LANG_PT is always defined by erl.mk which should be included in all Makefiles,
+%%   but hopefully not by tools like 'elp'.
+-ifdef(LANG_PT).
 -compile({parse_transform,tools}).
+-endif.
 
 -define(STR(A,B,Str), wings_lang:str({?MODULE,A,B},Str)).
 -define(__(Key,Str), wings_lang:str({?MODULE,?FUNCTION_NAME,Key},Str)).

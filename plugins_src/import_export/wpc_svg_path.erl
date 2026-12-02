@@ -4845,5 +4845,5 @@ t_sty() ->
     {SVG_1, StyleList} = extract_styles(A),
     {SVG_1, StyleList}.
 
--endif().
+-endif.
 

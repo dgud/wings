@@ -1495,5 +1495,5 @@ t_enc_8u4(<<>>, OR, OG, OB, OA) ->
 -ifdef(TEST).
 t() ->
     open_amf_file(mm, "test.amf").
--endif().
+-endif.
 

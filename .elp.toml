@@ -1,0 +1,40 @@
+# ELP project configuration for Wings3D (no rebar3 project). The build
+# itself uses the Makefiles; this only tells ELP where sources and
+# includes are.
+
+[[build_info.apps]]
+name = "wings"
+dir = "."
+src_dirs = [
+    "src",
+    "e3d",
+    "intl_tools",
+    "plugins_src",
+    "plugins_src/autouv",
+    "plugins_src/commands",
+    "plugins_src/import_export",
+    "plugins_src/primitives",
+]
+include_dirs = [
+    "src",
+    "e3d",
+    "intl_tools",
+    "plugins_src/autouv",
+    "plugins_src/commands",
+]
+# Set by src/Makefile with -D; LANG_PT (erl.mk) is left out on purpose so
+# that ELP skips the translation-key parse transform.
+macros = { wings_version = "\"dev\"", wings_branch = "\"dev\"" }
+
+[[build_info.deps]]
+name = "cl"
+dir = "_deps/cl"
+src_dirs = ["src"]
+include_dirs = ["include"]
+
+[eqwalizer]
+# Most of Wings has no specs and eqWAlizer is slow on it: several modules
+# (e.g. wpc_autouv, wpc_fbx_p) exceed ELP's ~4 min limit and make
+# eqwalize-all fail with "receiving message". Only check modules that opt
+# in with -typing([eqwalizer]).
+enable_all = false

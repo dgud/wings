@@ -1,0 +1,5 @@
+# ELP lint configuration (read by `elp lint` and the language server)
+
+# W0066: lists:map/2 could be a list comprehension
+[linters.W0066]
+enabled = false
