@@ -28,6 +28,7 @@
 	     cpos,  %% Cursor Position
 	     mode=normal, %% or slide
 	     loop_cut = false, %% Cut all around
+	     perp_cnct = false, %% Connect perpendicular to edge
 	     backup,%% State to go back when something is wrong
 	     ost}). %% Original St
 
@@ -56,7 +57,7 @@ command({tools,connect}, St0) ->
     wings_tweak:toggle_draw(false),
     {seq,push,update_connect_handler(C)};
 command(_, _) -> next.
-                      
+
 %% Event handler for connect mode
 
 update_connect_handler(#cs{st=St}=C) ->
@@ -81,15 +82,16 @@ handle_connect_event0(#keyboard{sym=?SDLK_ESCAPE}, C) ->
 handle_connect_event0(#mousemotion{}=Ev, #cs{st=St, v=VL}=C) ->
     Update = VL /= [],
     Redraw = fun() -> redraw(C) end,
-    Options = [{always_dirty,Update}, 
+    Options = [{always_dirty,Update},
 	       {filter, fun(Hit) -> filter_hl(Hit,C) end}],
     case wings_pick:hilite_event(Ev, St, Redraw, Options) of
 	next -> handle_connect_event1(Ev, C);
 	Other -> Other
     end;
-handle_connect_event0(Ev=#keyboard{unicode=Char}, S=#cs{loop_cut=LC}) ->
+handle_connect_event0(Ev=#keyboard{unicode=Char}, S=#cs{loop_cut=LC, perp_cnct=Perp}) ->
     case Char of
 	$1 -> update_connect_handler(S#cs{loop_cut=(not LC)});
+	$2 -> update_connect_handler(S#cs{perp_cnct=(not Perp)});
 	_ -> handle_connect_event1(Ev, S)
     end;
 handle_connect_event0(Ev, S) -> handle_connect_event1(Ev, S).
@@ -156,7 +158,7 @@ handle_connect_event1({new_state,St0},
     St1 = St0#st{sel=[],temp_sel=none,sh=true},
     C1 = C0#cs{mode=normal,v=[V#vi{pos=Pos}|VR],st=St1},
     case connect_edge(C1) of
-	C1 when VR /= [] -> 
+	C1 when VR /= [] ->
 	    update_hook(Old),
 	    wings_draw:refresh_dlists(Old#cs.st),
 	    update_connect_handler(Old);
@@ -326,6 +328,11 @@ connect_edge(C0=#cs{v=[#vi{id=Id1,mm=MM}=VI,#vi{id=Id2}],
 	    C0
     end.
 
+cut_edge(_X, _Y, MM, #st{selmode=edge}=St0, C0=#cs{perp_cnct=true,last=Last})
+  when Last =/= undefined ->
+    perpendicular_cut_edge(MM, St0, C0);
+cut_edge(_, _, _, #st{selmode=edge}, #cs{perp_cnct=true}) ->
+    keep;
 cut_edge(X, Y, MM, #st{selmode=edge}=St0, #cs{v=VL,we=Prev}=C0) ->
     MF = fun(_, #we{id=Id}=We, []) when Prev =/= undefined,
                                         Prev =/= Id ->
@@ -350,6 +357,79 @@ cut_edge(X, Y, MM, #st{selmode=edge}=St0, #cs{v=VL,we=Prev}=C0) ->
             update_connect_handler(C#cs{mode=slide,backup=C0})
     end.
 
+perpendicular_cut_edge(MM, St0, C0=#cs{v=[#vi{id=Last}|_],last=Last, we=ObjId,loop_cut=LC}) ->
+    MF = fun(Edges, #we{id=Id,es=Etab,vp=Vtab}=We0, []) when Id =:= ObjId ->
+                case gb_sets:to_list(Edges) of
+                    [Edge] ->
+                        #edge{vs=V1,ve=V2} = array:get(Edge, Etab),
+                        Pos1 = array:get(V1, Vtab),
+                        Pos2 = array:get(V2, Vtab),
+                        StartPos = array:get(Last, Vtab),
+                        case perpendicular_point(StartPos, Pos1, Pos2) of
+                            {ok,Pos,T} ->
+                                {We1,Target} =
+                                    case T of
+                                        +0.0 -> {We0,V1};
+                                        1.0 -> {We0,V2};
+                                        _ -> wings_edge:fast_cut(Edge, Pos, We0)
+                                    end,
+                                connect_perpendicular(We0,We1,Id,Last,Target,Pos,LC,MM);
+                            outside ->
+                                {We0,none}
+                        end;
+                    _ ->
+                        {We0,none}
+                end;
+            (_, We, []) ->
+                {We,none}
+         end,
+    try wings_sel:mapfold(MF, [], St0) of
+        {_,none} ->
+            keep;
+        {St1,{ObjId,Target,Pos}} ->
+            St2 = St1#st{sel=[],temp_sel=none,sh=true},
+            St = wings_undo:save(St0, St2),
+            VI = #vi{id=Target,mm=MM,pos=Pos},
+            C = C0#cs{v=[VI],we=ObjId,last=Target,st=St},
+            update_hook(C),
+            wings_draw:refresh_dlists(St),
+            update_connect_handler(C)
+    catch
+        exit:unconnectable ->
+            keep
+    end;
+perpendicular_cut_edge(_, _, _) ->
+    keep.
+
+perpendicular_point(Point, Start, End) ->
+    Dir = e3d_vec:sub(End, Start),
+    LenSquared = e3d_vec:dot(Dir, Dir),
+    case LenSquared > 0.0 of
+        true ->
+            T = e3d_vec:dot(e3d_vec:sub(Point, Start), Dir) / LenSquared,
+            case T >= 0.0 andalso T =< 1.0 of
+                true ->
+                    {ok,e3d_vec:add(Start,e3d_vec:mul(Dir,T)),T};
+                false -> outside
+            end;
+        false -> outside
+    end.
+
+connect_perpendicular(We0, We1, ObjId, Start, End, Pos, LC, MM)
+  when Start =/= End ->
+    try
+        FacesStart = vertex_fs(Start,We1),
+        FacesEnd = vertex_fs(End,We1),
+        #we{} = We = connect_link(get_line(Start,End,MM,We1),
+                                  Start,FacesStart,End,FacesEnd,LC,MM,We1),
+        {We,{ObjId,End,Pos}}
+    catch
+        exit:vertices_are_not_possible_to_connect ->
+            {We0,none}
+    end;
+connect_perpendicular(We, _, _, _, _, _, _, _) ->
+    {We,none}.
+
 vertex_fs(Id, We) ->
     Fs = wings_vertex:fold(fun(_,Face,_,Acc) -> [Face|Acc] end, [], Id, We),
     ordsets:from_list(Fs).
@@ -372,7 +452,7 @@ connect_link1(CutLine,IdStart,FacesStart,IdEnd,FacesEnd,Prev0,NMM,We0) ->
     case connect_done(FacesStart,FacesEnd,Prev0,NMM,We0) of
 	{true,LastFace} -> %% Done
 	    wings_vertex:connect(LastFace,[IdStart,IdEnd],We0);
-	{false,_} ->	    
+	{false,_} ->
 	    Find = check_possible(CutLine,Prev0,NMM,We0),
 	    Cuts = wings_face:fold_faces(Find,[],FacesStart,We0),
 	    Selected = select_way(lists:usort(Cuts),We0,NMM),
@@ -392,8 +472,8 @@ connect_link1(CutLine,IdStart,FacesStart,IdEnd,FacesEnd,Prev0,NMM,We0) ->
     end.
 
 check_possible(CutLine,Prev,{_,MM},We) ->
-    fun(Face, _V, Edge, #edge{vs=Vs,ve=Ve}, Acc) -> 
-	    case gb_sets:is_member(Vs,Prev) orelse 
+    fun(Face, _V, Edge, #edge{vs=Vs,ve=Ve}, Acc) ->
+	    case gb_sets:is_member(Vs,Prev) orelse
 		gb_sets:is_member(Ve,Prev) of
 		true -> %% Already used.
 		    Acc;
@@ -401,21 +481,21 @@ check_possible(CutLine,Prev,{_,MM},We) ->
 		    Edge2D = get_line(Vs,Ve,MM,We),
 		    InterRes = line_intersect2d(CutLine,Edge2D),
 		    case InterRes of
-			{false,{1,Pos2D}} -> 
+			{false,{1,Pos2D}} ->
 			    [{edge,Edge,Face,false,
 			      pos2Dto3D(Pos2D,Edge2D,Vs,Ve,We)}|Acc];
 			{false,_} -> Acc;
 			{true, Pos2D} ->
 			    [{edge,Edge,Face,true,
 			      pos2Dto3D(Pos2D,Edge2D,Vs,Ve,We)}|Acc];
-			{{point, 3},_Pos2d} -> 
+			{{point, 3},_Pos2d} ->
 			    [{vertex,Vs,Face}|Acc];
-			{{point, 4},_Pos2d} -> 
+			{{point, 4},_Pos2d} ->
 			    [{vertex,Ve,Face}|Acc];
-			_Else -> 
+			_Else ->
 			    Acc
 		    end
-	    end	    
+	    end
     end.
 
 connect_done(End,Start,Prev,MM,We) ->
@@ -423,24 +503,24 @@ connect_done(End,Start,Prev,MM,We) ->
     case ordsets:intersection(Start,End) of
 	[LastFace] when First -> %% Done
 	    {check_normal(LastFace,MM,We), LastFace};
-	[LastFace] -> 
+	[LastFace] ->
 	    {true,LastFace};
 	List ->  %% Arrgh imageplane like construction workarounds
 	    GoodNormals = [Face || Face <- List, check_normal(Face,MM,We)],
 %%	    io:format("~p ~w from ~w~n", [?LINE,GoodNormals,List]),
 	    case GoodNormals of
-		[Face] -> {true,Face}; 
+		[Face] -> {true,Face};
 		_ ->      {false,undefined}
 	    end
     end.
 
 select_way([],_,_) -> exit(vertices_are_not_possible_to_connect);
 select_way([Cut],_,_) -> Cut;
-select_way(Cuts,We,NMM = {Mode,_}) ->     
-    Priortize = 
+select_way(Cuts,We,NMM = {Mode,_}) ->
+    Priortize =
 	fun(Cut = {edge,_,Face,Intersect,_}) ->
 		FaceScreen = check_normal(Face,NMM,We),
-		if 
+		if
 		    FaceScreen and Intersect ->  {1,Cut};
 		    FaceScreen -> {3,Cut};
 		    Intersect, Mode == normal ->    {4,Cut};
@@ -449,7 +529,7 @@ select_way(Cuts,We,NMM = {Mode,_}) ->
 		end;
 	   (Cut = {vertex,_,Face}) ->
 		FaceScreen = check_normal(Face,NMM,We),
-		if 
+		if
 		    FaceScreen -> {2,Cut};
 		    Mode == inverted -> {8,Cut};
 		    true -> {5,Cut}
@@ -464,7 +544,7 @@ check_normal(Face,{Way,MM},We = #we{id=Id}) ->
     {MVM,_PM,_} = wings_u:get_matrices(Id, MM),
     Normal0 = wings_face:normal(Face,We),
     {_,_,Z} = e3d_mat:mul_vector(e3d_transform:matrix(MVM), Normal0),
-    if 
+    if
 	Way == normal, Z > 0.1 -> true;
 	Way == inverted, Z < -0.1 -> true;
 	true -> false
@@ -523,12 +603,12 @@ line_intersect2d({X1,Y1},{X2,Y2},{X3,Y3},{X4,Y4}) ->
 	    Ub = ((X2-X1)*(Y1-Y3)-(Y2-Y1)*(X1-X3)) / Div,
 	    X = X1 + Ua*(X2-X1),
 	    Y = Y1 + Ua*(Y2-Y1),
-	    
-	    if 
+
+	    if
 		(Ua < -?EPS); (Ua > 1.0+?EPS) ->
-		    if (Ub < -?EPS); (Ub > 1.0+?EPS) -> 
+		    if (Ub < -?EPS); (Ub > 1.0+?EPS) ->
 			    {false,{both,{X,Y}}};
-		       true -> 
+		       true ->
 			    {false,{1,{X,Y}}}
 		    end;
 		(Ub < -?EPS); (Ub > 1.0+?EPS)  ->
@@ -539,7 +619,7 @@ line_intersect2d({X1,Y1},{X2,Y2},{X3,Y3},{X4,Y4}) ->
 		       true -> {{point,4},{X,Y}}
 		    end;
 		true ->
-		    if 
+		    if
 			Ua > -?EPS, Ua < ?EPS -> {{point,1},{X,Y}};
 			true -> {{point,2},{X,Y}}
 		    end
@@ -553,7 +633,7 @@ help(Cs = #cs{v=[]}) ->
     Msg1 = wings_msg:button_format(?__(1,"Select vertex or cut edge [press button to slide]")),
     Msg2 = wings_camera:help(),
     Msg3 = wings_msg:button_format([], [], ?__(2,"Exit Connect")),
-    Msg = wings_msg:join([Msg1,Msg2,Msg3]),    
+    Msg = wings_msg:join([Msg1,Msg2,Msg3]),
     wings_wm:message(Msg, lc_help(Cs));
 help(Cs) ->
     Msg1 = wings_msg:button_format(?__(3,"Connects edges/vertices [reselect last vertex to end]")),
@@ -562,8 +642,15 @@ help(Cs) ->
     Msg = wings_msg:join([Msg1,Msg2,Msg3]),
     wings_wm:message(Msg, lc_help(Cs)).
 
-lc_help(#cs{loop_cut=true}) -> "[1] " ++ ?__(1,"Loop Connect Off");
-lc_help(_) ->                  "[1] " ++ ?__(2,"Loop Connect On").
+
+lc_help(#cs{loop_cut=LC, perp_cnct=Perp}) ->
+    Msg1 = lc_help({loop_cut,LC}),
+    Msg2 = lc_help({perp_cnct,Perp}),
+    wings_msg:join([Msg1,Msg2]);
+lc_help({loop_cut,true}) ->  "[1] " ++ ?__(1,"Loop Connect Off");
+lc_help({loop_cut,false}) -> "[1] " ++ ?__(2,"Loop Connect On");
+lc_help({perp_cnct,true}) ->  "[2] " ++ ?__(3,"Perpendicular Off");
+lc_help({perp_cnct,false}) -> "[2] " ++ ?__(4,"Perpendicular On").
 
 fake_selection(St) ->
     wings_dl:fold(fun(#dlo{src_sel=none}, S) ->
