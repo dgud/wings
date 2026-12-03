@@ -480,18 +480,17 @@ appearance_to_material(ObjectName, MatPs, none, VsOffset, _FullPath) ->
 appearance_to_material(ObjectName, MatPs, Filename, _VsOffset, X3DFullPath) ->
     {ok, OpenGL} = appearance_opengl(MatPs),
     MatName = list_to_atom("material_" ++ ObjectName),
-    Id = "_" ++ integer_to_list(abs(erlang:unique_integer())),
-    {ok, MapsL} = load_texture_maps(Filename, Id, X3DFullPath),
+    {ok, MapsL} = load_texture_maps(Filename, X3DFullPath),
     Mat1 = {MatName, MapsL ++ [OpenGL]},
     {MatName, Mat1}.
     
-load_texture_maps(<<>>, _Id, _FullPath) ->
+load_texture_maps(<<>>, _FullPath) ->
     [];
-load_texture_maps({image, Width, Height, NumComponents, ImageData}, _Id, _FullPath) ->
+load_texture_maps({image, Width, Height, NumComponents, ImageData}, _FullPath) ->
     E3DImage = pixel_image({image, Width, Height, NumComponents, ImageData}),
     Maps = {maps, [{diffuse, E3DImage}]},
     {ok, [Maps]};
-load_texture_maps(Filename_0, _Id, X3DFullPath) ->
+load_texture_maps(Filename_0, X3DFullPath) ->
     case get_bitmap(Filename_0, X3DFullPath) of
         {ok, E3DImage} ->
             Maps = {maps, [{diffuse, E3DImage}]},
@@ -661,7 +660,7 @@ x3d_change_prolog(<<"<!", B/binary>>, SoFar) ->
     x3d_change_prolog(After, SoFar);
 x3d_change_prolog(<<"<X3D", _/binary>> = X3DStart, SoFar) ->
     %% Beginning of X3D, we might be good now.
-    {ok, iolist_to_binary(lists:reverse(SoFar) ++ [X3DStart])};
+    {ok, iolist_to_binary(lists:reverse(SoFar, [X3DStart]))};
 x3d_change_prolog(<<A, B/binary>>, SoFar) ->
     x3d_change_prolog(B, [A | SoFar]).
 
@@ -3117,7 +3116,7 @@ parse_image_href_scheme(A) ->
 parse_image_href_scheme([$: | R], List) ->
     {ok, string:to_lower(lists:reverse(List)), R};
 parse_image_href_scheme([C | _]=R, List) when C =:= $/ orelse C =:= $\\ orelse C =:= $. ->
-    {ok, local, lists:reverse(List) ++ R};
+    {ok, local, lists:reverse(List, R)};
 parse_image_href_scheme([A | R], List) ->
     parse_image_href_scheme(R, [A | List]);
 parse_image_href_scheme([], List) ->
@@ -3617,11 +3616,10 @@ extrusion_zip_to_segments([SP | Spine], [R | Rotations], [SC | Scales], [Axises 
     
     
 coords_from_extrusion(CrossSection, Segments) ->
-    [First | _] = Segments,
-    coords_from_extrusion(CrossSection, Segments, First, []).
-coords_from_extrusion(_CrossSection, [], _Prev, O) ->
+    coords_from_extrusion(CrossSection, Segments, []).
+coords_from_extrusion(_CrossSection, [], O) ->
     lists:append(lists:reverse(O));
-coords_from_extrusion(CrossSection, [{Point, Rotation, Scale, SCP} | RSegments], _Prev, O) ->
+coords_from_extrusion(CrossSection, [{Point, Rotation, Scale, SCP} | RSegments], O) ->
     RMat_0 = mat_from_axises(SCP, e3d_mat:identity()),
     RMat = e3d_mat:mul(RMat_0, from_extrusion_rotate(Rotation)),
     ExPoints = [
@@ -3634,7 +3632,7 @@ coords_from_extrusion(CrossSection, [{Point, Rotation, Scale, SCP} | RSegments],
         end
     || C <- CrossSection],
     O_1 = [ExPoints | O],
-    coords_from_extrusion(CrossSection, RSegments, Point, O_1).
+    coords_from_extrusion(CrossSection, RSegments, O_1).
 
 point_scale(Scale, Point) ->
     {XS, ZS} = Scale,

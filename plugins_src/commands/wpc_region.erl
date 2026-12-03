@@ -43,24 +43,16 @@ menu(_, Menu) -> Menu.
 
 command({face,{move,region}}, St) ->
     wings_drag:fold(
-      fun(Faces, We) ->
-              move_region(Faces, We)
-      end, [distance], St);
+      fun move_region/2, [distance], St);
 command({face,{scale,region}}, St) ->
     wings_drag:fold(
-      fun(Faces, We) ->
-              scale_region(Faces, We)
-      end, [{percent,{0.0,?HUGE}}], [{initial,[1.0]}], St);
+      fun scale_region/2, [{percent,{0.0,?HUGE}}], [{initial,[1.0]}], St);
 command({face,{rotate,region}}, St) ->
     wings_drag:fold(
-      fun(Faces, We) ->
-              rotate_region(Faces, We)
-      end, [angle], St);
+      fun rotate_region/2, [angle], St);
 command({face,{flatten,region}}, St) ->
     wpa:sel_map(
-      fun(Faces, We) ->
-	      flatten_region(Faces, We)
-      end, St);
+      fun flatten_region/2, St);
 command(_, _) -> next.
 
 %%%

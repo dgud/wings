@@ -212,7 +212,7 @@ render(none, Contents, Attr) ->
     ok.
 
 random_string() ->
-    {A,B,C} = now(),
+    {A,B,C} = os:timestamp(),
     foldl(fun(I, Acc) ->
 		  integer_to_list(I) ++ [$_|Acc]
 	  end, [$_|os:getpid()], [A,B,C]).

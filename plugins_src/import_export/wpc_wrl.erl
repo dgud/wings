@@ -146,7 +146,7 @@ export(WhichExt, File_name, Export, ExportN, Dir) ->
             io:format(F, "  \"Scene\": {\n", []),
             io:format(F, "    \"-children\":[\n", [])
     end,
-    [#e3d_object{name=LastObjName}|_] = lists:reverse(Objs),
+    #e3d_object{name=LastObjName} = lists:last(Objs),
     
     try foldl(fun(#e3d_object{name = Name, obj=Obj}, Used_mats0) ->
               Name_1 = unicode:characters_to_nfc_binary(clean_id(Name)),
@@ -436,10 +436,10 @@ clean_id_rest([H|T]) ->
     end.
 
 is_not_allowed_first_char(C) ->
-    (is_not_allowed_char(C) or ((C >= 16#30) and (C =< 16#39))).
+    (is_not_allowed_char(C) orelse ((C >= 16#30) andalso (C =< 16#39))).
 
 is_not_allowed_char(C) ->
-    (C =< 16#20) or lists:member(C, [16#22,16#23,16#27,16#2b,16#2c,
+    (C =< 16#20) orelse lists:member(C, [16#22,16#23,16#27,16#2b,16#2c,
                                      16#2d,16#2e,16#5b,16#5c,16#5d,
                                      16#7b,16#7d,16#7f]).
 fix_char($ ) ->

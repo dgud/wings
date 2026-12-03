@@ -15,15 +15,16 @@
 
 -import(lists, [map/2, reverse/1]).
 
--compile(export_all).
+%%-compile(export_all).
 
 -define(MAX_QPATH,         64).
--define(MD3_MAX_FRAMES,    1024).
--define(MD3_MAX_TAGS,      16).
--define(MD3_MAX_SURFACES,  32).
--define(MD3_MAX_SHADERS,   256).
--define(MD3_MAX_VERTS,     4096).
--define(MD3_MAX_TRIANGLES, 8192).
+%% Part of the MD3 format but not used here:
+%% -define(MD3_MAX_FRAMES,    1024).
+%% -define(MD3_MAX_TAGS,      16).
+%% -define(MD3_MAX_SURFACES,  32).
+%% -define(MD3_MAX_SHADERS,   256).
+%% -define(MD3_MAX_VERTS,     4096).
+%% -define(MD3_MAX_TRIANGLES, 8192).
 
 -define(MD3_MAGIC, "IDP3").
 
@@ -103,21 +104,21 @@
 	 }).
 
 
--record(md3_triangle,
-	{
-	  a,  %% :32/little-signed-integer
-	  b,  %% :32/little-signed-integer
-	  c   %% :32/little-signed-integer
-	 }).
+%% -record(md3_triangle,
+%% 	{
+%% 	  a,  %% :32/little-signed-integer
+%% 	  b,  %% :32/little-signed-integer
+%% 	  c   %% :32/little-signed-integer
+%% 	 }).
 
 
--record(md3_vertex,
-	{
-	  x,  %% :16/little-signed-integer
-	  y,  %% :16/little-signed-integer
-	  z,  %% :16/little-signed-integer
-	  normal %% :16/little-signed-integer
-	 }).
+%% -record(md3_vertex,
+%% 	{
+%% 	  x,  %% :16/little-signed-integer
+%% 	  y,  %% :16/little-signed-integer
+%% 	  z,  %% :16/little-signed-integer
+%% 	  normal %% :16/little-signed-integer
+%% 	 }).
 
 
 init() ->
@@ -307,14 +308,14 @@ import_player(Dir,Level,Skin) ->
 		     mat = Material,
 		     creator = "Wings3D" }}.
 
-tagjoin(Tag, TagList1, TagList2) ->
-    M1 = tagmatrix(Tag, TagList1),
-    io:format("~s matrix1: ~p\n", [Tag,M1]),
-    M2 = tagmatrix(Tag, TagList2),
-    io:format("~s matrix2: ~p\n", [Tag,M2]),
-    M = e3d_mat:mul(M1,M2),
-    io:format("~s matrix: ~p\n", [Tag,M]),
-    M.
+%% tagjoin(Tag, TagList1, TagList2) ->
+%%     M1 = tagmatrix(Tag, TagList1),
+%%     io:format("~s matrix1: ~p\n", [Tag,M1]),
+%%     M2 = tagmatrix(Tag, TagList2),
+%%     io:format("~s matrix2: ~p\n", [Tag,M2]),
+%%     M = e3d_mat:mul(M1,M2),
+%%     io:format("~s matrix: ~p\n", [Tag,M]),
+%%     M.
 
 
 quat({M00,M10,M20,  M01,M11,M21,  M02,M12,M22}) ->
@@ -337,20 +338,20 @@ quat({M00,M10,M20,  M01,M11,M21,  M02,M12,M22}) ->
     end.
 
 
-slerp({Fx,Fy,Fz,Fw}, {Tx,Ty,Tz,Tw}, T) ->
-    CoSom = Fx*Tx + Fy*Ty + Fz*Tz + Fw*Tw,
-    Sign = if CoSom < 0.0 -> -1; true -> 1 end,
-    if abs(CoSom) < 0.9 ->
-	    Omega = math:acos(Sign*CoSom),
-	    SinOm = math:sin(Omega),
-	    S0 = math:sin((1-T)*Omega) / SinOm,
-	    S1 = math:sin(T*Omega) / SinOm,
-	    { S0*Fx + S1*Tx, S0*Fy + S1*Ty, S0*Fz + S1*Tz, S0*Fw + S1*Tw};
-       true ->
-	    S0 = 1 - T,
-	    S1 = T,
-	    { S0*Fx + S1*Tx, S0*Fy + S1*Ty, S0*Fz + S1*Tz, S0*Fw + S1*Tw}
-    end.
+%% slerp({Fx,Fy,Fz,Fw}, {Tx,Ty,Tz,Tw}, T) ->
+%%     CoSom = Fx*Tx + Fy*Ty + Fz*Tz + Fw*Tw,
+%%     Sign = if CoSom < 0.0 -> -1; true -> 1 end,
+%%     if abs(CoSom) < 0.9 ->
+%% 	    Omega = math:acos(Sign*CoSom),
+%% 	    SinOm = math:sin(Omega),
+%% 	    S0 = math:sin((1-T)*Omega) / SinOm,
+%% 	    S1 = math:sin(T*Omega) / SinOm,
+%% 	    { S0*Fx + S1*Tx, S0*Fy + S1*Ty, S0*Fz + S1*Tz, S0*Fw + S1*Tw};
+%%        true ->
+%% 	    S0 = 1 - T,
+%% 	    S1 = T,
+%% 	    { S0*Fx + S1*Tx, S0*Fy + S1*Ty, S0*Fz + S1*Tz, S0*Fw + S1*Tw}
+%%     end.
 	    
 
 qmatrix({Qx,Qy,Qz,Qw}) ->	    
@@ -436,8 +437,8 @@ make_material([], _, Ts, Mat) ->
     {Ts,Mat}.
     
 %% surface => obj
-convert_surface(S, Map) ->
-    convert_surface(S, Map, e3d_mat:identity()).
+%% convert_surface(S, Map) ->
+%%     convert_surface(S, Map, e3d_mat:identity()).
 
 convert_surface(#md3_surface { name = Nm,
 			       vs   = Vs,
@@ -684,7 +685,7 @@ export_md3(_File, _Attrs) ->
 %% Utils
 %%
 
-cname(Bin) when binary(Bin) ->
+cname(Bin) when is_binary(Bin) ->
     cn(binary_to_list(Bin)).
 
 cn([0|_]) -> [];

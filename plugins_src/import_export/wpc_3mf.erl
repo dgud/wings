@@ -131,7 +131,7 @@ more_info() ->
 
 info_button() ->
     Title = ?__(1,"3MF Export Information"),
-    {help, Title, fun () -> more_info() end}.
+    {help, Title, fun more_info/0}.
 
 
 do_export(Ask, Op, _Exporter, _St) when is_atom(Ask) ->
@@ -794,19 +794,14 @@ open_3mf_get_files(_ZH, [], {XmlList, XmlListI}) ->
     obj_pid = none,
     obj_pindex = none,
 
-    mesh = [],
     verts = [],
     vt,
     volumes = [],
     tl = [],
-    tri_at,
     mtl_base_at = none,
     mtl_base_l = [],
-    mtl_at = [],
-    mtl_mtl_id = none,
     
     metadat = [],
-    mdat_type,
 
     dispprop = [],
     dispprop_at = none,

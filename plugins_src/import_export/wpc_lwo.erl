@@ -98,6 +98,7 @@ end).
 
 -define(SINT, big-signed-integer).
 -define(UINT, big-unsigned-integer).
+%% elp:ignore W0039 (bit syntax size/type fragment, it is never used as an expression)
 -define(UW, 16/?UINT).
 -define(FLT, 32/big-float).
 -define(FLT8, 64/big-float).
@@ -165,10 +166,10 @@ make_surf(MaterialName, Color) ->
     SurfEnd = <<0,0>>,
     {R,G,B,_} = Color,
     RGB = <<R:32/float, G:32/float, B:32/float, 0:16>>,
-    RGBLen = size(RGB),
+    RGBLen = byte_size(RGB),
     ColorData =  [<<"COLR">>, <<RGBLen:16>>, RGB],
     Comment = make_nstring(MaterialName ++ ": Exported from " ++ Creator),
-    CommentLen = size(Comment),
+    CommentLen = byte_size(Comment),
     CommentData =  [<<"CMNT">>, <<CommentLen:16>>, Comment],
     SurfChunk = list_to_binary([SurfName,SurfEnd,ColorData,CommentData]),
     make_chunk('SURF', SurfChunk).
@@ -246,11 +247,11 @@ generate_vx(Index) ->
 
 make_chunk(ChunkName, ChunkData) ->
     ChunkName2 = list_to_binary(atom_to_list(ChunkName)),
-    ChunkSize = size(ChunkData),
+    ChunkSize = byte_size(ChunkData),
     [<<ChunkName2/binary, ChunkSize:32, ChunkData/binary>>].
 
 make_header(C, Chunks) ->
-    DataSize = size(list_to_binary(Chunks)),
+    DataSize = byte_size(list_to_binary(Chunks)),
     FormSize = DataSize + length("LWO2"),
     A = <<"FORM">>,
     B = <<FormSize:32>>,
@@ -364,9 +365,9 @@ read_cstring(Data, Name) ->
 read_nstring(String) ->
     NotNull = fun(X) -> X =/= 0 end,
     Name = lists:takewhile(NotNull, String),
-    case length(Name)>0 of
-	true -> Name;
-	false -> "Not Named"
+    case Name of
+        [] -> "Not Named";
+        _ -> Name
     end.
 
 read_header(<<"FORM", _:32, SubForm:4/bytes, Rest/binary>>=Content) ->
@@ -520,7 +521,6 @@ read_lwob(Data, Chunks) ->
 lwob_read_chunk(Data, Chunks) ->
     <<ChunkId:4/binary, ChunkSize:32, Rest/binary>> = Data,
     <<ChunkData:ChunkSize/binary, Rest2/binary>> = Rest,
-    ChunkSize = size(ChunkData),
     case lwob_c(ChunkId,ChunkData) of
         {srfs,_}=Chunk ->
             {Rest2, lwob_srfs_pnts(Chunk, Chunks)};
@@ -672,7 +672,6 @@ read_lwo2(Data, Chunks) ->
 lwo2_read_chunk(Data, Chunks) ->
     <<ChunkId:4/binary, ChunkSize:32, Rest/binary>> = Data,
     <<ChunkData:ChunkSize/binary, Rest2/binary>> = Rest,
-    ChunkSize = size(ChunkData),
     case lwo2_c(ChunkId,ChunkData) of
         {surf_tex, SurfChunk, Tex} ->
             Chunk_1 = {m,{surf_tex,SurfChunk, Tex}},
@@ -1366,7 +1365,7 @@ mat_merge_sources_1([{surf_tex,{Name,_},_}=SurfTex|L], #merge_sources{}=State)
     mat_merge_sources_1(L, State1).
 
 mat_merge_sources_2(#merge_sources{map=M,out=OL}=State, {surf_tex,{Name,Attr},Tex}=SurfTex) ->
-    State#merge_sources{out=[SurfTex|OL],map=maps:put(Name,{Attr,Tex},M),changed=true}.
+    State#merge_sources{out=[SurfTex|OL],map=M#{Name => {Attr,Tex}},changed=true}.
 
 %% Change surfaces which the specified source does not exist before
 %% trying to merge attributes.

@@ -301,7 +301,7 @@ exts_all() ->
 exts_alpha() ->
     List = exts_all(),
     lists:foldl(
-        fun (RemExt, Acc) -> proplists:delete(RemExt, Acc) end, List,
+        fun proplists:delete/2, List,
         [".bmp",".jpg"]).
 
 

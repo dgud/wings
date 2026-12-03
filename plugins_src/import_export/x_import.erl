@@ -56,8 +56,7 @@ dialog_import() ->
 
 do_import(Ask, _St) when is_atom(Ask) ->
     DefHandedness = wpa:pref_get(?WPCX, handedness, lhand),
-    Dialog = [
-    ] ++ dialog_import() ++ [
+    Dialog = dialog_import() ++ [
         {hradio,[{?__(3,"Left-handed"),lhand},{?__(4,"Right-handed"),rhand}],DefHandedness,
             [{key,handedness},{title,?__(2,"Handedness")}]}
     ],
@@ -637,12 +636,7 @@ parse_frame_1_frame(L) ->
 
 
 import_handedness() ->
-    case ets:lookup(?MODULE, handedness) of
-        [] ->
-            lhand;
-        [{_, Handedness}] ->
-            Handedness
-    end.
+    ets:lookup_element(?MODULE, handedness, 2, lhand).
 
 
 %% Set to right handed for wings
@@ -906,7 +900,7 @@ split_mesh_mtls([#x_frame{mesh=Mesh_0}=_|L], MeshL, MatL)
     {Mesh_1, MtlTups} = split_mesh_mtls_1(Mesh_0),
     NewName = "obj_" ++ integer_to_list(abs(erlang:unique_integer())),
     MeshL_1 = [{NewName,Mesh_1} | MeshL],
-    MatL_1 = lists:reverse(MtlTups) ++ MatL,
+    MatL_1 = lists:reverse(MtlTups, MatL),
     split_mesh_mtls(L, MeshL_1, MatL_1);
 split_mesh_mtls([{with_mtl_spec, MtlTup}=_|L], MeshL, MatL) ->
     MatL_1 = [MtlTup | MatL],
@@ -950,8 +944,7 @@ xof(R, <<"txt ", _:4/binary-unit:8>>) ->
 %%
 
 -record(delstate, {
-    mode = {none,0,0,0},
-    stack = []
+    mode = {none,0,0,0}
 }).
 
 -record(binhdr, {

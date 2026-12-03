@@ -171,7 +171,7 @@ make_text([{_,T},{_,N},{_,FontFile}, Size, {_,CreateUV}|Transf], _) ->
 
 help_button() ->
     Title = ?__(1,"Select font"),
-    TextFun = fun () -> help() end,
+    TextFun = fun help/0,
     {help,Title,TextFun}.
 
 help() ->

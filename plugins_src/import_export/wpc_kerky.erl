@@ -26,7 +26,6 @@
 -define(DEF_LINUX_RENDERER, "kerkythea").
 -define(DEF_DIALOGS, auto).
 -define(DEF_RENDER_FORMAT, png).
--define(DEF_SUBDIVISIONS, 0).
 -define(DEF_RENDERARGS, " ").
 -define(DEF_LINUX_RENDERARGS, " ").
 
@@ -208,8 +207,8 @@ dialog({light_editor_result, Name, Ps}, Res) ->
         false -> {Ps, Res};
         _ -> light_result(Name, Ps, Res)
     end;
-dialog(_X, Dialog) ->
-    io:format("~p\n", [{_X,Dialog}]),
+dialog(X, Dialog) ->
+    io:format("~p\n", [{X,Dialog}]),
     Dialog.
 
 
@@ -2084,10 +2083,7 @@ set_var(Name, Value) ->
     ets:insert(?LOCAL_MODULE, {Name,Value}).
 
 get_var(Name) ->
-    case ets:lookup(?LOCAL_MODULE, Name) of
-        [] -> undefined;
-        [{Name,Val}] -> Val
-    end.
+    ets:lookup_element(?LOCAL_MODULE, Name, 2, undefined).
 
 erase_var(Name) ->
     ets:delete(?LOCAL_MODULE, Name).

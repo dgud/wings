@@ -170,12 +170,10 @@ rwx_export_object(F,#e3d_object{name=Name,obj=Mesh},Flags,RSurface) ->
 
 write_clump(F,#e3d_mesh{vs=Vs,fs=Fs,tx=Tx1,vc=Vc},RSurface,OFS_Flag)->	
     %%UV's in Renderware are flipped with respect to the V axis.
-    case length(Tx1) of 
-	0 ->
-	    Tx = Tx1;
-	_ ->
-	    Tx = flip_uvs(Tx1)
-    end,
+    Tx = case Tx1 of
+             [] -> Tx1;
+             _ -> flip_uvs(Tx1)
+         end,
 
 
     %%Notes on what is to follow:
@@ -257,19 +255,15 @@ build_vdat_tree(VDat)->
     Vdat_Tree.
 
 face_mode(Tx,Vc)->
-    case length(Tx) of
-	0->
-	    face_mode({false,Vc});
-	_->
-	    face_mode({true,Vc})
+    case Tx of
+        [] -> face_mode({false,Vc});
+        _ -> face_mode({true,Vc})
     end.
 
 face_mode({Bool1,Vc})->
-    case length(Vc) of
-	0->
-	    {Bool1,false};
-	_->
-	    {Bool1,true}
+    case Vc of
+        [] -> {Bool1,false};
+        _ -> {Bool1,true}
     end.	
 
 

@@ -615,7 +615,6 @@ imp_faces(#{attributes:=As, indices:=_}=P, GLTF, Bs, MS0) ->
             Ns = imp_mesh_data(normal, NA, GLTF, Bs),
             Tx = imp_mesh_data(tx, TXA, GLTF, Bs),
             Vc = imp_mesh_data(vc, VCA, GLTF, Bs),
-            Fs = fetch_is(Mode, Is, NA=/=none, TXA=/=none, VCA=/=none, [Mat]),
             [{#e3d_mesh{type=triangle, vs=Vs, ns=Ns, tx=Tx, vc=Vc, fs=Fs},Buffs}|MS0]
     end.
 
@@ -654,7 +653,7 @@ imp_mesh_data(What, AId, GLTF, Buffers) ->
                   _ -> Type
               end,
     Data = imp_buff(Buff, CType, ModType, Stride-CSz),
-    N = length(Data),
+    true = N =:= length(Data),
     Data.
 
 %%%%%%%%%

@@ -896,7 +896,7 @@ prefs(#sculpt{str=Str}) ->
           ShowInfluence,[{key,sculpt_magnet_influence}]}],
     PrefQs = [{Lbl, make_query(Ps)} || {Lbl, Ps} <- Menu] ++ C,
     wings_dialog:dialog(?__(10,"Sculpt Preferences"), PrefQs,
-			fun(Result) -> set_values(Result) end).
+			fun set_values/1).
 
 make_query([_|_]=List) ->
     [make_query(El) || El <- List];

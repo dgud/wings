@@ -139,7 +139,7 @@ more_info() ->
 
 info_button() ->
     Title = ?__(1,"EPS/PS Import Information"),
-    TextFun = fun () -> more_info() end,
+    TextFun = fun more_info/0,
     {help,Title,TextFun}.
 
 command({file,{import,{ps,Ask}}}, _St) when is_atom(Ask) ->
@@ -1202,7 +1202,7 @@ ctm_rotation(Ang) ->
 ctm_mat() ->
     {1.0,0.0,0.0,1.0,0.0,0.0}.
 ctm_concat(L) ->
-    lists:foldl(fun (M1, A) -> ctm_mul(M1, A) end, ctm_mat(), L).
+    lists:foldl(fun ctm_mul/2, ctm_mat(), L).
 ctm_mul({A11,A21,A12,A22,A13,A23}=_MA,{B11,B21,B12,B22,B13,B23}=_MB) ->
     B31=B32=0.0, % _A31=_A32=
     B33=1.0, % _A33=
@@ -1266,7 +1266,7 @@ finishrop(obj,#pstate{curobjs=CObjs}=Pst,_DrOp,_Tex)
     Pst#pstate{curobj_col=none,curobj_clip=[]};
 finishrop(Close,#pstate{curpath=#path{close=Pclose,ops=Ops}=P,curobjs=Objs}=Pst,_DrawOp,_Tex)
   when Ops =/= [] ->
-    Newp = P#path{close=Close or Pclose,ops=lists:reverse(Ops)},
+    Newp = P#path{close=Close orelse Pclose,ops=lists:reverse(Ops)},
     Pst#pstate{curobjs=[Newp|Objs],curpath=#path{}};
 finishrop(_Close,#pstate{curpath=#path{ops=Ops}=_}=Pst,_DrawOp,_Tex)
   when Ops =:= [] ->
@@ -1301,7 +1301,7 @@ do_fixes_1([], Objs) ->
 %%% fixes the inkscape issue that doesn't close the mesh in some situations
 %%% in these cases we force a plineto command to the first pmoveto coordinate
 fix_inkscape(#path{ops=[#pathop{opkind=pmoveto,x1=X,y1=Y}|Ops0]=Ops}=Path) ->
-    [LastOp|_] = lists:reverse(Ops0),
+    LastOp = lists:last(Ops0),
     case LastOp of
         #pathop{opkind=plineto,x1=X,y1=Y} -> Path;
         #pathop{opkind=plineto} -> Path#path{ops=Ops++[#pathop{opkind=plineto,x1=X,y1=Y}]};

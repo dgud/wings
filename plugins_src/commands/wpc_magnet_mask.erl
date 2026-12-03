@@ -175,7 +175,7 @@ is_in_locked_vs([],_Lvs) ->
 
 %% From wings_sel_cmd (selection groups code)
 union(Sa, Sb) ->
-    combine_sel(fun(Ss) -> gb_sets:union(Ss) end, Sa, Sb).
+    combine_sel(fun gb_sets:union/1, Sa, Sb).
 
 combine_sel(Combine, Sa, Sb) ->
     combine_sel(Combine, lists:merge(Sa, Sb)).

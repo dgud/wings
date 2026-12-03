@@ -62,8 +62,7 @@ props() ->
 
 
 do_export(Ask, Op, _Exporter, _St) when is_atom(Ask) ->
-    Dialog = [
-        ] ++ common_mesh_options(export) ++ [
+    Dialog = common_mesh_options(export) ++ [
             panel,
             {?__(3, "Compressed"),true,[{key,compressed}]}
     ],
@@ -431,7 +430,6 @@ bytes_of_node(Node, StartOffset)
             EndOffset_0 = StartOffset + 4 + 4 + 4 + 1
     end,
     case Node of
-        
         {NodeName,NodeAttr,NodeList} when is_list(NodeList) ->
             NumProperties = length(NodeAttr),
             PropListBin = bytes_of_node_attributes(NodeAttr),
@@ -447,8 +445,7 @@ bytes_of_node(Node, StartOffset)
             PropertyListLen = 0,
             PropListBin = [],
             NodeListBin = [],
-            NodeNameBin = [0],
-            EndOffset_2 = EndOffset_0
+            NodeNameBin = [0]
     end,
     [
         bytes_uint32(EndOffset_2),
@@ -548,13 +545,14 @@ write_fbx({MainBody,UUIDIsh_1,UUIDIsh_2}) ->
 
 
 -define(FBX_OBJECTS_MODEL_VERSION, 232).
--define(FBX_SUMMARY_VERSION, 101).
--define(FBX_SUMMARY_TAKES_VERSION, 101).
+%% Part of the FBX format but not used here:
+%% -define(FBX_SUMMARY_VERSION, 101).
+%% -define(FBX_SUMMARY_TAKES_VERSION, 101).
 -define(FBX_DEFINITIONS_VERSION, 100).
 -define(FBX_OBJECTS_MODEL_LAYERELEMENT_VERSION, 101).
 -define(FBX_OBJECTS_MODEL_LAYER_VERSION, 100).
 -define(FBX_OBJECTS_MATERIAL_VERSION, 101).
--define(FBX_AMBIENTRENDERSETTINGS_VERSION, 101).
+%% -define(FBX_AMBIENTRENDERSETTINGS_VERSION, 101).
 -define(FBX_GEOMETRY_VERSION, 124).
 
 name_type_pair(Name, Type)
@@ -1197,7 +1195,7 @@ fbx_form_definitions(Geoms, Models, Mats, Texs, Vids)
     D0 ++ D_G ++ D_Mo ++ D_Ma ++ D_Tx ++ D_Vd.
 
 fbx_form_header_ext_creation_time_stamp(CreationTime) ->
-    Year = str_to_num(string:sub_string(CreationTime, 1+0, 4)),
+    Year = str_to_num(string:sub_string(CreationTime, 1, 4)),
     Month = str_to_num(string:sub_string(CreationTime, 1+5, 7)),
     Day = str_to_num(string:sub_string(CreationTime, 1+8, 10)),
     Hour = str_to_num(string:sub_string(CreationTime, 1+11, 13)),
