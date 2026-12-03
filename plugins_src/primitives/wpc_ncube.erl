@@ -61,12 +61,14 @@ make_ncube(Arg, _) ->
     Ground = dict:fetch(ground, ArgDict),
 
     SpherizeFlag = dict:fetch(spherizeflag, ArgDict),
+    CreateUV = dict:fetch(create_uv, ArgDict),
     Verts = ncube_verts(Xres+1, Yres+1, Zres+1),
     Faces = ncube_faces(Xres+1, Yres+1, Zres+1),
     {Vs0, Fs} = clean_indexed_mesh(Verts, Faces),
     Vs1 = transform_mesh(SpherizeFlag, {X,Y,Z}, Vs0),
+    FsUv = ncube_uv_faces(CreateUV, SpherizeFlag, {Vs0, Vs1}, Fs, {X,Y,Z}),
     Vs = wings_shapes:transform_obj({Rot_X,Rot_Y,Rot_Z},{Mov_X,Mov_Y,Mov_Z},Ground, Vs1),
-    {new_shape,cube_str(),Fs,Vs}.
+    {new_shape,cube_str(),FsUv,Vs}.
 
 ncube_dialog() ->
     Xres = get_pref(xres, 1),
@@ -95,6 +97,7 @@ ncube_dialog() ->
         {hradio,[{?__(2,"Yes"), true},
                  {?__(3,"No"), false}],
                 SpherizeFlag, [{key,spherizeflag}, {title, ?__(4,"Spherize")}]},
+        wings_shapes_uv:create_uv_dlg(),
         wings_shapes:transform_obj_dlg()
     ],[{margin,false}]}].
 
@@ -174,6 +177,7 @@ make_ngon(Arg, _) ->
     NumVerts = dict:fetch(numverts, ArgDict),
     Radius0 = dict:fetch(radius, ArgDict),
     DistType = dict:fetch(dist_type, ArgDict),
+    CreateUV = dict:fetch(create_uv, ArgDict),
     Radius =
         case DistType of
             radius -> Radius0;
@@ -194,7 +198,7 @@ make_ngon(Arg, _) ->
 
     Vs1 = ngon_verts(NumVerts, Radius),
     Vs = wings_shapes:transform_obj({Rot_X,Rot_Y,Rot_Z},{Mov_X,Mov_Y,Mov_Z},Ground, Vs1),
-    Fs = ngon_faces(NumVerts),
+    Fs = ngon_uv_faces(CreateUV, Vs1, ngon_faces(NumVerts)),
     {new_shape,?__(2,"N-Gon"),Fs,Vs}.
 
 ngon_dialog() ->
@@ -216,6 +220,7 @@ ngon_dialog() ->
                 {?__(4,"Value"), {slider, {text, Radius, [{key, radius}, {range, {0.1, 50.0}}]}}}]
             }
         ],[{title,?__(5,"Perimeter Computed by")},{margin,false}]},
+         wings_shapes_uv:create_uv_dlg(),
          wings_shapes:transform_obj_dlg()]
     }].
 
@@ -226,12 +231,60 @@ ngon_verts(NumVerts, Radius) ->
       +0.0,
       Radius*sin(I*Delta)} || I <- lists:seq(0, Nres-1)].
 
+%% {Top, Bottom}, kept apart for the UV layout.
 ngon_faces(NumVerts) ->
     Nres = NumVerts,
     BotFaces = lists:seq(0, Nres-1),
     TopFaces = lists:reverse(BotFaces),
-    Faces = [TopFaces, BotFaces],
-    Faces.
+    {TopFaces, BotFaces}.
+
+%% UV layout: the sides are unfolded like an opened box with the real
+%% proportions of the box, from the positions of the cube before the spherize
+%% (Vs0, in -1..1) and the half sizes. With the spherize each side is an
+%% island of the azimuthal projection of the spherized positions (Vs1)
+%% around its center, and the six islands are packed.
+ncube_uv_faces(false, _, _, Fs, _) -> Fs;
+ncube_uv_faces(true, false, {Vs0, _}, Fs, Sizes) ->
+    Vt = list_to_tuple(Vs0),
+    Scale = wings_shapes_uv:cross_scale(Sizes),
+    CalcUV =
+        fun(Ps) ->
+            [wings_shapes_uv:cross(cube_side(Ps), P, Sizes, Scale) || P <- Ps]
+        end,
+    [{default,F,CalcUV(Ps),none,none} || F <- Fs, Ps <- [[element(V+1, Vt) || V <- F]]];
+ncube_uv_faces(true, true, {Vs0, Vs1}, Fs, _) ->
+    Vt = list_to_tuple(Vs0),
+    Side = fun(F) -> cube_side([element(V+1, Vt) || V <- F]) end,
+    Patches = maps:groups_from_list(Side, Fs),
+    Vp = list_to_tuple(Vs1),
+    Islands = [wings_shapes_uv:azimuthal(maps:get(S, Patches), Vp)
+               || S <- [right, left, top, bottom, front, back]],
+    wings_shapes_uv:pack(Fs, Islands).
+
+%% The side of the unit cube a face lies on.
+cube_side(Ps) ->
+    {{X0,Y0,Z0}, {X1,Y1,Z1}} = e3d_bv:box(Ps),
+    if
+        X1-X0 < ?EPSILON, X0 > 0 -> right;
+        X1-X0 < ?EPSILON -> left;
+        Y1-Y0 < ?EPSILON, Y0 > 0 -> top;
+        Y1-Y0 < ?EPSILON -> bottom;
+        Z1-Z0 < ?EPSILON, Z0 > 0 -> front;
+        Z1-Z0 < ?EPSILON -> back
+    end.
+
+%% UV layout of the N-Gon: the top and the bottom side by side with the
+%% real size.
+ngon_uv_faces(false, _, {Top,Bot}) -> [Top,Bot];
+ngon_uv_faces(true, Vs, {Top,Bot}) ->
+    Vt = list_to_tuple(Vs),
+    Rs = [max(abs(X), abs(Z)) || {X,_,Z} <- Vs],
+    R = lists:max(Rs),
+    Gap = 0.08 * R,
+    Scale = 1.0 / max(4*R + Gap, ?EPSILON),
+    TopUv = [{(X+R)*Scale, (R-Z)*Scale} || V <- Top, {X,_,Z} <- [element(V+1, Vt)]],
+    BotUv = [{(X+3*R+Gap)*Scale, (Z+R)*Scale} || V <- Bot, {X,_,Z} <- [element(V+1, Vt)]],
+    [{default,Top,TopUv,none,none}, {default,Bot,BotUv,none,none}].
 
 clean_indexed_mesh(Verts, Faces) ->
     Raw = e3d_util:indexed_to_raw(Verts, Faces),

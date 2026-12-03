@@ -25,9 +25,9 @@
 -include("wings.hrl").
 
 -import(lists, [any/2,member/2,sort/1,reverse/1]).
--export_type([all_attributes/0]).
+-export_type([all_attributes/0, uv_coords/0, vertex_color/0]).
 
--type all_attributes() :: {float(),float(),float()} | {float(),float()} | 'none'.
+-type all_attributes() :: vertex_color() | uv_coords() | 'none'.
 -type side() :: 'left'|'right'|face_num().
 
 -type edge_num() :: wings_edge:edge_num().

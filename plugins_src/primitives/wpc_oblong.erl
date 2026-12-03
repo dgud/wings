@@ -106,6 +106,7 @@ oblong_dialog() ->
     {label_column,[
         {?__(11,"Thickness"), {text,0.8,[{key,thickness},{range,{0.0,infinity}},{hook,Hook}]}},
         {?__(12,"Thickness Slices"), {text,0,[{key,t_sections},{range,{0,infinity}}]}}]},
+     wings_shapes_uv:create_uv_dlg(),
      wings_shapes:transform_obj_dlg()].
 
 make_oblong(Arg, St) when is_atom(Arg) ->
@@ -123,6 +124,7 @@ make_oblong(Arg, _St) ->
     BevelSec = dict:fetch(b_sections, ArgDict),
     Type = dict:fetch(oblong_type, ArgDict),
     ThickSec = dict:fetch(t_sections, ArgDict),
+    CreateUV = dict:fetch(create_uv, ArgDict),
     Thickness = dict:fetch(thickness, ArgDict),
 
     Modify = [{dict:fetch(rot_x, ArgDict), dict:fetch(rot_y, ArgDict), dict:fetch(rot_z, ArgDict)},
@@ -131,22 +133,22 @@ make_oblong(Arg, _St) ->
 
     case Type of
         regular ->
-            make_regular(Width,Middle,Height,Bevel,SideSec,HeightSec,ThickSec,BevelSec,Modify);
+            make_regular(Width,Middle,Height,Bevel,SideSec,HeightSec,ThickSec,BevelSec,CreateUV,Modify);
         void ->
             Min = (Width/2)-?EPSILON,
             Thickness1 = min(Min, Thickness),
             Bevel1 = min(Min-(Thickness1/2.0),Bevel),
-            make_void(Width,Middle,Height,Bevel1,SideSec,HeightSec,ThickSec,BevelSec,Thickness1,Modify)
+            make_void(Width,Middle,Height,Bevel1,SideSec,HeightSec,ThickSec,BevelSec,Thickness1,CreateUV,Modify)
     end.
 
 %%%
 %%%  Oblong - regular
 %%%
 make_regular(Width, Middle, Height, Bevel, SideSec,
-            HeightSec, _ThickSec, BevelSec, [Rot, Mov, Ground]) ->
+            HeightSec, _ThickSec, BevelSec, CreateUV, [Rot, Mov, Ground]) ->
     Vs2 = make_outer_contour(Width, Height, Bevel, HeightSec, BevelSec),
     Vs1 = calc_vertices(SideSec, Width, Middle, Vs2),
-    Fs = calc_faces(regular,Vs1),
+    Fs = oblong_uv_faces(CreateUV, regular, Vs1, calc_faces(regular,Vs1)),
     Vs = wings_shapes:transform_obj(Rot,Mov,Ground,lists:flatten(Vs1)),
     {new_shape,oblong(),Fs,Vs}.
 
@@ -154,12 +156,12 @@ make_regular(Width, Middle, Height, Bevel, SideSec,
 %%%  Oblong - void
 %%%
 make_void(Width, Middle, Height, Bevel, SideSec,
-          HeightSec, ThickSec, BevelSec, Thickness, [Rot, Mov, Ground]) ->
+          HeightSec, ThickSec, BevelSec, Thickness, CreateUV, [Rot, Mov, Ground]) ->
 
     Vs3 = make_outer_contour(Width, Height, Bevel, HeightSec, BevelSec),
     Vs2 = calc_inner_contour(Width, Thickness, ThickSec, Vs3),
     Vs1 = calc_vertices(SideSec, Width, Middle, Vs2),
-    Fs = calc_faces(void,Vs1),
+    Fs = oblong_uv_faces(CreateUV, void, Vs1, calc_faces(void,Vs1)),
     Vs = wings_shapes:transform_obj(Rot,Mov,Ground,lists:flatten(Vs1)),
     {new_shape,oblong(),Fs,Vs}.
 
@@ -239,6 +241,9 @@ calc_vertices(SideSec, Width, Middle, Vs1) ->
     Right = [[{-X,Y,Z} || {X,Y,Z} <- Vs] || Vs <- Tmp],
     Left ++ Right.
 
+%% {Sides, Ends}: for a regular oblong Ends are the top and bottom caps, for
+%% a void one the faces that close the wall between the outer and the inner
+%% contour; kept apart for the UV layout.
 calc_faces(Type, [Vs|_]=Vss) ->
     NSecs = length(Vss),
     NVs = length(Vs),
@@ -254,6 +259,28 @@ calc_faces(Type, [Vs|_]=Vss) ->
         Caps = [[I*NVs, ((I+1)*NVs)-1,
                 (((I+2)*NVs-1) rem NTot), (((I+1)*NVs) rem NTot)] || I <- lists:seq(0,NSecs-1)]
     end,
-    lists:foldr(fun(Item, Acc) ->
-                    Item++Acc
-                end, Caps, Sides).
+    {lists:append(Sides), Caps}.
+
+%% Pos and Cell follow the vertex order of calc_vertices/4: one contour
+%% (NVs vertices) per section.
+oblong_uv_faces(false, _, _, {Sides, Ends}) -> Sides ++ Ends;
+oblong_uv_faces(true, Type, [Vs0|_]=Vss, Fs) ->
+    NSecs = length(Vss),
+    NVs = length(Vs0),
+    Vt = list_to_tuple(lists:append(Vss)),
+    Pos = fun(I, N) ->
+              element((I rem NSecs)*NVs + N + 1, Vt)
+          end,
+    Cell = fun(V) ->
+               {V div NVs, V rem NVs}
+           end,
+    oblong_uv_layout(Type, {Pos, NSecs, NVs, Cell}, Fs, Vt).
+
+%% A regular oblong has a top and a bottom cap, a void one is a single wall
+%% closed around the contour.
+oblong_uv_layout(regular, {Pos, M, L, Cell}, {Walls, Caps0}, Vt) ->
+    {Caps, WallFs} = wings_shapes_uv:layout({Pos, M, L, false, Cell, Walls}, Caps0, Vt),
+    WallFs ++ Caps;
+oblong_uv_layout(void, {Pos, M, L, Cell}, {Sides, Ends}, Vt) ->
+    {[], WallFs} = wings_shapes_uv:layout({Pos, M, L, true, Cell, Sides ++ Ends}, [], Vt),
+    WallFs.
