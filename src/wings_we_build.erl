@@ -13,13 +13,22 @@
 
 -module(wings_we_build).
 -export([we/3,incident_tab/1]).
+-export_type([face/0]).
 
 -include("wings.hrl").
 
 -import(lists, [keysort/2,reverse/1,zip/2,foldl/3,member/2]).
 
+%% A face with vertex attributes: its material, its vertex indexes
+%% (0-based) and, per vertex, the UVs, colors and normals, each list
+%% replaced by none when the face has no such attribute.
+-type face() :: {Mat::atom(), Vs::[non_neg_integer()],
+                 UVs::[wings_va:uv_coords()] | none,
+                 VCs::[wings_va:vertex_color()] | none,
+                 Ns::[e3d_vec:vector()] | none}.
+
 %% we([Face], VertexPositions, HardEdges) -> We | error
-%%      Face = {Material,Vertices} | {Material,Vertices,UVS}
+%%      Face = Vertices | {Material,Vertices} | face()
 %%      Vertices = [VertexIndex]
 %%      VertexPositions = [{X,Y,Z}]
 %%      HardEdges = [{VertexIndex1,VertexIndex2}]
