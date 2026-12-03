@@ -249,8 +249,8 @@ magnet_modes() ->
         (help, State) ->
             {_,Type,{_,_}}=State,
             wings_magnet:drag_help(Type);
-        ({key, K},{none,_Type,_Recip}) when K =:= $1; K =:= $2; K =:= $3; K =:= $4 ->
-            {none,wings_magnet:hotkey(K),_Recip};
+        ({key, K},{none,_Type,Recip}) when K =:= $1; K =:= $2; K =:= $3; K =:= $4 ->
+            {none,wings_magnet:hotkey(K),Recip};
         (done,{none,Type,_Recip}) ->
             wings_pref:set_value(magnet_type, Type);
         (_,_) -> none

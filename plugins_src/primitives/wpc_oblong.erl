@@ -35,7 +35,7 @@ menu() ->
 
 parse_menu([],_) -> [];
 parse_menu([{_,thread,_}=Thread|Rest],Acc) ->
-    lists:reverse([Thread|Acc]) ++ menu() ++ Rest;
+    lists:reverse([Thread|Acc], menu() ++ Rest);
 parse_menu([Elem|Rest],Acc) ->
     parse_menu(Rest, [Elem|Acc]).
 
@@ -199,7 +199,7 @@ make_outer_contour(Width, Height0, Bevel0, HeightSec, BevelSec) ->
             [_|Vs1] = Vs
     end,
     %% flipping vertically the upper half
-    lists:reverse(Vs)++[{X,-Y,Z} || {X,Y,Z} <- Vs1].
+    lists:reverse(Vs, [{X,-Y,Z} || {X,Y,Z} <- Vs1]).
 
 %%% Computes the inside contour for a void object that will be appended
 %%% to the outside contour to create the hole when replicated

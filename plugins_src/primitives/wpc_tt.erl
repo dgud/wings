@@ -55,36 +55,37 @@
 -type language() :: english | integer().  %% 0 if platform is unicode
 
 -define (fsITALIC, 2#00000001).
--define (fsBOLD,   2#00100000).
+%% Part of the TrueType file format but not used here:
+%% -define (fsBOLD,   2#00100000).
 
 %% PLATFORM ID
 -define(PLATFORM_ID_UNICODE,  0).
--define(PLATFORM_ID_MAC,      1).
--define(PLATFORM_ID_ISO,      2).
+%% -define(PLATFORM_ID_MAC,      1).
+%% -define(PLATFORM_ID_ISO,      2).
 -define(PLATFORM_ID_MICROSOFT,3).
 
 %%  encodingID for PLATFORM_ID_UNICODE
--define(UNICODE_EID_UNICODE_1_0    ,0).
--define(UNICODE_EID_UNICODE_1_1    ,1).
--define(UNICODE_EID_ISO_10646      ,2).
--define(UNICODE_EID_UNICODE_2_0_BMP,3).
--define(UNICODE_EID_UNICODE_2_0_FULL,4).
+%% -define(UNICODE_EID_UNICODE_1_0    ,0).
+%% -define(UNICODE_EID_UNICODE_1_1    ,1).
+%% -define(UNICODE_EID_ISO_10646      ,2).
+%% -define(UNICODE_EID_UNICODE_2_0_BMP,3).
+%% -define(UNICODE_EID_UNICODE_2_0_FULL,4).
 
 %% encodingID for PLATFORM_ID_MICROSOFT
--define(MS_EID_SYMBOL        ,0).
+%% -define(MS_EID_SYMBOL        ,0).
 -define(MS_EID_UNICODE_BMP   ,1).
--define(MS_EID_SHIFTJIS      ,2).
+%% -define(MS_EID_SHIFTJIS      ,2).
 -define(MS_EID_UNICODE_FULL  ,10).
 
 %% encodingID for PLATFORM_ID_MAC; same as Script Manager codes
--define(MAC_EID_ROMAN        ,0).
--define(MAC_EID_JAPANESE     ,1).
--define(MAC_EID_CHINESE_TRAD ,2).
--define(MAC_EID_KOREAN       ,3).
--define(MAC_EID_ARABIC       ,4).
--define(MAC_EID_HEBREW       ,5).
--define(MAC_EID_GREEK        ,6).
--define(MAC_EID_RUSSIAN      ,7).
+%% -define(MAC_EID_ROMAN        ,0).
+%% -define(MAC_EID_JAPANESE     ,1).
+%% -define(MAC_EID_CHINESE_TRAD ,2).
+%% -define(MAC_EID_KOREAN       ,3).
+%% -define(MAC_EID_ARABIC       ,4).
+%% -define(MAC_EID_HEBREW       ,5).
+%% -define(MAC_EID_GREEK        ,6).
+%% -define(MAC_EID_RUSSIAN      ,7).
 
 -define(S16, 16/signed).
 -define(U16, 16/unsigned).
@@ -489,7 +490,7 @@ findpolyareas(Cconts) ->
     Areas = map(fun ccarea/1, Cconts),
     {Cc,_Ar} = orientccw(Cconts, Areas),
     Cct = list_to_tuple(Cc),
-    N = size(Cct),
+    N = tuple_size(Cct),
     Art = list_to_tuple(Areas),
     Lent = list_to_tuple(map(fun length/1,Cc)),
     Seqn = seq(1,N),
@@ -806,7 +807,6 @@ offsetface(F, Offset) ->
 
 %% Heavily inspired from Sean Barret's code @ nothings.org (see stb_truetype.h)
 %%
-%% @doc
 %%      Codepoint
 %%         Characters are defined by unicode codepoints, e.g. 65 is
 %%         uppercase A, 231 is lowercase c with a cedilla, 0x7e30 is
@@ -984,17 +984,17 @@ init_font_1(Filename, Bin0, Index) ->
                   index_map = IndexMap,
                   index_to_loc_format = LocFormat
                  }
-    catch error:_Err:_ST ->
+    catch error:Err:ST ->
             %% We create a bad tff_info here to give other user error messages
             %% than file not found
-            io:format("Parse error: ~p~n~P:~n  ~P~n",[Filename, _Err,30,_ST, 100]),
+            io:format("Parse error: ~p~n~P:~n  ~P~n",[Filename, Err,30,ST, 100]),
             throw({error, parse_error,
                    #ttf_info{name=Name, os2=Os2, data=Bin0,
                              file = {error, parse_error, Filename}}});
-          throw:{error,_Err} ->
-            throw({error,_Err,
+          throw:{error,Err} ->
+            throw({error,Err,
                    #ttf_info{name=Name, os2=Os2, data=Bin0,
-                             file = {error, _Err, Filename}}})
+                             file = {error, Err, Filename}}})
     end.
 
 format_error(Error) ->
@@ -1322,7 +1322,7 @@ format_4_index(<<SegCountX2:?U16, SearchRange0:?U16, EntrySel:?U16,
 
     %% they lie from endCount .. endCount + segCount
     %% but searchRange is the nearest power of two, so...
-    RangeShift = SegCountX2 - SearchRange0,
+    true = RangeShift =:= SegCountX2 - SearchRange0,
     Search = case EndCode of
 		 <<_:RangeShift/binary, Search0:?U16, ?SKIP>>
 		   when Unicode >= Search0 ->
@@ -1475,7 +1475,7 @@ get_glyph_shape_tt(TTF = #ttf_info{data=Bin}, _Glyph, Offset) ->
 	    {Flags, XCoordsBin} = parse_flags(N, 0, FlagsBin, []),
 	    {XCs, YCoordsBin} = parse_coords(Flags, XCoordsBin, 0, 2, []),
 	    {YCs, _} = parse_coords(Flags, YCoordsBin, 0, 4, []),
-	    N = length(Flags),
+	    true = N =:= length(Flags),
 	    setup_vertices(Flags, XCs, YCs, GlyphDesc);
        NumberOfContours =:= -1 ->
 	    %% Several Glyphs (Compound shapes)

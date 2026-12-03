@@ -149,10 +149,10 @@ update_metadata(Name, Mod, Scope, Args, Metadata) ->
         _ -> []
     end,
     MetadataC_1 = module_metadata_update(Mod, Name, Scope, MetadataC, Args),
-    case length(MetadataC_1) =:= 0 of
-        true ->
+    case MetadataC_1 of
+        [] ->
             proplists:delete(Name, Metadata);
-        false ->
+        _ ->
             orddict:store(Name, MetadataC_1, orddict:from_list(proplists:delete(Name, Metadata)))
     end.
 

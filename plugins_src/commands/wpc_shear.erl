@@ -194,7 +194,7 @@ check_selection(AskResult,St) ->
 
 check_radial_glide_plane({GlidePlane,Radial,Origin,GlidePoint},St) ->
     Deg = e3d_vec:degrees(GlidePlane,Radial),
-    case ((Deg == 0.0) or (Deg == 180.0)) of
+    case ((Deg == 0.0) orelse (Deg == 180.0)) of
       true ->
         wings:ask(selection_ask([re_radial]), St, fun (Radial2, St0) ->
           check_selection({GlidePlane,Radial2,Origin,GlidePoint},St0)

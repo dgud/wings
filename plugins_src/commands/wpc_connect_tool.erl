@@ -25,7 +25,6 @@
 	     last,  %% Last vertex selected (for ending loop)
 	     we,    %% Current we
 	     st,    %% Working St
-	     cpos,  %% Cursor Position
 	     mode=normal, %% or slide
 	     loop_cut = false, %% Cut all around
 	     backup,%% State to go back when something is wrong
@@ -441,7 +440,7 @@ select_way(Cuts,We,NMM = {Mode,_}) ->
 	fun(Cut = {edge,_,Face,Intersect,_}) ->
 		FaceScreen = check_normal(Face,NMM,We),
 		if 
-		    FaceScreen and Intersect ->  {1,Cut};
+		    FaceScreen andalso Intersect ->  {1,Cut};
 		    FaceScreen -> {3,Cut};
 		    Intersect, Mode == normal ->    {4,Cut};
 		    Intersect, Mode == inverted ->  {7,Cut};
@@ -589,7 +588,6 @@ update_hook(C) ->
 draw_connect(#cs{v=[#vi{pos=Pos0,mm=MM},#vi{pos=Pos1}],we=Id}) ->
     Matrices = wings_u:get_matrices(Id, MM),
     Pos01 = setelement(3, obj_to_screen(Matrices, Pos0), 0.0),
-    Matrices = wings_u:get_matrices(Id, MM),
     Pos11 = setelement(3, obj_to_screen(Matrices, Pos1), 0.0),
     gldraw_connect(Pos01,Pos11);
 draw_connect(#cs{v=[#vi{pos=Pos0,mm=MM}],we=Id}) ->

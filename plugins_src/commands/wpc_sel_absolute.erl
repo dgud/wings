@@ -14,7 +14,6 @@
 -module(wpc_sel_absolute).
 
 -include_lib("wings/src/wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
 -export([init/0,menu/2,command/2]).
 

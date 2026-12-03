@@ -277,16 +277,15 @@ draw(plain, List, _D, Selmode, RS0) ->
             PtSize = wings_pref:get_value(masked_vertex_size),
             case wings_pref:get_value(magnet_mask_on) of
                 true ->
-                    Colour = gl:color4f(R0, G0, B0, A),
+                    gl:color4f(R0, G0, B0, A),
                     Size = PtSize;
                 false ->
-                    Colour = gl:color4f(1-R0, 1-G0, 1-B0, A),
+                    gl:color4f(1-R0, 1-G0, 1-B0, A),
                     Size = PtSize*0.8
             end,
             gl:pointSize(vert_display(Size,Selmode)),
             gl:enable(?GL_BLEND),
             gl:blendFunc(?GL_SRC_ALPHA, ?GL_ONE_MINUS_SRC_ALPHA),
-            Colour,
             RS = wings_dl:call(List, RS0),
             gl:disable(?GL_BLEND),
             RS;

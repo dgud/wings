@@ -48,7 +48,7 @@ plane_dialog() ->
         case Var of
             plane_type ->
                 wings_dialog:enable(waves, Val=/=regular, Sto),
-                wings_dialog:enable(height, (Val=/=regular) and (Val=/=lumpy), Sto),
+                wings_dialog:enable(height, (Val=/=regular) andalso (Val=/=lumpy), Sto),
                 wings_dialog:enable(falloff, Val=:=sombrero, Sto);
             _ -> ok
         end
@@ -190,19 +190,19 @@ plane_faces_bot(Ures, Vres) ->
 plane_faces_left(Ures, Vres) ->
     A = lists:seq(0, Vres-1),
     B = lists:map(fun(X) -> (Ures*Vres)+X end, A),
-    [lists:reverse(A) ++ B].
+    [lists:reverse(A, B)].
 
 plane_faces_right(Ures, Vres) ->
     A = lists:seq(Ures*Vres-1, Ures*Vres-Vres, -1),
     B = lists:map(fun(X) -> (Ures*Vres)+X end, A),
-    [lists:reverse(A) ++ B].
+    [lists:reverse(A, B)].
 
 plane_faces_front(Ures, Vres) ->
     A = lists:seq(Ures*Vres-Vres, 0, -Vres),
     B = lists:map(fun(X) -> (Ures*Vres)+X end, A),
-    [lists:reverse(A) ++ B].
+    [lists:reverse(A, B)].
 
 plane_faces_back(Ures, Vres) ->
     A = lists:seq(Vres-1, Ures*Vres-1, Vres),
     B = lists:map(fun(X) -> (Ures*Vres)+X end, A),
-    [lists:reverse(A) ++ B].
+    [lists:reverse(A, B)].

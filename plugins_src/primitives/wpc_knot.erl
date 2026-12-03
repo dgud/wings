@@ -81,7 +81,7 @@ make_verts(Ures, Vres, Knot_Func) ->
     Us = lists:seq(0, Ures-1),
     Vs = lists:seq(0, Vres-1),
     Process_Us = fun(U) ->
-	T1 = (U+0) * Pi2/Ures,
+	T1 = U * Pi2/Ures,
 	T2 = (U+1) * Pi2/Ures,
 	A = Knot_Func(T1),		% curr point
 	B = Knot_Func(T2),		% next point

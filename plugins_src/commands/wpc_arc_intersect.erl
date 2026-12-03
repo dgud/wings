@@ -185,10 +185,10 @@ arc_intersect_modes(none) ->
 arc_intersect_modes(_) ->
     fun
       (help, State) -> arc_intersect_mode_help(State);
-      ({key,$5},{none,_Type,{reciprocal,false}}) -> {none,_Type,{reciprocal,true}};
-      ({key,$5},{none,_Type,{reciprocal,true}})  -> {none,_Type,{reciprocal,false}};
-      ({key, K},{none,_Type,_Recip}) when K =:= $1; K =:= $2; K =:= $3; K =:= $4 ->
-          {none,wings_magnet:hotkey(K),_Recip};
+      ({key,$5},{none,Type,{reciprocal,false}}) -> {none,Type,{reciprocal,true}};
+      ({key,$5},{none,Type,{reciprocal,true}})  -> {none,Type,{reciprocal,false}};
+      ({key, K},{none,_Type,Recip}) when K =:= $1; K =:= $2; K =:= $3; K =:= $4 ->
+          {none,wings_magnet:hotkey(K),Recip};
       (done,{none,Type,_Recip}) -> wings_pref:set_value(magnet_type, Type);
       (_,_) -> none
     end.

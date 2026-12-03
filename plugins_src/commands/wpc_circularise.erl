@@ -506,7 +506,7 @@ arc_mirrored_setup(Vs0, #we{vp=Vtab}=We, Plane, State, Acc0) ->
 check_mirror(Edges, We) ->
     VsList = wings_edge_loop:edge_links(Edges, We),
     lists:foldl(fun(Vs0, Acc) ->
-                    Acc and is_mirror(Vs0, We)
+                    Acc andalso is_mirror(Vs0, We)
                 end, true, VsList).
 
 is_mirror(_, #we{mirror=none}) -> false;
@@ -516,8 +516,8 @@ is_mirror([{_,_,_}|_]=VsList, We) ->
 is_mirror(Vs, #we{mirror=Mirror}=We) ->
     MirrorVs0 = wings_face:vertices_cw(Mirror, We),
     [Vb|_] = Vs,
-    [Ve|_] = lists:reverse(Vs),
-    lists:member(Vb,MirrorVs0) and lists:member(Ve,MirrorVs0).
+    Ve = lists:last(Vs),
+    lists:member(Vb,MirrorVs0) andalso lists:member(Ve,MirrorVs0).
 
 process_mixed(Groups,We) ->
     lists:foldr(fun(Edges, Acc) ->
@@ -690,12 +690,12 @@ circularise_units({_, _, absolute}) ->
 %%%% Arc Modes
 arc_modes() ->
     fun(help, State) -> arc_mode_help(State);
-      ({key,$1},{true,_normal,_angle})       -> {false,_normal,_angle};
-      ({key,$1},{false,_normal,_angle})      -> {true,_normal,_angle};
-      ({key,$2},{_flatten,normal,_angle})  -> {_flatten,reverse,_angle};
-      ({key,$2},{_flatten,reverse,_angle}) -> {_flatten,normal,_angle};
-      ({key,$3},{_flatten,_normal,acute})    -> {_flatten,_normal,obtuse};
-      ({key,$3},{_flatten,_normal,obtuse})   -> {_flatten,_normal,acute};
+      ({key,$1},{true,Normal,Angle})       -> {false,Normal,Angle};
+      ({key,$1},{false,Normal,Angle})      -> {true,Normal,Angle};
+      ({key,$2},{Flatten,normal,Angle})  -> {Flatten,reverse,Angle};
+      ({key,$2},{Flatten,reverse,Angle}) -> {Flatten,normal,Angle};
+      ({key,$3},{Flatten,Normal,acute})    -> {Flatten,Normal,obtuse};
+      ({key,$3},{Flatten,Normal,obtuse})   -> {Flatten,Normal,acute};
       (done,{Flatten,_,_}) -> wings_pref:set_value(circularise_flatten, Flatten);
       (_,_) -> none
     end.
@@ -721,13 +721,13 @@ angle_help(none)    -> [].
 circ_mode() ->
     fun
       (help, State) -> circ_mode_help(State);
-      ({key,$1},{true,_normal,_dragmode})         -> {false,_normal,_dragmode};
-      ({key,$1},{false,_normal,_dragmode})        -> {true,_normal,_dragmode};
-      ({key,$2},{_flatten,normal,_dragmode})      -> {_flatten,reverse,_dragmode};
-      ({key,$2},{_flatten,reverse,_dragmode})     -> {_flatten,normal,_dragmode};
-      ({key,$2},{_flatten,none,_dragmode})     -> {_flatten,none,_dragmode};
-      ({key,$3},{_flatten,_normal,relative}) -> {_flatten,_normal,absolute};
-      ({key,$3},{_flatten,_normal,absolute}) -> {_flatten,_normal,relative};
+      ({key,$1},{true,Normal,Dragmode})         -> {false,Normal,Dragmode};
+      ({key,$1},{false,Normal,Dragmode})        -> {true,Normal,Dragmode};
+      ({key,$2},{Flatten,normal,Dragmode})      -> {Flatten,reverse,Dragmode};
+      ({key,$2},{Flatten,reverse,Dragmode})     -> {Flatten,normal,Dragmode};
+      ({key,$2},{Flatten,none,Dragmode})     -> {Flatten,none,Dragmode};
+      ({key,$3},{Flatten,Normal,relative}) -> {Flatten,Normal,absolute};
+      ({key,$3},{Flatten,Normal,absolute}) -> {Flatten,Normal,relative};
       (units,State) -> circularise_units(State);
       (done,{Flatten,_,DragMode}) ->
           wings_pref:set_value(circularise_flatten, Flatten),

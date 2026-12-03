@@ -32,7 +32,7 @@ menu() ->
 
 parse_menu([],_) -> [];
 parse_menu([{_,spring,_}=Spiral|Rest],Acc) ->
-    lists:reverse([Spiral|Acc]) ++ menu() ++ Rest;
+    lists:reverse([Spiral|Acc], menu() ++ Rest);
 parse_menu([Elem|Rest],Acc) ->
     parse_menu(Rest, [Elem|Acc]).
 

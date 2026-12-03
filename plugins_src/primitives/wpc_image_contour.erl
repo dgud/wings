@@ -135,10 +135,10 @@ opt_string(smooth_count) -> ?__(7,"Smooth Point Count");
 opt_string(smooth_disp) -> ?__(8,"Smooth Point Displacement");
 opt_string(smooth_dispc) -> ?__(9,"Smooth Point Disp. Correction").
 
-make_mesh_1(image_mask, _Filename,ImageId,Img, Opts,St) when is_list(Opts) ->
-    make_mesh_image_mask(_Filename,ImageId,Img, Opts,St);
-make_mesh_1(image_alpha, _Filename,ImageId,Img, Opts,St) when is_list(Opts) ->
-    make_mesh_image_alpha(_Filename,ImageId,Img, Opts,St).
+make_mesh_1(image_mask, Filename,ImageId,Img, Opts,St) when is_list(Opts) ->
+    make_mesh_image_mask(Filename,ImageId,Img, Opts,St);
+make_mesh_1(image_alpha, Filename,ImageId,Img, Opts,St) when is_list(Opts) ->
+    make_mesh_image_alpha(Filename,ImageId,Img, Opts,St).
 
 make_mesh_image_mask(_Filename,_,Img, Opts,St) ->
     case from_image(Img, Opts) of

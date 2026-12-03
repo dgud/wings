@@ -43,7 +43,7 @@ menu(pick_info) ->
 
 parse_menu([],_) -> [];
 parse_menu([{_,{duplicate,_}}=Duplicate|Rest],Acc) ->
-    lists:reverse([Duplicate|Acc]) ++ menu() ++ Rest;
+    lists:reverse([Duplicate|Acc], menu() ++ Rest);
 parse_menu([Elem|Rest],Acc) ->
     parse_menu(Rest, [Elem|Acc]).
 
@@ -85,7 +85,7 @@ readial_dup_dlg(Dir, SelCount) ->
                    case Key of
                        4 ->
                            Shift = wings_dialog:get_value(7,Sto),
-                           if (abs(Value) > 360.0) and (abs(Shift) == +0.0) ->
+                           if (abs(Value) > 360.0) andalso (abs(Shift) == +0.0) ->
                                wings_dialog:set_value(4,360.0,Sto),
                                wings_dialog:update(4,Sto);
                            true -> ignore
