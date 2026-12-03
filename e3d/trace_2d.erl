@@ -92,7 +92,7 @@ px_at({W, H, _}, X, Y)
 from_e3d_im(#e3d_image{type=g8,alignment=1,order=upper_left,bytes_pp=1}=Img) ->
     from_e3d_im_1(Img);
 from_e3d_im(#e3d_image{}=Img) ->
-    %% e3d_image:convert() can be used to turn 
+    %% e3d_image:convert() can be used to turn
     %% r8g8b8, r8g8b8a8, etc. to g8
     from_e3d_im(e3d_image:convert(Img, g8, 1, upper_left)).
 
@@ -301,7 +301,7 @@ px_at_list_3x3(Img,X,Y) ->
     px_at_list_1(Img, X, Y+1, 1).
 
 
-%% Clamp pixel values 
+%% Clamp pixel values
 %%
 %% Clamp values where any value below the threshold value is 0,
 %% and any equal and above is 255.
@@ -487,7 +487,7 @@ fill_pixels_3({W, _, _}=Img, X, Y, O1, OL, Changed)
 
 
 %% Fill more of single pixel diagonal gaps
-%% 
+%%
 %% 1 1 0      1 1 1
 %% 1 1 1  ->  1 1 1
 %% 0 1 1      1 1 1
@@ -516,7 +516,7 @@ fill_pixels_4({W, H, _Bin}=Img, X, Y, O1, OL, Changed)
     A21 = px_at(Img, X,   Y-1),
     A31 = px_at(Img, X+1, Y-1),
     A41 = px_at(Img, X+2, Y-1),
-    
+
     A02 = px_at(Img, X-2, Y),
     A12 = px_at(Img, X-1, Y),
     A22 = px_at(Img, X,   Y), %% In the center which gets changed if it is 0
@@ -534,12 +534,12 @@ fill_pixels_4({W, H, _Bin}=Img, X, Y, O1, OL, Changed)
     A24 = px_at(Img, X,   Y+2),
     A34 = px_at(Img, X+1, Y+2),
     A44 = px_at(Img, X+2, Y+2),
-    
+
     if
         A22 =:= 0 ->
             if
                 %% 'H' is for 'here' (A22)
-            
+
                 %% A22=H A32=1 A42=1
                 %% A23=1 A33=1 A43=1
                 %% A24=1 A34=1 A44=0
@@ -787,7 +787,7 @@ follow_line_d(X,Y,A) ->
 %%%
 
 %%
-%% Smooth paths 
+%% Smooth paths
 %%
 
 smooth(L, SmoothParams) ->
@@ -869,7 +869,7 @@ adj_corner_pt_1(XA, YA, [{_,false}|L], [{_,false}|L2], Amt, Imp, Count)
 %% Determine the angle differences along path
 %%
 angle_amounts([First|_]=Path) ->
-    [Prev|_]=lists:reverse(Path),
+    Prev = lists:last(Path),
     angle_amounts(Path, Prev, First, []).
 angle_amounts([Point1], Prev, First, OL) ->
     lists:reverse([
@@ -980,7 +980,7 @@ group_paths_1([P|Paths],Holes,OL) ->
     group_paths_1(Paths,Holes_1,[[P|InPath]|OL]).
 
 is_path(Path) ->
-    [PLast|_] = lists:reverse(Path),
+    PLast = lists:last(Path),
     MinY = lists:foldl(
         fun erlang:min/2, 1000000,
         [Y || {_,Y} <- Path]),
@@ -1016,7 +1016,7 @@ path_rc([], MinX,MaxX,MinY,MaxY) ->
     {MinX,MaxX,MinY,MaxY};
 path_rc([{X,Y}|Paths], MinX,MaxX,MinY,MaxY) ->
     path_rc(Paths, min(X,MinX),max(X,MaxX),min(Y,MinY),max(Y,MaxY)).
-    
+
 %%%
 %%%
 
@@ -1043,13 +1043,13 @@ indexed_paths_2(Paths, Arr, Sets) ->
 indexed_paths_2([], Arr, Sets, OL) ->
     {Arr, Sets, lists:reverse(OL)};
 indexed_paths_2([{PX,PY}=P|Path], Arr, Sets, OL) ->
-    case maps:find(P, Sets) of
-        {ok,Idx} ->
+    case Sets of
+        #{P := Idx} ->
             indexed_paths_2(Path, Arr, Sets, [Idx|OL]);
-        error ->
+        _ ->
             Idx = array:size(Arr),
             Arr_1 = array:set(Idx, {float(PX),float(PY),0.0}, Arr),
-            Sets_1 = maps:put(P, Idx, Sets),
+            Sets_1 = Sets#{P => Idx},
             indexed_paths_2(Path, Arr_1, Sets_1, [Idx|OL])
     end.
 
@@ -1067,7 +1067,7 @@ print_pixels(Img) ->
     print_pixels(Img,0,0).
 print_pixels({_,H,_}=_Img,_X,Y) when Y >= H ->
     ok;
-print_pixels({W,_,_}=Img,X,Y) when X < W -> 
+print_pixels({W,_,_}=Img,X,Y) when X < W ->
     case px_at(Img,X,Y) of
         0  -> io:format(" ");
         1  -> io:format("#");
@@ -1077,7 +1077,7 @@ print_pixels({W,_,_}=Img,X,Y) when X < W ->
         ?W -> io:format("w")
     end,
     print_pixels(Img,X+1,Y);
-print_pixels({W,_,_}=Img,X,Y) when X >= W -> 
+print_pixels({W,_,_}=Img,X,Y) when X >= W ->
     io:format("\n", []),
     print_pixels(Img,0,Y+1).
 
@@ -1086,10 +1086,10 @@ print_im(Img) ->
     print_im(Img,0,0).
 print_im({_,H,_}=_Img,_X,Y) when Y >= H ->
     ok;
-print_im({W,_,_}=Img,X,Y) when X < W -> 
+print_im({W,_,_}=Img,X,Y) when X < W ->
     io:format("~c", [round(px_at(Img,X,Y)/4)+32]),
     print_im(Img,X+1,Y);
-print_im({W,_,_}=Img,X,Y) when X >= W -> 
+print_im({W,_,_}=Img,X,Y) when X >= W ->
     io:format("\n", []),
     print_im(Img,0,Y+1).
 
@@ -1212,9 +1212,9 @@ t8() ->
 
     Path4 = [{3.5,13.5},{3.5,25.5},{5.5,25.5},{5.5,13.5}],
     Path5 = [{5,15},{5,24},{4,24},{4,15}],
-    
+
     Paths = [Path1,Path2,Path3,Path4,Path5],
-    
+
     P_1 = group_paths(Paths),
     indexed_paths(P_1).
 
@@ -1251,4 +1251,3 @@ t9() ->
 
 
 -endif. % TEST
-

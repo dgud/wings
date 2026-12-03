@@ -240,27 +240,27 @@ type({Atom, float}) -> list_to_atom(atom_to_list(Atom) ++ "f");
 type(_) -> ?ERROR(unsupported_format).
 
 comp_alg(#{fourCC:={bc1, uint}}) ->
-    Expand = fun(Block) -> bc1(Block) end,
+    Expand = fun bc1/1,
     Decompress = fun(Compressed, MmW, MmH) ->
                          uncompress(Compressed, MmW, MmH, 8, Expand, 32)
                  end,
     {r8g8b8a8, 4, 4, 8, Decompress};
 comp_alg(#{fourCC:={bc2, uint}}) ->
-    Expand = fun(Block) -> bc2(Block) end,
+    Expand = fun bc2/1,
     Decompress = fun(Compressed, MmW, MmH) ->
                          uncompress(Compressed, MmW, MmH, 16, Expand, 32)
                  end,
     {r8g8b8a8, 4, 4, 16, Decompress};
 comp_alg(#{fourCC:={bc3, uint}}) ->
-    Expand = fun(Block) -> bc3(Block) end,
+    Expand = fun bc3/1,
     Decompress = fun(Compressed, MmW, MmH) ->
                          uncompress(Compressed, MmW, MmH, 16, Expand, 32)
                  end,
     {r8g8b8a8, 4, 4, 16, Decompress};
 comp_alg(#{fourCC:={bc4, Signed}}) ->
     {Expand, Type} = case Signed of
-                         uint -> {fun(Block) -> bc4(Block) end, g8};
-                         sint -> {fun(Block) -> bc4s(Block) end, g8s}
+                         uint -> {fun bc4/1, g8};
+                         sint -> {fun bc4s/1, g8s}
                      end,
     Decompress = fun(Compressed, MmW, MmH) ->
                          uncompress(Compressed, MmW, MmH, 8, Expand, 8)
@@ -268,8 +268,8 @@ comp_alg(#{fourCC:={bc4, Signed}}) ->
     {Type, 1, 4, 8, Decompress};
 comp_alg(#{fourCC:={bc5, Signed}}) ->
     {Expand, Type} = case Signed of
-                         uint -> {fun(Block) -> bc5(Block) end, r8g8};
-                         sint -> {fun(Block) -> bc5s(Block) end, r8g8s}
+                         uint -> {fun bc5/1, r8g8};
+                         sint -> {fun bc5s/1, r8g8s}
                      end,
     Decompress = fun(Compressed, MmW, MmH) ->
                          uncompress(Compressed, MmW, MmH, 16, Expand, 16)
@@ -339,7 +339,7 @@ join_block([], R1,R2,R3,R4, _) ->
 -define(EXP5TO8B(Col16),((((Col16) bsl 3) band 16#f8) bor (((Col16) bsr  2) band 16#7))).
 
 -define(RGB(R,G,B), ((R bsl 24) bor (G bsl 16) bor (B bsl 8) bor 255)).
--define(RGB(R,G,B,A), ((R bsl 24) bor (G bsl 16) bor (B bsl 8) bor A)).
+%%-define(RGB(R,G,B,A), ((R bsl 24) bor (G bsl 16) bor (B bsl 8) bor A)).
 
 bc1(<<C0:16/unsigned-little, C1:16/unsigned-little,
        Inds:32/unsigned-little>>) ->
@@ -446,12 +446,12 @@ bc5(_, _, _, _, _) ->
     [].
 
 as(AC0, AC1) when AC0 > AC1 ->
-    {AC0, AC1, (6*AC0+1*AC1) div 7, (5*AC0+2*AC1) div 7,
+    {AC0, AC1, (6*AC0+AC1) div 7, (5*AC0+2*AC1) div 7,
      (4*AC0+3*AC1) div 7, (3*AC0+4*AC1) div 7,
-     (2*AC0+5*AC1) div 7, (1*AC0+6*AC1) div 7};
+     (2*AC0+5*AC1) div 7, (AC0+6*AC1) div 7};
 as(AC0, AC1) ->
-    {AC0, AC1, (4*AC0+1*AC1) div 5, (3*AC0+2*AC1) div 5,
-     (2*AC0+3*AC1) div 5, (1*AC0+4*AC1) div 5, 0, 255}.
+    {AC0, AC1, (4*AC0+AC1) div 5, (3*AC0+2*AC1) div 5,
+     (2*AC0+3*AC1) div 5, (AC0+4*AC1) div 5, 0, 255}.
 
 %% Debug
 rgb16(<<RGB:16/unsigned-little>>) ->

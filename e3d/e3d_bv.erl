@@ -38,16 +38,19 @@
 		 {-?E3D_INFINITY,-?E3D_INFINITY,-?E3D_INFINITY}}).
 
 
-%%--------------------------------------------------------------------
-%% @doc Creates a bounding box
-%%  Infinite if no arguments is given
-%%  Enclosing the two points or list if given.
-%%  The box is expanded with Epsilon in all directions if given.
-%%    box() -> infinite_box;
-%%    box(point, point |[Epsilon])
-%%    box([points]|[Epsilon])
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Creates a bounding box.
+
+Infinite if no arguments is given.
+Enclosing the two points or list if given.
+The box is expanded with Epsilon in all directions if given.
+
+```erlang
+box() -> infinite_box;
+box(point, point |[Epsilon])
+box([points]|[Epsilon])
+```
+""".
 
 -spec box() -> e3d_bbox().
 box() ->
@@ -90,10 +93,9 @@ box({V10,V11,V12}, {V20,V21,V22}, Expand) ->
      add({MaxX,MaxY,MaxZ}, {Expand,Expand,Expand})}.
 
 
-%%--------------------------------------------------------------------
-%% @doc Distance between two BB's or false if they intersect
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Distance between two BB's or false if they intersect
+""".
 -spec dist(e3d_bbox(), e3d_bbox()) -> false | float().
 dist({{Nx1,Ny1,Nz1}, {Fx1,Fy1,Fz1}},
      {{Nx2,Ny2,Nz2}, {Fx2,Fy2,Fz2}}) ->
@@ -113,10 +115,9 @@ dist({{Nx1,Ny1,Nz1}, {Fx1,Fy1,Fz1}},
     DS3 > 0.0 andalso DS3.
 
 
-%%--------------------------------------------------------------------
-%% @doc  Checks if two BB's intersect
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Checks if two BB's intersect
+""".
 -spec intersect(e3d_bbox(), e3d_bbox()) -> boolean().
 intersect({{Nx1,Ny1,Nz1}, {Fx1,Fy1,Fz1}},
 	  {{Nx2,Ny2,Nz2}, {Fx2,Fy2,Fz2}}) ->
@@ -127,10 +128,9 @@ intersect({{Nx1,Ny1,Nz1}, {Fx1,Fy1,Fz1}},
     end.
 
 
-%%--------------------------------------------------------------------
-%% @doc Creates the union of a bounding box and point| bounding box
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Creates the union of a bounding box and point| bounding box
+""".
 -spec union(e3d_bbox(), vector() | e3d_bbox()) -> e3d_bbox().
 union(BBox1 = {Min1={V10,V11,V12}, Max1={V20,V21,V22}},
       BBox2 = {Min2={V30,V31,V32}, Max2={V40,V41,V42}}) ->
@@ -211,10 +211,9 @@ union(BBox = {Min0={V10,V11,V12}, Max0 = {V20,V21,V22}},
 	    end
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Creates a bounding sphere from a bounding box
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Creates a bounding sphere from a bounding box
+""".
 
 -spec sphere(e3d_bbox()) -> e3d_bsphere().
 sphere(BB = {{_,_,_}, Max = {_,_,_}}) ->
@@ -226,10 +225,9 @@ sphere(BB = {{_,_,_}, Max = {_,_,_}}) ->
      end}.
 
 
-%%--------------------------------------------------------------------
-%% @doc Creates a bounding cylinder
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Creates a bounding cylinder
+""".
 
 -spec cylinder(point(), number(), number(), vector()) -> e3d_bcylinder().
 cylinder(Center={_,_,_}, Radius, Height, Axis)
@@ -239,20 +237,18 @@ cylinder(Center={_,_,_}, Radius, Height, Axis)
     {Center1,Radius*Radius,Height*0.5,Matrix}.
 
 
-%%--------------------------------------------------------------------
-%% @doc Returns the center of the bounding volume
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Returns the center of the bounding volume
+""".
 -spec center(e3d_bv()) -> point().
 center({Min = {_,_,_}, Max = {_,_,_}}) ->
     average(Min,Max);
 center({Center, DistSqr}) when is_number(DistSqr) ->
     Center.
 
-%%--------------------------------------------------------------------
-%% @doc Returns the surface area of the bounding volume
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Returns the surface area of the bounding volume
+""".
 -spec surface_area(e3d_bv()) -> float().
 surface_area({Min = {Minx,_,_}, Max = {MaxX,_,_}}) ->
     if Minx > MaxX -> 0;
@@ -261,10 +257,9 @@ surface_area({Min = {Minx,_,_}, Max = {MaxX,_,_}}) ->
 	    X*Y+Y*Z+Z*X*2
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Returns the volume of the bounding volume
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Returns the volume of the bounding volume
+""".
 -spec volume(e3d_bv()) -> float().
 volume({Min = {Minx,_,_}, Max = {MaxX,_,_}}) ->
     if Minx > MaxX -> 0;
@@ -273,10 +268,9 @@ volume({Min = {Minx,_,_}, Max = {MaxX,_,_}}) ->
 	    X*Y*Z
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Returns true if point is inside bounding volume
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Returns true if point is inside bounding volume
+""".
 -spec inside(point(), e3d_bv()) -> boolean().
 inside({V30,V31,V32}, {{V10,V11,V12}, {V20,V21,V22}}) ->
     V10 =< V30 andalso V30 =< V20 andalso
@@ -291,11 +285,10 @@ inside(Point, {{CX,CY,CZ}=_Center, DistSqr, Height, Matrix})
         (e3d_vec:dist_sqr({CX,Y,CZ}, {X,Y,Z}) =< DistSqr).
 
 
-%%--------------------------------------------------------------------
-%% @doc Returns the largest dimension of the bounding box,
-%%      1 = X, 2 = Y, Z = 3  undefined = if zero dimension
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Returns the largest dimension of the bounding box,
+1 = X, 2 = Y, Z = 3  undefined = if zero dimension
+""".
 
 -spec max_extent(e3d_bbox()) -> undefined | 1 | 2 | 3.
 
@@ -307,10 +300,9 @@ max_extent({Min, Max}) ->
        true -> 3
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Tests if #ray{} hits BB  
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Tests if #ray{} hits BB
+""".
 
 -spec hit(e3d_ray(), e3d_bbox()) -> boolean().
 hit(#ray{d=Dir}=Ray, BB) ->

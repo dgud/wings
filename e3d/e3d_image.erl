@@ -372,7 +372,7 @@ bumps(Rows, Cols, Bin, Scale) ->
     <<_:Offset/binary,RowLast/binary>> = Bin0,
     bumps_0(Cols, <<RowLast/binary,Bin/binary,RowFirst/binary>>, Scale, <<>>).
 
-bumps_0(Cols, Bin0, _, Acc) when size(Bin0) =:= Cols*2 -> Acc;
+bumps_0(Cols, Bin0, _, Acc) when byte_size(Bin0) =:= Cols*2 -> Acc;
 bumps_0(Cols, Bin0, Scale, Acc) ->
     Offset = Cols -2,
     <<RowUp:Cols/binary,Bin/binary>> = Bin0,
@@ -413,7 +413,7 @@ buildNormalMipmaps(Level, W, H, Bin) ->
     HW = case W div 2 of Tw when Tw == 0 -> 1; Tw -> Tw end,
     HH = case H div 2 of Th when Th == 0 -> 1; Th -> Th end,
     Down = downSampleNormalMap(W,H,Bin),
-    if (HW>1) or (HH>1) ->
+    if (HW>1) orelse (HH>1) ->
 	    [{Down,HW,HH,Level} | buildNormalMipmaps(Level+1, HW,HH,Down)];
        true ->
 	    [{Down,HW,HH,Level}]

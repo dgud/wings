@@ -3,3 +3,12 @@
 # W0066: lists:map/2 could be a list comprehension
 [linters.W0066]
 enabled = false
+
+# W0023: risk of atom exhaustion
+[linters.W0023]
+enabled = false
+
+# W0024: =:= is ok
+[linters.W0042]
+enabled = false
+

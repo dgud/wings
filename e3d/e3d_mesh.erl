@@ -298,8 +298,8 @@ slit_hard_edges(Mesh0=#e3d_mesh{vs=Vs0,vc=Vc0,tx=Tx0,ns=Ns0,fs=Fs0,he=He0},
     TxT = list_to_tuple(Tx0),
     NsT = list_to_tuple(Ns0),
     Old = Mesh0#e3d_mesh{vs=VsT,vc=VcT,tx=TxT,ns=NsT},
-    New = #e3d_mesh{vs={size(VsT),[]},vc={size(VcT),[]},
-		    tx={size(TxT),[]},ns={size(NsT),[]}},
+    New = #e3d_mesh{vs={tuple_size(VsT),[]},vc={tuple_size(VcT),[]},
+		    tx={tuple_size(TxT),[]},ns={tuple_size(NsT),[]}},
     VsGt = 
 	case proplists:get_bool(slit_end_vertices, Options) of
 	    false ->%% Altered - PM (11/8/2004)

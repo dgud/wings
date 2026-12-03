@@ -236,7 +236,7 @@ parse(["s","off"], Ost) ->
 parse(["s",Sg0|T], Ost) ->
     try
 	Sg = list_to_integer(Sg0),
-	T = [],
+	true = T =:= [],
 	remember_sgroup(Sg, Ost)
     catch
 	error:_ ->

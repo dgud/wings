@@ -414,10 +414,9 @@ mul_vector({A,B,C,_,D,E,F,_,G,H,I,_,Tx,Ty,Tz,_}, {X,Y,Z})
 	  X*B + Y*E + Z*H,
 	  X*C + Y*F + Z*I).
 
-%%--------------------------------------------------------------------
-%% @doc  Calculates the determinant
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Calculates the determinant
+""".
 -spec determinant(matrix()) -> float().
 determinant(identity) -> 1.0;
 determinant(Mat) 
@@ -434,10 +433,9 @@ determinant({M0,M1,M2,M3,M4,M5,M6,M7,M8,M9,M10,M11,M12,M13,M14,M15}) ->
     
     A0*B5 - A1*B4 + A2*B3 + A3*B2 - A4*B1 + A5*B0.
 
-%%--------------------------------------------------------------------
-%% @doc  Calculates the inverse matrix
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Calculates the inverse matrix
+""".
 -spec invert(matrix()) -> matrix().
 invert(identity) -> identity;
 invert(Mat) 
@@ -480,10 +478,9 @@ invert({M0, M1,  M2, M3,
 	    exit(singular_matrix)
     end.
 
-%%--------------------------------------------------------------------
-%% @doc  Prints a matrix
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Prints a matrix
+""".
 -spec print(e3d_transform:transform()) -> ok.
 
 print(#e3d_transf{mat=Mat}) ->

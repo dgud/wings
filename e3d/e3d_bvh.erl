@@ -1,13 +1,12 @@
-%%%-------------------------------------------------------------------
 %%% @author Dan Gudmundsson <dgud@erlang.org>
 %%% @copyright (C) 2016, Dan Gudmundsson
-%%% @doc Bounding Volume Hierarchy
-%%%      Simple tree for ray-testing or intersections
-%%%      Output can be term() tree or a binary() for OpenCL or for parallel raytracing
-%%% @end
 %%% Created : 29 Apr 2016 by Dan Gudmundsson <dgud@erlang.org>
-%%%-------------------------------------------------------------------
 -module(e3d_bvh).
+-moduledoc """
+Bounding Volume Hierarchy
+Simple tree for ray-testing or intersections
+Output can be term() tree or a binary() for OpenCL or for parallel raytracing
+""".
 -export([init/1, init/2,
 	 ray/2, ray/4, ray_trace/2, is_inside/2,
 	 intersect/2,
@@ -51,12 +50,11 @@
 -type tree() :: leaf() | tree_node().
 
 -define(F32, 32/float-native).
--define(I32, 32/signed-native).
+%%-define(I32, 32/signed-native).
 -define(U32, 32/unsigned-native).
 
 -define(IsLeaf(NodeData), ((NodeData) band 16#80000000) > 1).
--define(GetSkipIndex(NodeData), ((NodeData) band 16#7fffffff)).
--define(ENTRY_SZ, 8*4).
+-define(ENTRY_SZ, (8*4)).
 
 -spec init([{NoFs :: integer(), GetVs :: function()}] | e3d_compiled()) -> e3d_bvh().
 init({bvh, compiled, Mod}) ->
@@ -90,10 +88,9 @@ init(FaceData, Opts)  ->
 	    #{vs=>VsBin, ns=>list_to_binary(array:to_list(A))}
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Creates a ray
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Creates a ray
+""".
 -spec ray(e3d_vec:point(), e3d_vec:vector()) -> e3d_ray().
 ray(Orig, Vector) ->
     ray(Orig, Vector, ?EPSILON*10, ?E3D_INFINITY).
@@ -102,10 +99,9 @@ ray(Orig, Vector) ->
 ray(Orig, Vector, MinT, MaxT) ->
     #ray{o=Orig, d=Vector, n=MinT, f=MaxT}.
 
-%%--------------------------------------------------------------------
-%% @doc Cast a ray on BVH
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Cast a ray on BVH
+""".
 -spec ray_trace(e3d_ray(), e3d_bvh()) -> false | hit().
 ray_trace(Ray = #ray{d=Dir}, #{ns:=#{}=Root, vs:=Vs}) ->
     Swap  = e3d_bv:inv_sign(Dir),
@@ -116,10 +112,9 @@ ray_trace(Ray = #ray{d=Dir}, #{vs:=VsBin, ns:=Bin}) when is_binary(VsBin) ->
     {_, Hit} = bin_ray_trace(0, Ray, false, Swap, Bin, VsBin, 1),
     Hit.
 
-%%--------------------------------------------------------------------
-%% @doc Is Point on the inside of the bvh
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Is Point on the inside of the bvh
+""".
 -spec is_inside(e3d_vec:point(), e3d_bvh()) -> boolean().
 is_inside(P, Bvh) ->
     %% Test with random Vector
@@ -143,11 +138,10 @@ is_inside(P, Bvh) ->
             end
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Intersect two BVH's and return new edges on intersecting
-%% triangles if any.
-%% @end
-%% --------------------------------------------------------------------
+-doc """
+Intersect two BVH's and return new edges on intersecting
+triangles if any.
+""".
 -spec intersect(e3d_bvh(), e3d_bvh()) -> [tri_intersect()|{coplanar, mf(), mf()}].
 intersect(#{ns:=N1, vs:=Vs1}, #{ns:=N2, vs:=Vs2}) ->
     intersect_1(N1, N2, Vs1, Vs2, []).

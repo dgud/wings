@@ -135,7 +135,7 @@ from_rotation_matrix({M0, M4, M8,
     if T > Eps ->
 	    S = math:sqrt(T) * Two,
 	    {{(M9-M6)/S, (M2-M8)/S,(M4-M1)/S},0.25*S};
-       (M0>M5) and (M0>M10) ->
+       (M0>M5) andalso (M0>M10) ->
 	    S = math:sqrt(One+M0-M5-M10) * Two,
 	    {{0.25*S,(M4+M1)/S,(M2+M8)/S},(M9-M6)/S};
        (M5>M10) ->
@@ -145,7 +145,7 @@ from_rotation_matrix({M0, M4, M8,
 	    S = math:sqrt(One+M10-M0-M5),
 	    {{(M2+M8)/S,(M9+M6)/S,0.25*S},(M4-M1)/S}
     end;
-from_rotation_matrix(M) when size(M) =:= 16 ->
+from_rotation_matrix(M) when tuple_size(M) =:= 16 ->
     from_rotation_matrix(e3d_mat:compress(M)).
 
 %% From/to euler 
