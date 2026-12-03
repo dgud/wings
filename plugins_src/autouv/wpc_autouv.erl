@@ -1445,7 +1445,7 @@ handle_command_1(cut_edges, St0 = #st{selmode=edge,bb=#uvstate{id=Id,st=Geom}}) 
 				    || E <-gb_sets:to_list(Es),
 				       begin
 					   #edge{lf=LF,rf=RF} = array:get(E,Etab),
-					   gb_sets:is_member(LF,Vis) and
+					   gb_sets:is_member(LF,Vis) andalso
 					       gb_sets:is_member(RF,Vis)
 				       end]
 		      end, [], St0),
@@ -1570,11 +1570,12 @@ repeatable({remap, proj_slim}, Mode) -> Mode == face;
 repeatable({remap,_},body) -> true;
 repeatable({remap,_},Mode) -> Mode == vertex;
 repeatable({scale, Dir}, Mode)
-  when ((Dir == max_uniform) or (Dir == max_x) or (Dir == max_y) or
-	(Dir == normalize)) and (Mode /= body) -> false;
+  when (Dir == max_uniform orelse Dir == max_x orelse Dir == max_y orelse
+        Dir == normalize),
+       Mode /= body -> false;
 repeatable({rotate, Dir}, Mode)
-  when ((Dir == align_y) or (Dir == align_x) or (Dir == align_xy))
-       and ((Mode == body) or (Mode == face)) -> false;
+  when (Dir == align_y orelse Dir == align_x orelse Dir == align_xy),
+       (Mode == body orelse Mode == face) -> false;
 repeatable({move_to,_},Mode) -> Mode == body;
 repeatable({flip,_},Mode) -> Mode == body;
 repeatable(slide, Mode) -> Mode == edge;
@@ -1830,16 +1831,15 @@ make_proportional([Link0|R],We = #we{vp=Vtab1}, [LinkObj0|RObj], WeObj = #we{vp=
             EsLen = validate_dir(EsLen0,[]),
             %% computing original loop information (BB, Length and rotation)
             [{{_,Ve0,_},_}|_] = EsLen,
-            [{{_,_,Vs0},_}|_] = lists:reverse(EsLen),
+            {{_,_,Vs0},_} = lists:last(EsLen),
             IsLoop = Ve0=:=Vs0,
             V0e = array:get(Ve0,Vtab1),
             V0s = array:get(Vs0,Vtab1),
             Es = [Ve || {{_,Ve,_},_} <- EsLen],
-            if not IsLoop ->
-                Mid0 = e3d_vec:average(V0e,V0s);
-            true ->
-                Mid0 = e3d_vec:average([array:get(V,Vtab1) || V <- Es])
-            end,
+            Mid0 = case IsLoop of
+                       false -> e3d_vec:average(V0e,V0s);
+                       true -> e3d_vec:average([array:get(V,Vtab1) || V <- Es])
+                   end,
             Vec0 = e3d_vec:sub(V0e,V0s),
             D0 = e3d_vec:len(Vec0),
             %% computing the new vertices location
@@ -1857,11 +1857,10 @@ make_proportional([Link0|R],We = #we{vp=Vtab1}, [LinkObj0|RObj], WeObj = #we{vp=
             %% computing new loop information (BB, Length and rotation)
             V1e = array:get(Ve0,Vtab0),
             V1s = array:get(Vs0,Vtab0),
-            if not IsLoop ->
-                Mid1 = e3d_vec:average(V1e,V1s);
-            true ->
-                Mid1 = e3d_vec:average([array:get(V,Vtab0) || V <- Es])
-            end,
+            Mid1 = case IsLoop of
+                       false -> e3d_vec:average(V1e,V1s);
+                       true -> e3d_vec:average([array:get(V,Vtab0) || V <- Es])
+                   end,
             Vec1 = e3d_vec:sub(V1e,V1s),
             D1 = e3d_vec:len(Vec1),
 
@@ -2128,7 +2127,7 @@ displace_charts([],_,Sh) -> Sh;
 displace_charts([{_,{Id,_,_},{Id,_,_}}|Eds],Moved,Sh) ->
     displace_charts(Eds,Moved,Sh);
 displace_charts([{_,{Id1,_,_},{Id2,_,_}}|Eds], Moved, Sh) ->
-    case gb_sets:is_member(Id1,Moved) or gb_sets:is_member(Id2,Moved) of
+    case gb_sets:is_member(Id1,Moved) orelse gb_sets:is_member(Id2,Moved) of
 	true -> displace_charts(Eds,Moved,Sh);
 	false ->
 	    We0 = #we{vp=Vpos0} = gb_trees:get(Id1,Sh),
@@ -2255,7 +2254,7 @@ update_geom_state(#st{mat=Mat,shapes=Shs}=GeomSt, AuvSt0) ->
     case new_geom_state_0(Shs, Mat, AuvSt0) of
 	{AuvSt1,ForceRefresh0} ->
 	    {AuvSt,ForceRefresh1} = update_selection(GeomSt, AuvSt1),
-	    {AuvSt,ForceRefresh0 or ForceRefresh1};
+	    {AuvSt,ForceRefresh0 orelse ForceRefresh1};
 	Other -> Other  %% delete
     end.
 
@@ -3216,7 +3215,7 @@ move(Reference0, St) ->
                   true -> many
               end,
     Flatten = if
-                  SinglePoints or WholeObjects -> false;
+                  SinglePoints orelse WholeObjects -> false;
                   true -> true
               end,
     Align = not OneObject,
@@ -3403,7 +3402,7 @@ analyze_selection(#st{selmode=Mode}=St) ->
             {1,gb_sets:size(Items) =:= 1}
          end,
     RF = fun({B,S}, {B0,S0}) ->
-            {B+B0,S0 and S}
+            {B+B0,S0 andalso S}
          end,
     Acc0 = {0,Mode =:= vertex},
     {N,Single} = wings_sel:dfold(MF, RF, Acc0, St),

@@ -51,7 +51,6 @@
 
 -include_lib("wings/src/wings.hrl").
 -include("auv.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
 -import(lists, [foldl/3,reverse/1]).
 
@@ -414,7 +413,7 @@ init_mappings(Fs0,We0) ->
                   case maps:get(V, ToNew, undefined) of
                       undefined ->
                           Pos = array:get(V, Vtab),
-                          {N+1, [Pos|Vs], [N|Face], maps:put(V, N, ToNew), [{N,V}|ToOld]};
+                          {N+1, [Pos|Vs], [N|Face], ToNew#{V => N}, [{N,V}|ToOld]};
                       New ->
                           {N, Vs, [New|Face], ToNew, ToOld}
                   end
@@ -449,7 +448,7 @@ find_pinned({Circumference, BorderEdges}, We) ->
 			     Dist = e3d_vec:dist(Pos, Center),
 			     {Dist, Id, Pos}
 		     end, BorderEdges),
-    [{_,V0,_V1Pos}|_] = lists:reverse(lists:sort(AllC)),
+    {_,V0,_V1Pos} = lists:last(lists:sort(AllC)),
     BE1 = reorder_edge_loop(V0, BorderEdges, []),
     HalfCC = Circumference/2, %% - Circumference/100,
     {V1, V2} = find_pinned(BE1, BE1, 0.0, HalfCC, HalfCC, undefined), 
@@ -1025,10 +1024,10 @@ stretch_opt(We0, OVs) ->
 
     V2S = stretch_per_vertex(gb_trees:to_list(State#s.v2f),F2S2,State,gb_trees:empty()),
     S2V = lists:reverse(lists:keysort(2,gb_trees:to_list(V2S))),
-    {SUvs0,_F2S2} = wings_pb:done(stretch_iter(S2V,1,V2S,F2S2,Uvs,State)),
+    {SUvs0,F2S2_1} = wings_pb:done(stretch_iter(S2V,1,V2S,F2S2,Uvs,State)),
     %% Verify
-    _Mean2  = model_l2(gb_trees:keys(_F2S2), _F2S2, State#s.f2a,0.0, 0.0),
-    io:format(?__(3,"After Stretch sum (mean) ~p")++" ~n",  [_Mean2]),
+    Mean2  = model_l2(gb_trees:keys(F2S2_1), F2S2_1, State#s.f2a,0.0, 0.0),
+    io:format(?__(3,"After Stretch sum (mean) ~p")++" ~n",  [Mean2]),
 
     SUvs1 = gb_trees:to_list(SUvs0),
     
