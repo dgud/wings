@@ -1,14 +1,25 @@
 # ELP lint configuration (read by `elp lint` and the language server)
 
-# W0066: lists:map/2 could be a list comprehension
-[linters.W0066]
-enabled = false
-
 # W0023: risk of atom exhaustion
 [linters.W0023]
 enabled = false
 
-# W0024: =:= is ok
+# W0042: =:= is ok
 [linters.W0042]
 enabled = false
 
+# W0053: error logger is deprecated
+[linters.W0053]
+enabled = false
+
+# W0054: Allow nowarn deprecated function
+[linters.W0054]
+enabled = false
+
+# W0066: lists:map/2 could be a list comprehension
+[linters.W0066]
+enabled = false
+
+# W0083: Type definitions should live in modules, not header files.
+[linters.W0083]
+enabled = false

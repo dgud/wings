@@ -27,6 +27,7 @@
 -include("wings.hrl").
 -import(lists, [all/2,foldl/3,keymember/3,member/2]).
 
+%% elp:ignore W0048 (nowarn_function is intentional for gen_event/5)
 -dialyzer({nowarn_function, gen_event/5}).
 
 %%%
@@ -333,7 +334,7 @@ delete_folder(Folder, #st{pst=Pst0}=St0) ->
               end,
     Pst = gb_trees:update(?FOLDERS, {Current,Fld}, Pst0),
     Ids = ids_in_folder(Folder, St0),
-    St = foldl(fun(Id, S) -> wings_obj:delete(Id, S) end, St0, Ids),
+    St = foldl(fun wings_obj:delete/2, St0, Ids),
     St#st{pst=Pst}.
 
 move_to_folder(Folder, St) ->
@@ -456,7 +457,6 @@ get_shape_state({_,Client}, #st{pst=Pst}=St) ->
 
 -record(state, {self, name, tw, sp, tc, tree, lc, shown, shapes, drag}).
 
--define(ICW, column_width()).
 
 init([Frame, {W,_}, _Ps, Name, SS]) ->
     #{bg:=BG, text:=FG} = wings_frame:get_colors(),

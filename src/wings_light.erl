@@ -738,10 +738,14 @@ export_perm(P, Ps) when is_integer(P) ->
 %% before 1.1.9.
 -record(classic_e3d_face,
 	{vs=[],				        %List of vertex indices.
+	 %% elp:ignore W0003 (old file format, the field layout must stay)
 	 vc=[],					%Vertex color indices.
+	 %% elp:ignore W0003 (old file format, the field layout must stay)
 	 tx=[],				        %List of texture indices.
+	 %% elp:ignore W0003 (old file format, the field layout must stay)
 	 ns=[],				        %List of normal indices.
 	 mat=[],				%Materials for face.
+	 %% elp:ignore W0003 (old file format, the field layout must stay)
 	 vis=-1}).				%Visible edges (as in 3DS).
 
 export_mesh(We, BC) ->

@@ -356,22 +356,21 @@ camera(St) ->
     LensLength = pget(lens_length, Props),
     Zoom = pget(zoom, Props),
     ZoomSlider = pget(zoom_slider, Props),
-    FovHook = fun(Var,Val,Sto) ->
-		    camera_update_1(Var, Val, Sto)
-	      end,
-    FovHook2 = fun(Var,Val,Sto) -> camera_update_2(Var, Val, Sto) end,
+    FovHook = fun camera_update_1/3,
+    FovHook2 = fun camera_update_2/3,
     NegHook = fun(_Var, Val, Sto) ->
 		    case Val of
 			default ->
 			    #view{fov=Fov1,hither=Hither1,yon=Yon1} = DefView = default_view(),
-			    Props =
-				camera_propconv(from_fov,
-						[{negative_height,NegH},{negative_width,NegW},{fov,Fov1}]),
-			    gbupdate([{fov, Fov0},{height, Hither1},{yon, Yon1},
-				      {lens_type, pget(lens_type, Props)},
-				      {lens_length, pget(lens_length, Props)},
-				      {zoom, pget(zoom, Props)},
-				      {zoom_slider, pget(zoom_slider, Props)},
+			    Props1 = camera_propconv(from_fov,
+                                                     [{negative_height,NegH},
+                                                      {negative_width,NegW},
+                                                      {fov,Fov1}]),
+			    gbupdate([{fov, Fov1},{height, Hither1},{yon, Yon1},
+				      {lens_type, pget(lens_type, Props1)},
+				      {lens_length, pget(lens_length, Props1)},
+				      {zoom, pget(zoom, Props1)},
+				      {zoom_slider, pget(zoom_slider, Props1)},
 				      {negative_format,{NegH,NegW}}], Sto),
 			    Keys = [negative_height, negative_width],
 			    wings_dialog:enable(Keys, false, Sto),
@@ -690,7 +689,6 @@ auto_rotate_event_1(#keyboard{}=Kb, Tim) ->
             ?SET(auto_rotate, min(45/60,  Deg+Incr)),
             get_event(Tim);
 	{select,less} ->
-            Deg = ?GET(auto_rotate),
             ?SET(auto_rotate, max(-45/60, Deg-Incr)),
 	    get_event(Tim);
         next -> keep;
@@ -1143,10 +1141,10 @@ views_move(J, St, CurrentView, Views) ->
 select_light(scene_lights) ->
     SceneLights = wings_pref:get_value(scene_lights, false),
     EnabledLight = wings_light:any_enabled_lights(),
-    if EnabledLight and not SceneLights ->
+    if EnabledLight andalso not SceneLights ->
         wings_pref:set_value(scene_lights, true),
         update_light_menu(scene_lights);
-    EnabledLight and SceneLights ->
+    EnabledLight andalso SceneLights ->
         ok;
     true ->
         OldId = wings_pref:get_value(number_of_lights),

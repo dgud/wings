@@ -29,7 +29,6 @@
 
 -define(NEED_OPENGL, 1).
 -include("wings.hrl").
--include_lib("cl/include/cl.hrl").
 
 -define(PL_UNITS, 4).
 
@@ -52,11 +51,10 @@
 	      }).
 
 %% OpenCL defines
--record(cls,      
+-record(cls,
 	{cl,
-	 %% CL temp buffers and respective sizes	  
-	 vab, vab_sz=0, fl, fl_sz=0, fi, fi_sz=0,
-	 sn, sn_sz %% Smooth normals ? can reuse fl?
+	 %% CL temp buffers and respective sizes
+	 vab, vab_sz=0, fl, fl_sz=0, fi, fi_sz=0
 	}).
 
 -record(cl_mem,   {v, v_no, f, fs_no, e, e_no, fi, fi0, as, max_vs}).
@@ -65,7 +63,6 @@
 -define(EDGE_SZ, (4*4)).
 -define(FACE_SZ, (4*4)).
 -define(VERTEX_SZ, ((3*4)+4)).
--define(LOCK_SZ, 32).
 
 %%%% API %%%%%%%%%
 
@@ -188,7 +185,7 @@ update_1(#we{vp=Vpos}, #base{vmap=VMap, v=VsBin0}=Base) ->
     VsInfo = array:sparse_foldl(Change, [], VMap),
     VsBin = << <<X:?F32,Y:?F32,Z:?F32,VI/binary>> 
 	       || {_,{X,Y,Z}, VI} <- lists:sort(VsInfo) >>,
-    true = size(VsBin) == size(VsBin0), %% Assert
+    true = byte_size(VsBin) =:= byte_size(VsBin0), %% Assert
     Base#base{v=VsBin}.
     
 update_vs([{Id, {X,Y,Z}}|Vs], Where, Bin) ->
@@ -744,7 +741,6 @@ check_temp_buffs(CL=#cls{
 			 vab=Vab0, vab_sz=VabSz0, 
 			 fl=FL0, fl_sz=FLSz0, 
 			 fi=Fi0, fi_sz=FiSz0
-			 %%sn = SN0, sn_vz = SNSz0
 			}, Ctxt, MaxFs0, Buffs) ->
     MaxFs = MaxFs0,
     GenFi = fun() -> 
@@ -794,11 +790,11 @@ check_temp(Buff0, _, Req, Ctxt, Opt, Data) ->
     check_temp(undefined, 0, Req, Ctxt, Opt, Data).
 
 verify_size(#base{fi=Fi, e=Es, v=Vs, level=N}, #cls{cl=CL}) ->
-    NoFs = size(Fi) div 8,
-    NoEs = size(Es) div ?EDGE_SZ,
-    NoVs = size(Vs) div ?VERTEX_SZ,
+    NoFs = byte_size(Fi) div 8,
+    NoEs = byte_size(Es) div ?EDGE_SZ,
+    NoVs = byte_size(Vs) div ?VERTEX_SZ,
     
-    Skip = size(Fi) - 8,
+    Skip = byte_size(Fi) - 8,
     <<_:Skip/binary, NoFs0:?I32, LastFc:?I32>> = Fi,
     NoFs1 = NoFs0+LastFc,
     Device = wings_cl:get_device(CL),

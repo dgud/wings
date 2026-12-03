@@ -189,8 +189,8 @@ scroll_help() ->
 event(Ev, St=#st{}) -> 
     event(Ev,St,none).
 %% Scroll wheel camera events
-event(#mousewheel{}=Ev, _St, _Redraw) ->
-    generic_event(Ev,_St,_Redraw);
+event(#mousewheel{}=Ev, St, Redraw) ->
+    generic_event(Ev,St,Redraw);
 % Camera mode specific events
 event(Ev, St, Redraw) ->
     case wings_pref:get_value(camera_mode) of

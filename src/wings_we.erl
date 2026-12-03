@@ -1213,7 +1213,7 @@ validate_faces_1([], _) -> true.
 
 validate_face(Face, Edge, Etab) ->
     Ccw = walk_face_ccw(Edge, Etab, Face, Edge, []),
-    Edge = walk_face_cw(Edge, Etab, Face, Ccw),
+    true = Edge =:= walk_face_cw(Edge, Etab, Face, Ccw),
     [V|Vs] = sort(Ccw),
     validate_face_vertices(Vs, V).
 
@@ -1255,8 +1255,8 @@ validate_vertex_tab(#we{es=Etab,vc=Vct}) ->
 %%% Centroid by vol weighted tetrahedron centroids. Paper only talks about vol
 %%% But for constant mass and tetrahedron shapes, 
 %%% Centroid calculation is a natural fallout (ggaliens)
-centroid( #we{}=_We ) ->
-    We = wings_tesselation:triangulate(_We),
+centroid( #we{}=We0 ) ->
+    We = wings_tesselation:triangulate(We0),
     #we{fs=Ftab}=We,
     MyAcc = fun(Fi, {{Tx,Ty,Tz}, VTotal }) ->
         {Vol,{CX,CY,CZ}}  = centroid_parts(Fi,We),
@@ -1266,7 +1266,7 @@ centroid( #we{}=_We ) ->
     {{X,Y,Z}, VolumeT }  = lists:foldl(MyAcc, {{0.0,0.0,0.0},0.0} , Fs),
     try {X/VolumeT,Y/VolumeT,Z/VolumeT}
     catch _:_ ->  %% zero volume, apply fallback scheme
-            #we{vp=VPos}=_We,
+            #we{vp=VPos}=We0,
             TempDict = array:sparse_to_orddict(VPos),
             e3d_bv:center(e3d_bv:box([Point || {_,Point} <- TempDict]))
     end.

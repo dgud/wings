@@ -362,6 +362,7 @@ install_beam(Name) ->
     end.
 
 erl_tar() -> %% Fool dialyzer the spec is wrong for erl_tar:table() in 20.0-20.2
+    %% elp:ignore W0055 (on purpose, to fool dialyzer)
     list_to_atom("erl_tar"). 
 
 install_tar(Name) ->

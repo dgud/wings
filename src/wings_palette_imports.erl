@@ -19,7 +19,6 @@
 -export([palette_menu/1,command/2]).
 
 -include_lib("wings/src/wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 -include_lib("wings/e3d/e3d_image.hrl").
 
 palette_menu([]) -> [];

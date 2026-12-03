@@ -273,10 +273,7 @@ get_value(Key) ->
     get_value(Key, undefined).
 
 get_value(Key, Default) ->
-    case ets:lookup(wings_state, Key) of
-	[] -> Default;
-	[{Key,Val}] -> Val
-    end.
+    ets:lookup_element(wings_state, Key, 2, Default).
 
 set_value(Key, Value) ->
     ets:insert(wings_state, {Key,Value}),
@@ -304,10 +301,7 @@ get_scene_value(Key) ->
     get_value(Key, undefined).
 
 get_scene_value(Key, Default) ->
-    case ets:lookup(wings_scene_prefs, Key) of
-	[] -> Default;
-	[{Key,Val}] -> Val
-    end.
+    ets:lookup_element(wings_scene_prefs, Key, 2, Default).
 
 set_scene_value(Key, Value) ->
     true = ets:insert(wings_scene_prefs, {Key,Value}),

@@ -403,7 +403,7 @@ handle_cast({action, {palette, {smooth, Id0}}},
 	IntCols ->
 	    Update = fun(Col, Id) -> setColor(Id, Col, Empty, Win), Id+1 end,
 	    lists:foldl(Update, length(Bef1)+1, IntCols),
-	    Cols = reverse(Bef1) ++ IntCols ++ Aft1,
+	    Cols = lists:reverse(Bef1, IntCols ++ Aft1),
 	    {noreply, update(Cols, State)}
     end;
 

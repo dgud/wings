@@ -207,8 +207,6 @@ select_newedge(_L = [A,B,C,D],[Ai,Bi,Ci,Di],N,F) ->
 	    [Bi,Di]
     end.
 
-%% Good enough triangles
--define(TRI_AREA, 0.70).  
 %% This allows pretty big area diff, but avoid areas close to 0.
 assert_quad2tris(N,A,B,C,D,F) ->
     try 

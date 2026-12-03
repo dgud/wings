@@ -206,8 +206,8 @@ offset(Offset, Vtab0) ->
 			      end, [], Vtab0),
     array:from_orddict(reverse(Vtab)).
 
-%% @doc Move selected object(s) vertically until it rests on the ground plane
-%% @spec put_on_ground(St::st#) -> St# ?
+-doc "Move selected object(s) vertically until it rests on the ground plane".
+-spec put_on_ground(#st{}) -> #st{}.
 put_on_ground(St) ->
     wings_sel:map(fun(_, We) -> put_obj_on_ground(We) end, St).
 
@@ -216,9 +216,11 @@ put_obj_on_ground(We) ->
     Matrix = e3d_mat:translate(0.0, -Ymin, 0.0),
     wings_we:transform_vs(Matrix, We).
 
-%% @doc Scale selected object(s) uniformly until it's bounding box fits
-%% inside a sphere of radius 1.0, and move object to origin
-%% @spec unitize(St::st#) -> St# ?
+-doc """
+Scale selected object(s) uniformly until it's bounding box fits
+inside a sphere of radius 1.0, and move object to origin
+""".
+-spec unitize(#st{}) -> #st{}.
 unitize(St) ->
     wings_sel:map(fun(_, We) -> unitize_obj(We) end, St).
 

@@ -308,8 +308,8 @@ command({ssels,{subtract_from_group,Id}}, St) ->
     {save_state,subtract_from_group(Id, St)};
 command({new_group_name, Name}, St) ->
     {save_state,new_group_name(Name, St)};
-command({ssels, new_group}, St) ->
-    new_group(St);
+command({ssels, new_group}, _St) ->
+    new_group();
 command({ssels,{delete_group,invalid}}, St) ->
     {save_state,delete_invalid_groups(St)};
 command({ssels,{delete_group,all}}, St) ->
@@ -476,7 +476,7 @@ union_group(Key, #st{sel=Sel0}=St) ->
     wings_sel:valid_sel(St#st{sel=Sel}).
 
 union(Sa, Sb) ->
-    combine_sel(fun(Ss) -> gb_sets:union(Ss) end, Sa, Sb).
+    combine_sel(fun gb_sets:union/1, Sa, Sb).
 
 subtract_group(Key, #st{sel=Sel0}=St) ->
     Ssel = coerce_ssel(Key, St),
@@ -599,7 +599,7 @@ save_group(Key, Sel, #st{ssels=Ssels0}=St) ->
     Ssels = gb_trees:update(Key, Sel, Ssels0),
     St#st{ssels=Ssels}.
 
-new_group(_) ->
+new_group() ->
     wings_dialog:ask(?__(1,"Create New Group"),
 		     [{?__(2,"Group Name"), "",[{width,22}]}],
 		     fun([String]) -> {select,{new_group_name,String}} end).
@@ -944,7 +944,7 @@ valid_sel(Prompt, Sel, #st{selmode=Mode}=St) ->
 	[] ->
 	    [{Id,Item0}] = Sel,
 	    [Item] = gb_sets:to_list(Item0),
-            FF = fun(#{id:=ObjId}, A) -> (Id =:= ObjId) or A end,
+            FF = fun(#{id:=ObjId}, A) -> (Id =:= ObjId) orelse A end,
             case wings_obj:fold(FF, false, St) of
 		false ->
 		    wings_u:error_msg(?__(1,"The Object Id ")++
@@ -1244,7 +1244,7 @@ find_path_verts(Method, Graph, Pa, Pb) ->
 	    ok;
 	astar ->
 	    StartTime = os:timestamp(),
-	    {Gcosts,PrevNodes,Closed,Open} = astar_init(Graph, Pa),
+	    {Gcosts,PrevNodes,Closed,Open} = astar_init(Pa),
 	    {Pm,Gm} = astar_loop(Open, Closed, Gcosts, PrevNodes, Graph, Pb, false),
 	    PathVs = get_path(Pb, Pm),
 	    EndTime = os:timestamp(),
@@ -1284,7 +1284,7 @@ dijkstra_loop(Open, Gcosts, PrevNodes, Graph, Pb, false) ->
     {{_,U},Open2} = gb_sets:take_smallest(Open),
     OutNeighbours = digraph:out_neighbours(Graph, U),
     {Gm,Om,Pm} = dijkstra_relax_all(U, OutNeighbours, Gcosts, Open2, PrevNodes),
-    Done = (gb_sets:is_empty(Om)) or (U==Pb),
+    Done = (gb_sets:is_empty(Om)) orelse (U==Pb),
     dijkstra_loop(Om, Gm, Pm, Graph, Pb, Done).
 
 dijkstra_relax(U, V, Gcosts, Open, PrevNodes) ->
@@ -1310,7 +1310,7 @@ dijkstra_relax_all(U, ONs, Gcosts, Open, PrevNodes) ->
 %%% A-star shortest path algorithm
 %%%
 
-astar_init(_Graph, Pa) ->
+astar_init(Pa) ->
     Gcosts = dict:from_list([{Pa,0.0}]),
     PrevNodes = gb_trees:from_orddict([{Pa,none}]),
     Closed = sets:new(),
@@ -1326,7 +1326,7 @@ astar_loop(Open, Closed, Gcosts, PrevNodes, Graph, Pb, false) ->
     OutNeighbours = sets:from_list(digraph:out_neighbours(Graph, U)),
     OutNeighbours2 = sets:to_list(sets:subtract(OutNeighbours, Closed2)),
     {Gm,Om,Pm} = astar_relax_all(U, OutNeighbours2, Gcosts, Open2, PrevNodes, Pb),
-    Done = (gb_sets:is_empty(Om)) or (U==Pb),
+    Done = (gb_sets:is_empty(Om)) orelse (U==Pb),
     astar_loop(Om, Closed2, Gm, Pm, Graph, Pb, Done).
 
 astar_relax(U, V, Gcosts, Open, PrevNodes, Pb) ->
@@ -1380,9 +1380,9 @@ path_len(PathVs) ->
 calc_path_len([], Length) -> Length;
 calc_path_len(PathVs, Length) ->
     [U|Tail] = PathVs,
-    case length(Tail) of
-	0 -> V = U;
-	_ -> V = hd(Tail)
+    case Tail =:= [] of
+	true -> V = U;
+	false -> V = hd(Tail)
     end,
     Dist = e3d_vec:dist(U,V),
     calc_path_len(Tail, Length+Dist).

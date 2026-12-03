@@ -25,7 +25,6 @@
 -define(NEED_OPENGL, 1).
 -define(NEED_ESDL, 1).
 -include("wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
 -import(lists, [foreach/2,reverse/1,reverse/2,member/2,
 		foldl/3,sort/1,keysort/2]).
@@ -70,9 +69,7 @@ invalidate_dlists(#st{selmode=Mode,sel=Sel}=St) ->
     update_needed(St).
 
 prepare_dlists(#st{shapes=Shs}) ->
-    wings_dl:update(fun(D, A) ->
-			    prepare_fun(D, A)
-		    end, gb_trees:values(Shs)).
+    wings_dl:update(fun prepare_fun/2, gb_trees:values(Shs)).
 
 prepare_fun(eol, [#we{perm=Perm}|Wes]) when ?IS_NOT_VISIBLE(Perm) ->
     prepare_fun(eol, Wes);

@@ -344,7 +344,6 @@ make_overlay(Parent, ScreenPos) ->
                      {_, linux} -> ?wxSTAY_ON_TOP;  %% Hmm needed for some reason
                      _ -> ?wxFRAME_FLOAT_ON_PARENT
                  end,
-    Flags = ?wxFRAME_TOOL_WINDOW bor FrameFlags bor ?wxFRAME_NO_TASKBAR,
     Frame = wxFrame:new(OL, -1, "", [{style, FrameFlags}]),
 
     {OL, Frame, fun() -> wxWindow:setFocus(Panel) end}.
@@ -484,7 +483,7 @@ mouse_button(#wxMouse{type=What, controlDown = Ctrl, altDown = Alt, metaDown = M
                 _ -> What
             end;
         2 ->
-            case {What,(Ctrl or Meta)} of
+            case {What,(Ctrl orelse Meta)} of
                 {right_up,true} -> middle_up;
                 _ -> What
             end;

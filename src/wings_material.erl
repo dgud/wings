@@ -602,7 +602,7 @@ used_materials(#st{mat=Mat0}=St) ->
     MF = fun(_, We) ->
                  wings_facemat:used_materials(We)
          end,
-    RF = fun(M, A) -> ordsets:union(M, A) end,
+    RF = fun ordsets:union/2,
     Used0 = wings_obj:dfold(MF, RF, ordsets:new(), St),
     Used1 = sofs:from_external(Used0, [name]),
     Mat = sofs:relation(gb_trees:to_list(Mat0), [{name,data}]),

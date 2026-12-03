@@ -315,9 +315,7 @@ extract({faces, Axis}, St0) ->
 
 %% extract_faces/1 and extract_region/1 takes St0 and returns NewSt.
 extract_faces(St0) ->
-    St1 = wings_sel:map(fun(Faces, We) ->
-				wings_extrude_face:faces(Faces, We)
-			end, St0),
+    St1 = wings_sel:map(fun wings_extrude_face:faces/2, St0),
     extract_region(St1).
 
 extract_region(St) ->
@@ -739,7 +737,7 @@ smooth_connect_3(Va, Vb, Face, Hide, We0) ->
 %%%
 
 bridge(St) ->
-    CF = fun(Faces, We) -> bridge_combine(Faces, We) end,
+    CF = fun bridge_combine/2,
     wings_sel:combine(CF, St).
 
 bridge_combine(Faces0, We0) ->

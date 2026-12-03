@@ -17,10 +17,6 @@
 -include("sdl_events.hrl").
 -include("sdl_keyboard.hrl").
 -include("sdl_mouse.hrl").
--define(CTRL_BITS, ?KMOD_CTRL).
--define(ALT_BITS, ?KMOD_ALT).
--define(SHIFT_BITS, ?KMOD_SHIFT).
--define(META_BITS, ?KMOD_META).
 -endif.
 
 -ifdef(NEED_OPENGL).

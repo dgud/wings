@@ -561,24 +561,24 @@ slide_add_edges([{LUp,LDw,LN,Es}|Parts],GUp,GDw,GN,GBi,Acc0) ->
     Bi	   = norm(cross(Vec1,Vec3)),
     Rotation = dot(Bi, norm(GBi)),
 %    io:format("BIs ~p ~p ~p ~p ~n", [Bi, norm(GBi), Rotation, Count]),
-    case (LenUp/Count > 0.707) and (LenN/Count > 0.707) and
-	(abs(Rotation) > 0.707) of
+    case (LenUp/Count > 0.707) andalso (LenN/Count > 0.707) andalso
+        (abs(Rotation) > 0.707) of
 	true ->  %% Edge rings
 	    Acc  = slide_dirs(Es,Rotation,Acc0),
 	    slide_add_edges(Parts,GUp,GDw,GN,GBi,Acc);
 	false ->
-	    case (LenUp >= 1) or (LenDw >= 1)
-		or (LenN =< 1) or (Count < 4) of
+	    case (LenUp >= 1) orelse (LenDw >= 1)
+                 orelse (LenN =< 1) orelse (Count < 4) of
 		true -> %% Make sure up is up..
 		    DotUp1 = dot(Vec1,norm(GUp)),
 		    %%DotDw1 = dot(Vec1,norm(GDw)),
 		    %%DotUp2 = dot(Vec2,norm(GUp)),
 		    DotDw2 = dot(Vec2,norm(GDw)),
-		    if (DotUp1 >= 0) and (DotDw2 >= 0) ->
+		    if (DotUp1 >= 0) andalso (DotDw2 >= 0) ->
 			    Acc  = slide_dirs(Es,1.0,Acc0),
 			    slide_add_edges(Parts,add(Vec1, GUp),add(Vec2,GDw),
 					    GN,add(GBi,Bi), Acc);
-		       (DotUp1 =< 0) and (DotDw2 =< 0) ->
+		       (DotUp1 =< 0) andalso (DotDw2 =< 0) ->
 			    Acc  = slide_dirs(Es,-1.0,Acc0),
 			    slide_add_edges(Parts,add(neg(Vec1),GUp),
 					    add(neg(Vec2),GDw),

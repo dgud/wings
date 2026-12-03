@@ -22,7 +22,7 @@
 
 -import(lists, [foldl/3,sort/1,foreach/2,map/2,reverse/1]).
 
--compile({parse_transform,ms_transform}).
+-include_lib("stdlib/include/ms_transform.hrl").
 
 -define(KL, wings_state).
 
@@ -227,12 +227,12 @@ hotkey_delete_dialog(Hotkeys, Action) ->
     Dialog = mk_dialog(Hotkeys),
     wings_dialog:dialog(?__(1,"Delete Hotkeys"), Dialog, Fun).
 
-mk_dialog([{Key,Keyname,Cmd,Src}|T]) ->
-    [mk_key_item(Key, Keyname, Cmd, Src)|mk_dialog(T)];
+mk_dialog([{Key,Keyname,Cmd,_Src}|T]) ->
+    [mk_key_item(Key, Keyname, Cmd)|mk_dialog(T)];
 mk_dialog([]) ->
     [separator,{label,?__(1,"Check all hotkeys to be deleted.")}].
 
-mk_key_item(Key, Keyname, Cmd, _Src) when is_tuple(Key) ->
+mk_key_item(Key, Keyname, Cmd) when is_tuple(Key) ->
     {Keyname ++ ": " ++ Cmd,false,[{key,Key}]}.
 
 hotkey_key_message(Cmd) ->

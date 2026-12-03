@@ -25,7 +25,7 @@
 	 array_keys/1,array_smallest_key/1,array_greatest_key/1,
 	 array_is_empty/1,array_entries/1,
 	 mapsfind/3,
-	 wxequal/2, wxset_pid/2, min_wx/1,
+	 min_wx/1,
 	 nice_float/1,nice_vector/1,nice_abs_vector/1,
 	 nonzero/1,
 	 string_to_float/1,
@@ -38,9 +38,8 @@
 -define(NEED_OPENGL, 1).
 -define(NEED_ESDL, 1).
 -include("wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
--import(lists, [foldl/3,reverse/1,member/2,last/1]).
+-import(lists, [foldl/3,reverse/1,member/2]).
 
 share(X, X, X) -> {X,X,X};
 share(X, X, Z) -> {X,X,Z};
@@ -267,12 +266,6 @@ mapsfind(Value, Key, [H|T]) ->
 mapsfind(_, _, []) -> false.
 
 
-%% Missing wx funcs
--record(wx_ref, {ref, type, state}).
-wxequal(#wx_ref{ref=Ref1}, #wx_ref{ref=Ref2}) -> Ref1 =:= Ref2.
-wxset_pid(#wx_ref{}=R, Pid) when is_pid(Pid) ->
-    R#wx_ref{state=Pid}.
-
 min_wx({_,_}=Ver) ->
     case get(wx_version) of
         undefined ->
@@ -300,10 +293,11 @@ unique_name(Name, Names) ->
 
 unique_name_1([C|Cs], Names) when $0 =< C, C =< $9, Cs /= [] ->
     unique_name_1(Cs, Names);
-unique_name_1(Name, Names0) ->
-    Base0 = [First|_] = reverse(Name),
+unique_name_1(RevName, Names0) ->
+    Base0 = reverse(RevName),
+    [First|_] = Base0,
     Names = [N || N <- Names0, hd(N) =:= First],
-    Base = case member($\s, Base0) andalso last(Base0) =/= $\s of
+    Base = case member($\s, Base0) andalso hd(RevName) =/= $\s of
 	       true -> Base0 ++ " ";
 	       false -> Base0
 	   end,
@@ -386,7 +380,7 @@ is_name_masked_0(Name,Mask,[H|[]]=_MaskPos) ->  % *text with only one wildcard
         Mask1=string:sub_string(Mask,H+1),
         MPos=string:rstr(Name,Mask1),
         Mlen0=string:len(Mask1),
-        (string:str(Name,Mask0)=:=1) and ((string:len(Name)-MPos)=:=(Mlen0-1))
+        (string:str(Name,Mask0)=:=1) andalso ((string:len(Name)-MPos)=:=(Mlen0-1))
     end;
 is_name_masked_0(Name,Mask,[H|[H0|_T0]=_T]=_MaskPos) ->  % *text with more than one wildcard
     case H of
@@ -420,7 +414,7 @@ format_1("~s"++F, [S0|Args], Acc) ->
 	    is_list(S0) -> S0;
 	    true -> 
 		io:format("Bad string formatter for ~p in ~p~n", 
-			  [S0, lists:flatten(reverse(Acc) ++ F)]),
+			  [S0, lists:flatten(lists:reverse(Acc, F))]),
 		error(badarg)
 	end,
     format_1(F, Args, [S|Acc]);

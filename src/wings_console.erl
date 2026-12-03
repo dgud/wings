@@ -26,8 +26,6 @@
 
 -define(SERVER_NAME, ?MODULE).
 -define(WIN_NAME, console).
--define(DIRTY_TIME, 250).
-
 -define(NEED_OPENGL, 1).
 -define(NEED_ESDL, 1).
 -include("wings.hrl").
@@ -142,6 +140,7 @@ log(LogEvent, #{formatter := {FModule, FConfig}}) ->
 		last = <<>>             % Last line without eol
 	       }).
 
+%% elp:ignore W0027 (the state of the old module version, see do_code_change/3)
 -define(STATE, {state,Gmon,GroupLeader,Win,Ctrl,SaveLines,Cnt,Lines,Last}).
 
 %%% API -----------------------------------------------------------------------

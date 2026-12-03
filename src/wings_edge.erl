@@ -834,12 +834,11 @@ decr_ring_selection(Edges, We) ->
 decr_from_edge(Edge, We, Orig, Acc) ->
     Left = opposing_edge(Edge, We, left),
     Right =  opposing_edge(Edge, We, right),
-    case (Left == unknown) or (Right == unknown) of
+    case (Left == unknown) orelse (Right == unknown) of
 	true ->
 	    gb_sets:delete(Edge,Acc);
 	false ->
-	    case gb_sets:is_member(Left, Orig) and
-		gb_sets:is_member(Right, Orig) of
+	    case gb_sets:is_member(Left, Orig) andalso gb_sets:is_member(Right, Orig) of
 		true ->
 		    Acc;
 		false ->

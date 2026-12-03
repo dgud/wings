@@ -303,7 +303,7 @@ forward_event(_Ev) ->
 %% Window in new (frame) process %%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
--record(state, {toolbar, windows, overlay, images, active, wip=[]}).
+-record(state, {toolbar, windows, overlay, images, active}).
 -record(split, {obj, mode, w1, w2}).
 -record(win, {frame, win, name, title, bar, ps}).
 
@@ -366,7 +366,7 @@ handle_event(#wx{obj=Obj, event=#wxMove{}}, #state{windows=#{loose:=Loose}} = St
     MS = wx_misc:getMouseState(),
     {X,Y} = wx_misc:getMousePosition(),
     Find = fun(#win{frame=Frame, name=Name}) ->
-                   wings_util:wxequal(Frame, Obj) andalso save_window(Name)
+                   wx:equal(Frame, Obj) andalso save_window(Name)
            end,
     case lists:any(Find, maps:values(Loose)) of
         true ->
@@ -400,7 +400,7 @@ handle_event(#wx{event=#wxMouse{type=enter_window}, userData={win, Obj}},
 	     #state{windows=#{ch:=Root, loose:=Loose}, active=Active} = State) ->
     case find_win(Obj, Root) of
 	false ->
-	    case [Win || Win <- maps:values(Loose), wings_util:wxequal(Win#win.win, Obj)] of
+	    case [Win || Win <- maps:values(Loose), wx:equal(Win#win.win, Obj)] of
 		[#win{name=Name}] when not ?IS_GEOM(Name) ->
 		    wings ! {wm, {active, Name}},
 		    wings_status:active(Name);
@@ -949,8 +949,8 @@ find_win(Frame, #split{w1=W1,w2=W2}, Acc) ->
 find_win(Name, #win{name=Name} = Win, Path)  -> {Win, Path};
 find_win(Frame, #win{frame=F, win=W}=Win, Path) ->
     IsRef = is_tuple(Frame) andalso element(1, Frame) =:= wx_ref,
-    case IsRef andalso (wings_util:wxequal(Frame,F) orelse
-			wings_util:wxequal(Frame,W)) of
+    case IsRef andalso (wx:equal(Frame,F) orelse
+			wx:equal(Frame,W)) of
 	true -> {Win, Path};
 	false -> false
     end.
@@ -1450,6 +1450,7 @@ init_menubar(Frame) ->
             {_, darwin} ->
                 try
                     %% Fool dialyzer
+                    %% elp:ignore W0055 (on purpose, to fool dialyzer)
                     WxMB = list_to_atom("wxMenuBar"),
                     WxMB:setAutoWindowMenu(false),
                     false

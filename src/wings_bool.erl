@@ -323,7 +323,7 @@ invert_normals(_, We) -> We.
 build_parts_0(#{el:=EFLs, we:=We, vmap:=Vmap0}, OBvh, PaL) ->
     ?D("Build Graph: ~w loop ~w~n",[We#we.id, length(EFLs)]),
     Vmap1 = lists:sort([{B,A} || {A,B} <- array:to_orddict(Vmap0), is_integer(B)]),
-    Vmap1 = ordsets:from_list(Vmap1), %% Assert duplicates
+    true = Vmap1 =:= ordsets:from_list(Vmap1), %% Assert duplicates
     Vmap  = array:from_orddict(Vmap1),
 
     Es = gb_sets:from_list([E || Es <- EFLs, E <- Es]),
@@ -418,7 +418,7 @@ pick_ps(_, _, _, _, _, Acc) ->
     Acc.
 
 dissolve_ps([PId0|Ids], false, {Lookup, Parts0, LMap0}, Acc) ->
-    PId = pick_part(PId0, false, Parts0, LMap0),
+    PId = pick_part(PId0, false, Parts0),
     #{we:=Id, fs:=IsectFs} = array:get(PId, Parts0),
     We0 = maps:get({we,Id}, Lookup),
     Vmap = maps:get({vmap,Id}, Lookup),
@@ -427,7 +427,7 @@ dissolve_ps([PId0|Ids], false, {Lookup, Parts0, LMap0}, Acc) ->
     {Parts, LMap,_} = update_loops(Fs, PId, Parts0, LMap0, Vmap, We, []),
     dissolve_ps(Ids, false, {Lookup#{{we,Id}:=We}, Parts, LMap}, Acc);
 dissolve_ps([PId0|Ids], true, {Lookup, Parts0, LMap0}, Acc) ->
-    PId = pick_part(PId0, true, Parts0, LMap0),
+    PId = pick_part(PId0, true, Parts0),
     case PId of
         ignore ->
             dissolve_ps(Ids, true, {Lookup, Parts0, LMap0}, Acc);
@@ -464,9 +464,9 @@ merge_wes({Wes, {Lookup, Parts0, LMap}}) ->
     TEs = [Edge || {edge,Es,temp} <- Rs, Edge <- Es],
     {Lookup#{{we,Id}:=We, {temp_es,Id}:=lists:sort(TEs)}, Parts, LMap}.
 
-pick_part(PId, false, _Parts, _LMap) ->
+pick_part(PId, false, _Parts) ->
     PId;
-pick_part(PId, true, Parts, _LMap) ->
+pick_part(PId, true, Parts) ->
     case array:get(PId, Parts) of
         #{intsect:=false} -> PId;
         #{intsect:=true} -> PId;
@@ -538,7 +538,7 @@ do_weld(Fa, Fb, {We0, Acc}) ->
     %% Bridge and collapse new edges
     We1 = wings_face_cmd:force_bridge(Fa, Va, Fb, Vb, We0),
     Es = wings_we:new_items_as_ordset(edge, We0, We1),
-    We = lists:foldl(fun(E, W) -> wings_collapse:collapse_edge(E, W) end, We1, Es),
+    We = lists:foldl(fun wings_collapse:collapse_edge/2, We1, Es),
     %% Find selection
     BorderEdges = wings_face:to_edges([Fa,Fb], We0),
     {We, BorderEdges ++ Acc}.
@@ -818,7 +818,7 @@ half_inset_face(#{v:=EV1,o_n:=ON, fs:=CFs}=R0, #{v:=EV2}=R1, [#{v:=NV}=R2|FSs],
 order_vertex_list(First, Last, FVs0) ->
     {VL1,[First|VL2]} = lists:splitwith(fun(V) when V =:= First -> false; (_) -> true end, FVs0),
     if hd(VL2) =:= Last ->
-            [First|lists:reverse(VL1)++lists:reverse(VL2)];
+            [First|lists:reverse(VL1, lists:reverse(VL2))];
        VL2 =:= [], hd(VL1) =:= Last ->
             [First|lists:reverse(VL1)];
        VL1 =:= [] ->
@@ -1165,7 +1165,7 @@ make_directed(_, Start, Start, All, _G, Es) ->
     if First =:= Last -> ok;
        true -> ?D("~n ~w~n ~w~n",[hd(Es),hd(_EL)]), error(no_loop)
     end,
-    First = Last, %% Assert loop
+    true = First =:= Last, %% Assert loop
     {All, Es};
 make_directed([], _End, _Start, _, _, _Es) ->
     %% When this fails, check filter_tess_edges or triangulation functions

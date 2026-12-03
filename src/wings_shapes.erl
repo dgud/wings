@@ -674,24 +674,28 @@ convert(true, Tris, CCW, Scale, Normal, UV, Tg) ->
             Scale =:= 1 -> [BinTris];
             true -> [list_to_bin(Tris, CCW, 1)]
          end,
-    UVs = if not UV -> <<>>;
-             true -> list_to_bin(prepare_uvs(Tris), CCW, 1)
+    UVs = case UV of
+              false -> <<>>;
+              true -> list_to_bin(prepare_uvs(Tris), CCW, 1)
           end,
-    Tgs = if not Tg -> <<>>;
-             true -> list_to_bin(prepare_tgs(Tris), CCW, 1)
+    Tgs = case Tg of
+              false -> <<>>;
+              true -> list_to_bin(prepare_tgs(Tris), CCW, 1)
           end,
-    #{size => size(BinTris) div (9*4), tris => BinTris, ns => Ns, uvs => UVs, tgs => Tgs};
+    #{size => byte_size(BinTris) div (9*4), tris => BinTris, ns => Ns, uvs => UVs, tgs => Tgs};
 convert(false, Tris, CCW, Scale, Normal, UV, Tg) ->
     Scaled = convert_list(Tris, CCW, Scale),
     Ns = if not Normal -> [];
             Scale =:= 1 -> Scaled;
             true -> convert_list(Tris, CCW, 1)
          end,
-    UVs = if not UV -> [];
-             true -> convert_list(prepare_uvs(Tris), CCW, 1)
+    UVs = case UV of
+              false -> [];
+              true -> convert_list(prepare_uvs(Tris), CCW, 1)
           end,
-    Tgs = if not Tg -> [];
-             true -> convert_list(prepare_tgs(Tris), CCW, 1)
+    Tgs = case Tg of
+              false -> [];
+              true -> convert_list(prepare_tgs(Tris), CCW, 1)
           end,
     #{size => length(Tris), tris => Scaled, ns => Ns, uvs => UVs, tgs => Tgs}.
 

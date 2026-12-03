@@ -282,3 +282,7 @@
 -define(KMOD_ALT,       (?KMOD_LALT   bor ?KMOD_RALT)).
 -define(KMOD_META,      (?KMOD_LMETA  bor ?KMOD_RMETA)).
 
+-define(CTRL_BITS, ?KMOD_CTRL).
+-define(ALT_BITS, ?KMOD_ALT).
+-define(SHIFT_BITS, ?KMOD_SHIFT).
+-define(META_BITS, ?KMOD_META).

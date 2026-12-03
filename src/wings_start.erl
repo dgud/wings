@@ -15,8 +15,6 @@
 -export([start/0,start/1,start_halt/0,start_halt/1]).
 -export([get_patches/0,enable_patches/0,disable_patches/0, patch_dir/0]).
 
--include("wings.hrl").
-
 start() ->
     application:set_env(wings, halt, false),
     common_start(fun() -> application:start(wings) end).

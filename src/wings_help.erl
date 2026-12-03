@@ -393,7 +393,6 @@ cmd([M]) -> [{bold,M}].
 %%% Help|About (splash screen).
 %%%
 
--define(MARGIN, 12).
 
 about(_) ->
 %% \		    /

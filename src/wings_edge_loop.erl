@@ -414,7 +414,7 @@ get_edges(Edges0, Edge, BorderEdges) ->
 	{Edges,[]} ->
 	    reorder(Edges, Edge, []);
 	{Edges1,Edges2} ->
-	    Edges = reverse(Edges2) ++ Edges2 ++ Edges1 ++ reverse(Edges1),
+	    Edges = lists:reverse(Edges2, Edges2 ++ Edges1 ++ reverse(Edges1)),
 	    reorder(Edges, Edge, [])
     end.
 

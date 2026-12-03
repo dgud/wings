@@ -33,7 +33,7 @@
 %%-compile(export_all).
 
 -record(in, {key, type, def, wx, wx_ext=[], validator, data, hook, output=true}).
--record(eh, {fs, apply, prev_parent, owner, type, pid, dialog, timer}).
+-record(eh, {fs, apply, owner, type, pid, dialog, timer}).
 
 %%
 %% Syntax of Qs.
@@ -828,8 +828,8 @@ setup_hook(#in{wx=Canvas, type=custom_gl, hook=CustomRedraw}, Fields) ->
         wxWindow:connect(Canvas, erase_background, [{callback, fun(_,_) -> ok end}]),
     ok;
 
-setup_hook(_What, _) ->
-    io:format("Unknown hook for ~p~n",[_What]),
+setup_hook(What, _) ->
+    io:format("Unknown hook for ~p~n",[What]),
     ok.
 
 return_result(Fun, Values, Owner) ->
@@ -1958,10 +1958,7 @@ add_history(Type, [_|_]=Val)
 
 read_hist(Type, Step, Ctrl) ->
     [{_, Next}] = ets:lookup(wings_history, {Type,next}),
-    Curr0 = case ets:lookup(wings_history, {Type,pos}) of
-		[] ->  Next;
-		[{_,Key}] ->  Key
-	    end,
+    Curr0 = ets:lookup_element(wings_history, {Type,pos}, 2, Next),
     Curr1 = Curr0 + Step,
     if Curr1 < 0 ->
 	    ets:insert(wings_history, {{Type,pos}, 0}),
@@ -2062,7 +2059,7 @@ fix_expr([H|T],Acc) ->
     fix_expr(T, [H|Acc]).
 
 constraint_factor(#wxMouse{altDown=A,shiftDown=S,metaDown=M,controlDown=R}) ->
-    C = M or R,
+    C = M orelse R,
     if
 	C,S,A -> wings_pref:get_value(con_dist_ctrl_shift_alt);
 	S,A -> wings_pref:get_value(con_dist_shift_alt);

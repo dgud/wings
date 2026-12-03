@@ -33,7 +33,6 @@
 -include_lib("wings/e3d/e3d_image.hrl").
 -import(lists, [reverse/1]).
 
--define(PRINT(What), print_images(?LINE, What)).
 -export([print_images/2]).  %% Debug (avoid unused warning)
 
 start_link() ->
@@ -474,7 +473,7 @@ add_combined(CIds, Images) ->
     lists:foldl(Update, Images, CIds).
 
 remove_all_combs(CIdsList, Images) ->
-    lists:foldl(fun(CIds, Tree) -> remove_combined(CIds, Tree) end, Images, CIdsList).
+    lists:foldl(fun remove_combined/2, Images, CIdsList).
 
 remove_combined(CIds, Images) ->
     Update = fun(none, Tree) -> Tree;

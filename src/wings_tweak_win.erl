@@ -132,7 +132,7 @@ all_children([], Acc) ->
 
 handle_event(#wx{id=Id, obj=Obj, event=#wxMouse{type=enter_window}}=Ev,
 	     #state{me=Me, name=Name, shown=Entries, prev=_Prev} = State) ->
-    case wings_util:wxequal(Obj, Me) of
+    case wx:equal(Obj, Me) of
 	false when Id > 0 -> wings_status:message(Name, wings_menu:entry_msg(Id, Entries));
         _ ->  wings_status:message(Name, "")
     end,

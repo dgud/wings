@@ -1160,9 +1160,7 @@ try_weld_1(Fa, Fb, Tol, We0) ->
 	    {Vb,_,_,_} = wings_face:next_ccw(IterB0),
 	    We = wings_face_cmd:force_bridge(Fa, Va, Fb, Vb, We0),
 	    Es = wings_we:new_items_as_ordset(edge, We0, We),
-	    foldl(fun(E, W) ->
-			  wings_collapse:collapse_edge(E, W)
-		  end, We, Es)
+	    foldl(fun wings_collapse:collapse_edge/2, We, Es)
     end.
 
 weld_synced_iterator(N, Face, Pos, We) ->

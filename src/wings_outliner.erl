@@ -26,6 +26,7 @@
 -include_lib("wings/e3d/e3d_image.hrl").
 -import(lists, [keydelete/3,reverse/1]).
 
+%% elp:ignore W0048 (nowarn_function is intentional for fake_enter_window/2)
 -dialyzer({nowarn_function, fake_enter_window/2}).
 
 %%%
@@ -607,7 +608,7 @@ fake_enter_window(Ev, Obj) ->
 make_tree(Parent, #{bg:=BG, text:=FG}, IL) ->
     TreeStyle = ?wxTR_EDIT_LABELS bor ?wxTR_HIDE_ROOT bor ?wxTR_HAS_BUTTONS
 	bor ?wxTR_LINES_AT_ROOT bor ?wxTR_NO_LINES bor wings_frame:get_border(),
-    TC = set_pid(wxTreeCtrl:new(Parent, [{style, TreeStyle}]), self()),
+    TC = wx_object:set_pid(wxTreeCtrl:new(Parent, [{style, TreeStyle}]), self()),
     wxTreeCtrl:setBackgroundColour(TC, BG),
     wxTreeCtrl:setForegroundColour(TC, FG),
     wxTreeCtrl:setImageList(TC, IL),
@@ -830,10 +831,6 @@ mat_bitmap_masked(<<R:8,_G:8,_B:8,RGB/binary>>, {Rc,Gc,Bc}=Col, Acc) ->
     B0 = min(trunc(Mul*Bc*16), 255),
     mat_bitmap_masked(RGB, Col, <<Acc/binary,R0:8,G0:8,B0:8>>);
 mat_bitmap_masked(<<>>, _, Acc) -> Acc.
-
-%% missing wx_object function
-set_pid({wx_ref, Ref, Type, []}, Pid) when is_pid(Pid) ->
-    {wx_ref, Ref, Type, Pid}.
 
 %%%%%%%%%%%
 make_menus(0, Pos, #state{tc=TC}) ->

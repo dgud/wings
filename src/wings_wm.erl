@@ -1211,7 +1211,7 @@ window_below(Pos) ->
     end.
 
 find_window([#win{name=Name, obj=Obj}|Wins], All, Win) ->
-    case Obj =/= undefined andalso wings_util:wxequal(Obj, Win) of
+    case Obj =/= undefined andalso wx:equal(Obj, Win) of
 	true -> Name;
 	false -> find_window(Wins, All, Win)
     end;
@@ -1257,7 +1257,7 @@ get_window_data(Name) ->
     gb_trees:get(Name, get(wm_windows)).
 
 put_window_data(Name, #win{name=N1}=Data) ->
-    Name = N1, %% Assert
+    true = Name =:= N1, %% Assert
     put(wm_windows, gb_trees:update(Name, Data, get(wm_windows))).
 
 %%%

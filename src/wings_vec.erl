@@ -314,9 +314,8 @@ pick_next_1([{Type,Desc}|More], Done, Ss, St0) ->
 	      _ ->
 		  fun(check, S) ->
 			  Check(S);
-		     (exit, {Mod,Vec,S}) ->
-			  common_exit(Type, Vec, Mod, More, Done,
-				      MagnetPossible, S);
+		     (exit, {Mod,Vec,_S}) ->
+			  common_exit(Type, Vec, Mod, More, Done, MagnetPossible);
 		     (message, Right) ->
 			  common_message(Desc, More, MagnetPossible, Right)
 		  end
@@ -379,9 +378,9 @@ exit_menu(X, Y, Mod, #ss{f=Exit,vec=Vec}=Ss, St) ->
 	    pick_next(Do, Done, Ss, St)
     end.
 
-common_exit(_, none, _, _, _, _, _) ->
+common_exit(_, none, _, _, _, _) ->
     error;
-common_exit(Type, Vec, Mod, More, Acc, inactive, _St) ->
+common_exit(Type, Vec, Mod, More, Acc, inactive) ->
     RmbMod = wings_msg:free_rmb_modifier(),
     if
 	Mod band RmbMod =:= 0 ->
@@ -394,7 +393,7 @@ common_exit(Type, Vec, Mod, More, Acc, inactive, _St) ->
 		_  -> common_exit_1(Type, Vec, add_magnet(More), Acc)
 	    end
     end;
-common_exit(Type, Vec, _, More, Acc, _, _) ->
+common_exit(Type, Vec, _, More, Acc, _) ->
     common_exit_1(Type, Vec, More, Acc).
 
 common_exit_1(axis, {_,Vec}, PickList, Acc) ->

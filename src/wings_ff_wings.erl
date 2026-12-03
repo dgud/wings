@@ -182,7 +182,7 @@ import_vsn2_dlg(Shapes0, Materials0, Props5, Dir,
                     end,
 
                 %% processing materials lists in accord with the user choice
-                Materials1 = if MrgMtl=:=used -> used_material_list(Materials0,Objs1,Lgts0);
+                Materials1 = if MrgMtl=:=used -> used_material_list(Materials0,Objs1);
                               true -> Materials0
                            end,
                 {Materials2,MtlChkNames0} = prepare_items_list(materials,Result,Materials1,OldMtlNames),
@@ -285,7 +285,7 @@ import_vsn2_dlg(Shapes0, Materials0, Props5, Dir,
                 #st{shapes=NewShps} = St2 =
                     wings_pb:done(import_vsn2(Objs, NMtls, Props, Dir, St0#st{shapes=Shps,mat=Mtls,views={tuple_size(Vws),Vws}})),
                 St1 =
-                    if (SelOpt=/=keep) and NewSel ->
+                    if (SelOpt=/=keep) andalso NewSel ->
                             SelShp = gb_trees:to_list(NewShps) -- gb_trees:to_list(Shps0),
                             case SelShp of
                                 [] -> St2;
@@ -503,8 +503,8 @@ prepare_items_list(Key, Result, Elements, OldElmNames) ->
         _ ->  {[],[]}
     end.
 
-used_material_list(_,[]=_Objs,_) -> [];
-used_material_list(Materials0, Objs,_Lgts) ->
+used_material_list(_,[]=_Objs) -> [];
+used_material_list(Materials0, Objs) ->
     Fs0=[Fs || {object,_,{winged,_,Fs,_,_},_} <- Objs],
     UsedMtl=gb_sets:from_list(lists:flatten(Fs0)),
     Materials=gb_sets:fold(fun({material,Name}, Acc) ->
@@ -681,14 +681,14 @@ dlg_hook_enable(Enabled) ->
                             [] -> false;
                             Val -> Val =/= none
                         end,
-                    wings_dialog:enable(sel_opt, (Value =/= none) or Value0 , Store);
+                    wings_dialog:enable(sel_opt, (Value =/= none) orelse Value0 , Store);
                 {lights,opt} ->
                     Value0 =
                         case wings_dialog:get_value({objects,opt}, Store) of
                             [] -> false;
                             Val -> Val =/= none
                         end,
-                    wings_dialog:enable(sel_opt, (Value =/= none) or Value0 , Store);
+                    wings_dialog:enable(sel_opt, (Value =/= none) orelse Value0 , Store);
                 new_sel ->
                     Value0 = if Value =:= true -> add;
                                  true -> keep
@@ -754,6 +754,7 @@ import_objects([], _Mode, _NameMap, Oid, Objs0) ->
     %%io:format("size: ~p\n", [erts_debug:size(Objs)]),
     {Objs,Oid}.
     
+    %% elp:ignore W0027 (old file format, the edge is stored as a plain tuple)
 import_edges([[{edge,Va,Vb,Lf,Rf,Ltpr,Ltsu,Rtpr,Rtsu}]|Es], Edge, Acc) ->
     Rec = #edge{vs=Va,ve=Vb,lf=Lf,rf=Rf,
 		ltpr=Ltpr,ltsu=Ltsu,rtpr=Rtpr,rtsu=Rtsu},
@@ -764,6 +765,7 @@ import_edges([E|Es], Edge, Acc) ->
     import_edges(Es, Edge+1, [{Edge,EdgeData}|Acc]);
 import_edges([], _Edge, Acc) -> reverse(Acc).
 
+%% elp:ignore W0027 (old file format, the edge is stored as a plain tuple)
 import_edge([{edge,Va,Vb,Lf,Rf,Ltpr,Ltsu,Rtpr,Rtsu}|T], _, Attrs) ->
     Rec = #edge{vs=Va,ve=Vb,lf=Lf,rf=Rf,
 		ltpr=Ltpr,ltsu=Ltsu,rtpr=Rtpr,rtsu=Rtsu},

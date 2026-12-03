@@ -106,7 +106,7 @@ do_unlock(Fun, Eq0) ->
             %% was empty, handle any events that where
             %% added by 'Fun()'
             Evs = queue:to_list(get(?EVENT_QUEUE)),
-            Add = fun(Ev, Q) -> queue:in_r(Ev, Q) end,
+            Add = fun queue:in_r/2,
             lists:foldl(Add, Eq0, Evs)
     end.
 

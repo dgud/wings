@@ -84,7 +84,7 @@ smooth_dl(_) -> {none, false}.
 flat_dl(#sp{faces=FL}) -> FL.
 
 setup(#st{sel=OrigSel}=St) ->
-    wings_dl:map(fun(D, Sel) -> setup_1(D, Sel) end, OrigSel),
+    wings_dl:map(fun setup_1/2, OrigSel),
     {save_state,wings_sel:reset(St)}.
 
 setup_1(#dlo{src_we=#we{id=Id}=We}=D, [{Id,_}|Sel]) when ?IS_ANY_LIGHT(We) ->

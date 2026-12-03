@@ -502,7 +502,7 @@ setup_smooth_normals([{Face,{_,6}}|Fs], Ftab, Flat, SN0) ->
 setup_smooth_normals([{Face,{_,Count}}|Fs], Ftab, Flat, SN0) ->
     VsInfo = list_to_tuple(array:get(Face, Ftab)),
     {FNormal,TriFs,Pos} = array:get(Face, Flat),
-    SN = case size(VsInfo) =:= length(Pos) of
+    SN = case tuple_size(VsInfo) =:= length(Pos) of
 	     true  ->
 		 setup_smooth_normals_1(TriFs,VsInfo,SN0);
 	     false ->

@@ -72,8 +72,7 @@ init() ->
 	     undefined -> [];
 	     #du{dl=Dl0,used=Used, extra=Extra} ->
 		 ?CHECK_ERROR(),
-                 All = [update_seen_1(DA, []) ||
-                           {_, {_, DA}} <- maps:to_list(Extra)],
+                 All = [update_seen_1(DA, []) || _ := {_, DA} <- Extra],
                  delete_buffers(ordsets:from_list(lists:append(All)), ?FUNCTION_NAME),
 		 delete_buffers(Used, ?FUNCTION_NAME),
 		 gl:getError(),			%Clear error.
