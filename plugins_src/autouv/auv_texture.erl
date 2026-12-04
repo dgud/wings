@@ -14,6 +14,11 @@
 -module(auv_texture).
 -export([get_texture/2,draw_options/1,delete_preview_vbo/0]).
 
+%% These functions take apart the improper lists [Vertex|UV] and
+%% [Vertex|Color] from wings_va; eqWAlizer does not support improper lists.
+-eqwalizer({nowarn_function, create_faces/5}).
+-eqwalizer({nowarn_function, fix_vc/4}).
+
 -define(NEED_OPENGL, 1).
 -define(NEED_ESDL, 1).
 -define(ERROR, error_msg(?LINE)).
@@ -595,12 +600,13 @@ render_image_preview(Geom0, Passes, #opt{texsz={TexW,TexH}}, Reqs) ->
     end.
 
 create_sphere_data() ->
-    {We, SphereData} = setup_sphere_mesh(),
-    Shs = gb_trees:enter(We#we.id, We, gb_trees:empty()),
+    {#we{id=Id}=We, SphereData} = setup_sphere_mesh(),
+    true = is_integer(Id),  %% set to 1 by setup_sphere_mesh/0
+    Shs = gb_trees:enter(Id, We, gb_trees:empty()),
     Maps =
         case wings_pref:get_value(?SHADER_PRW_NAME) of
             undefined -> [];
-            {TxId,_} -> {maps,[{diffuse,TxId}]}
+            {TxId,_} -> [{maps,[{diffuse,TxId}]}]
         end,
     Mat = [{opengl,[{diffuse, {1.0,1.0,1.0,1.0}},
                     {emission,{0.0,0.0,0.0,1.0}},
@@ -760,6 +766,7 @@ setup_sphere_mesh() ->
     #{size:=Len, tris:= Tris, ns:=Normals, uvs:=UVs, tgs:=Tgs} =
         wings_shapes:tri_sphere(#{subd=>4, ccw=>false, normals=>true, tgs=>true,
                                   uvs=>true, scale=>0.45}),
+    true = is_list(Tris),  %% no binary option
     Idx = length(Tris) div 3,
     Fs = [#e3d_face{vs=[I*3,I*3+1,I*3+2],
                     tx=[I*3,I*3+1,I*3+2],
@@ -1327,8 +1334,8 @@ add_tangents1([V|Vs], Ts, H0, N, Prev, Bin0) ->
 	    add_tangents1(Vs, Ts, H0, N, Tan, Bin);
 	{Tan = {X,Y,Z}, BiT} ->
 	    H = case e3d_vec:dot(e3d_vec:cross(N, Tan), BiT) < 0.0 of
-		    true  -> 1;
-		    false -> -1
+		    true  -> 1.0;
+		    false -> -1.0
 		end,
 	    Bin = <<Bin0/binary, X:?F32,Y:?F32,Z:?F32, H:?F32>>,
 	    add_tangents1(Vs, Ts, H, N, Tan, Bin)
@@ -1718,7 +1725,9 @@ have_shaders() ->
     wings_gl:is_ext('GL_EXT_framebuffer_object').
 
 load_shaders_cfg() ->
-    Path  = filename:dirname(code:which(?MODULE)),
+    Where = code:which(?MODULE),
+    true = is_list(Where),
+    Path  = filename:dirname(Where),
     Files = filelib:wildcard("wpc_*.auv", Path),
     lists:keysort(#sh.name, load_configs(Files,Path, [])).
 
@@ -1833,7 +1842,9 @@ compile_shader(Id, false, Acc) ->
     Acc.
 
 read_file(Name) ->
-    Path = filename:dirname(code:which(?MODULE)),
+    Where = code:which(?MODULE),
+    true = is_list(Where),
+    Path = filename:dirname(Where),
     File = filename:join(Path,Name),
     case file:read_file(File) of
 	{ok, Bin} -> Bin;

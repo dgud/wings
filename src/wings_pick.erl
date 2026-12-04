@@ -319,7 +319,7 @@ draw_tweak_vector_fun(Center, Normal) ->
     Data = [Center,Point],
     D = fun(RS) ->
 		gl:lineWidth(Width),
-		gl:pointSize(Width+2),
+		gl:pointSize(Width+2.0),
 		gl:color3fv(Color),
 		gl:drawArrays(?GL_LINES, 0, 2),
 		gl:drawArrays(?GL_POINTS, 1, 1),

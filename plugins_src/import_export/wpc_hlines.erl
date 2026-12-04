@@ -2643,7 +2643,7 @@ write_svg_polygons(F, {_Wbb, Hbb} = _BB_size, Fs,  Mats_dict, {Shade,Lpos}) ->
 			  Colors = set_face_shade(svg_attrb, FP, {R,G,B}, Shade,Lpos),  % shading(pseudo)
 			  Ts = (if A < 1.0 -> "shape-rendering:auto;";true->"" end),
 			  Opacity = if A < 1.0 -> io_lib:format("opacity:~.2f;",[A]);true->" " end,
-			  io:fwrite(F, "\t<path style=\"~ts"++ Opacity ++"stroke:none;~ts\" d=\"M", [Colors, Ts]),
+			  io:fwrite(F, "\t<path style=\"~ts~tsstroke:none;~ts\" d=\"M", [Colors, Opacity, Ts]),
 
 			  foldl(fun({X, Y},VCnt) ->
 					Zend = if VCnt >= length(FV2Cs) - 1 -> "z";true ->" " end,

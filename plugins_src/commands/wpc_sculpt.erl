@@ -311,7 +311,7 @@ draw_magnet(X, Y, #sculpt{rad=Rad,str=Str,st=#st{shapes=Shs}=St}) ->
 				 Mnorm = wings_face:normal(Mir, We),
 				 PointOnPlane = wings_face:center(Mir, We),
 				 Dist = dist_along_vector(Point, PointOnPlane, Mnorm),
-				 e3d_vec:add_prod(Point, Mnorm, Dist * -2);
+				 e3d_vec:add_prod(Point, Mnorm, Dist * -2.0);
 			     original -> Point
 			 end;
 		     none ->

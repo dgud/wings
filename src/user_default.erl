@@ -70,7 +70,9 @@ wx() ->
     wxundef().
 
 wxe() ->
-    Dir = filename:dirname(code:which(gl)),
+    Beam = code:which(gl),
+    true = is_list(Beam),
+    Dir = filename:dirname(Beam),
     {ok,Ms} = xref:add_directory(s, Dir),
     length(Ms).
 

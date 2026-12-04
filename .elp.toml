@@ -22,9 +22,10 @@ include_dirs = [
     "plugins_src/autouv",
     "plugins_src/commands",
 ]
-# Set by src/Makefile with -D; LANG_PT (erl.mk) is left out on purpose so
-# that ELP skips the translation-key parse transform.
-macros = { wings_version = "\"dev\"", wings_branch = "\"dev\"" }
+# No macros: ELP defines macro values as atoms, so wings_version and
+# wings_branch (strings, set by src/Makefile with -D) have defaults in
+# wings_u.erl instead. LANG_PT (erl.mk) is left out on purpose so that
+# ELP skips the translation-key parse transform.
 
 [[build_info.deps]]
 name = "cl"
@@ -32,9 +33,15 @@ dir = "_deps/cl"
 src_dirs = ["src"]
 include_dirs = ["include"]
 
+# Local copy of eqWAlizer's OTP spec overrides, with specs for array that
+# avoid an eqWAlizer hang on the OTP 29 array type, see its README.md.
+[[build_info.deps]]
+name = "eqwalizer_support"
+dir = "eqwalizer_support"
+src_dirs = ["src"]
+
 [eqwalizer]
-# Most of Wings has no specs and eqWAlizer is slow on it: several modules
-# (e.g. wpc_autouv, wpc_fbx_p) exceed ELP's ~4 min limit and make
-# eqwalize-all fail with "receiving message". Only check modules that opt
-# in with -typing([eqwalizer]).
-enable_all = false
+# Check every module (deps such as cl are not checked). A module can be
+# left out with -eqwalizer(ignore). or single functions with
+# -eqwalizer({nowarn_function, F/A}).
+enable_all = true

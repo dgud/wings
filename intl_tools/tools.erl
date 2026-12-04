@@ -37,6 +37,7 @@ local_consult(PrefFile) ->
 latin1_file_to_unicode(PrefFile) ->
     {ok, Latin1} = file:read_file(PrefFile),
     Utf8 = unicode:characters_to_binary(Latin1, latin1, utf8),
+    true = is_binary(Utf8),
     ok = file:write_file(PrefFile, Utf8).
 
 

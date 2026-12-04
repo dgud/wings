@@ -118,19 +118,23 @@
 
 -type selection() :: orddict:orddict(integer(),gb_sets:set()).
 
+-type st_mat() :: gb_trees:tree(term(), list()).
+
+-type saved_sel() :: gb_trees:tree({wings_sel:mode(),string()}, selection()).
+
 %% State and records
 %% Main state record containing all objects and other important state.
 -record(st,
-	{shapes=gb_trees:empty() :: gb_trees:tree(),%All visible objects
+	{shapes=gb_trees:empty() :: gb_trees:tree(non_neg_integer(), we()),%All visible objects
 	 selmode=face :: wings_sel:mode(),          %Selection mode.
 	 sh=false :: boolean(),			    %Smart highlighting active.
 	 sel=[] :: selection(),                     %Current sel: [{Id,GbSet}]
-	 ssels=gb_trees:empty() :: gb_trees:tree(), %Saved selections:
+	 ssels=gb_trees:empty() :: saved_sel(),     %Saved selections:
 
 	 %% Selection only temporary?
 	 temp_sel=none :: 'none' | {wings_sel:mode(),boolean()},
 
-	 mat=gb_trees:empty() :: gb_trees:tree(),%Defined materials (GbTree).
+	 mat=gb_trees:empty() :: st_mat(),      %Defined materials: name -> property list,
 	 pal=[],                                %Palette
 	 file,					%Current filename.
 	 saved=false :: 'false'  | 'true' | 'auto' | integer(),
@@ -170,8 +174,10 @@
 	 es=array:new() :: array:array(),	%array containing edges
 	 lv=none :: 'none' | array:array(),	%Left vertex attributes
 	 rv=none :: 'none' | array:array(),	%Right vertex attributes,
-	 fs :: gb_trees:tree() | undefined,	%Faces (undefined during construction)
-	 he=gb_sets:empty() :: gb_sets:set(),	%Hard edges
+	 fs ::                                  %Face -> Edge (undefined during construction)
+               gb_trees:tree(integer(), non_neg_integer()) | undefined,
+	 he=gb_sets:empty() ::        	        %Hard edges
+              gb_sets:set(wings_edge:edge_num()),
 	 vc :: array:array() | undefined,       %Connection info (=incident edge)
 						% for vertices. (undefined during re-construction)
 	 vp=array:new() :: array:array(),	%Vertex positions.
@@ -187,6 +193,7 @@
 	 holes=[] :: [integer()],		%List of hole faces.
          temp=[] :: term()
 	}).
+-type we() :: #we{}.
 
 -define(IS_VISIBLE(Perm), (Perm =< 1)).
 -define(IS_NOT_VISIBLE(Perm), (Perm > 1)).

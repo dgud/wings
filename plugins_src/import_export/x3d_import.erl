@@ -701,8 +701,8 @@ x3d_tok(_Ev, _Loc, State) ->
     
 
 x3d_tok_attr_pair(LName_B, AttrLName, Val) ->
-    AttrLName_B = unicode:characters_to_nfc_binary(AttrLName),
-    Val_B = unicode:characters_to_nfc_binary(Val),
+    AttrLName_B = wings_util:unicode_nfc_binary(AttrLName),
+    Val_B = wings_util:unicode_nfc_binary(Val),
     x3d_tok_attr(LName_B, AttrLName_B, Val_B).
 
 x3d_tok_attr(_LName_B, AttrLName_B, Val_B)
@@ -848,10 +848,10 @@ parse_x3d_attr(A) ->
 parse_x3d_attr([], List, NameDef, NameUse) ->
     {lists:reverse(List), NameDef, NameUse};
 parse_x3d_attr([{<<"DEF">>, {word, NameDef}} | A], List, _, NameUse) ->
-    Variable_S = unicode:characters_to_list(NameDef, utf8),
+    Variable_S = wings_util:unicode_list(NameDef),
     parse_x3d_attr(A, List, Variable_S, NameUse);
 parse_x3d_attr([{<<"USE">>, {word, NameUse}} | A], List, NameDef, _) ->
-    NameUse_S = unicode:characters_to_list(NameUse, utf8),
+    NameUse_S = wings_util:unicode_list(NameUse),
     parse_x3d_attr(A, List, NameDef, NameUse_S);
 parse_x3d_attr([{K, V} | A], List, NameDef, NameUse) ->
     parse_x3d_attr(A, [{K, V} | List], NameDef, NameUse).
@@ -1340,12 +1340,12 @@ tok(<<Char:8, Rest/binary>>, Current, Toks) ->
 tok_inside_string(A) ->
     tok_inside_string(A, []).
 tok_inside_string(<<>>, AL) ->
-    {unicode:characters_to_list(iolist_to_binary(lists:reverse(AL)), utf8), <<>>};
-tok_inside_string(<<BS:8, EscChar:8, Rest/binary>>, AL) when BS =:= 92 ->
+    {lists:reverse(AL), <<>>};
+tok_inside_string(<<$\\, EscChar/utf8, Rest/binary>>, AL) ->
     tok_inside_string(Rest, [EscChar|AL]);
-tok_inside_string(<<DQ:8, Rest/binary>>, AL) when DQ =:= 34 ->
-    {unicode:characters_to_list(iolist_to_binary(lists:reverse(AL)), utf8), Rest};
-tok_inside_string(<<Char:8, Rest/binary>>, AL) ->
+tok_inside_string(<<$", Rest/binary>>, AL) ->
+    {lists:reverse(AL), Rest};
+tok_inside_string(<<Char/utf8, Rest/binary>>, AL) ->
     tok_inside_string(Rest, [Char|AL]).
     
 tok_w(A) ->
@@ -1381,7 +1381,7 @@ parsenumber_2(Num_S) ->
     case string:split(Num_S, "e") of
         [LExpNum_S, RExpNum_S] ->
             LExpNum = case string:to_float(LExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(LExpNum_S) of
                         {error, _} -> 0;
                         {Num_1, _} -> Num_1
@@ -1389,7 +1389,7 @@ parsenumber_2(Num_S) ->
                 {Num_1, _} -> Num_1
             end,
             RExpNum = case string:to_float(RExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(RExpNum_S) of
                         {error, _} -> 0;
                         {Num_2, _} -> Num_2
@@ -1399,7 +1399,7 @@ parsenumber_2(Num_S) ->
             LExpNum * math:pow(10, RExpNum);
         [_NoExponent] ->
             case string:to_float(Num_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(Num_S) of
                         {error, _} -> 0;
                         {Num_1, _} -> Num_1
@@ -1489,7 +1489,7 @@ parse(T, Cont) ->
         [] -> {ok, lists:reverse(Cont)};
         [{word, <<"DEF">>}, {word, Variable}, {word, Word}, open_curly|Rest0] ->
             {ok, InnerContent, Rest1} = parse_container(Word, Rest0),
-            Variable_S = unicode:characters_to_list(Variable,utf8),
+            Variable_S = wings_util:unicode_list(Variable),
             parse(Rest1, [{def, Variable_S, {Word, InnerContent}} | Cont]);
         [{word, Word}, open_curly|Rest0] ->
             {ok, InnerContent, Rest1} = parse_container(Word, Rest0),
@@ -1516,7 +1516,7 @@ parse_container(ContainerType, T, Contents) ->
         [{word, <<"DEF">>}, {word, Variable}, {word, Word}, open_curly | Rest0] ->
             %% Named container.
             {ok, InnerContents, Rest1} = parse_container(Word, Rest0),
-            Variable_S = unicode:characters_to_list(Variable, utf8),
+            Variable_S = wings_util:unicode_list(Variable),
             parse_container(ContainerType, Rest1,
                 [{def, Variable_S, {Word, InnerContents}}|Contents]);
         [{word, Word} |[open_curly|Rest0]] ->
@@ -2034,13 +2034,13 @@ parse_field(FT, {word, Word}, [{word, <<"DEF">>}, {word, Variable}, {word, WordC
     when FT =:= any; FT =:= container; FT =:= {multival, container} ->
     %% Container as value
     {ok, InnerContents, Rest1} = parse_container(WordC, Rest0),
-    Variable_S = unicode:characters_to_list(Variable, utf8),
+    Variable_S = wings_util:unicode_list(Variable),
     {ok, {{field, Word},
           {def, Variable_S, singleval_wrap(FT, {container, WordC, InnerContents})}}, Rest1};
 parse_field(FT, {word, Word}, [{word, <<"USE">>}, {word, Variable} | Rest0])
     when FT =:= any; FT =:= container; FT =:= {multival, container} ->
     %% Container value recall
-    Variable_S = unicode:characters_to_list(Variable, utf8),
+    Variable_S = wings_util:unicode_list(Variable),
     {ok, {{field, Word}, {use, Variable_S}}, Rest0};
 parse_field(FT, {word, Word}, [{string, String} | Rest0])
     when FT =:= any; FT =:= string; FT =:= {multival, string} ->
@@ -2101,10 +2101,10 @@ singleval_wrap(_, V) ->
 get_multival(FT, A) -> get_multival(FT, A, []).
 get_multival(FT, [{word,<<"DEF">>},{word, Variable} | Rest], Cont) ->
     {ok, {{field, _}, FA}, Rest_1} = parse_field(FT, {word, <<"_">>}, Rest),
-    Variable_S = unicode:characters_to_list(Variable, utf8),
+    Variable_S = wings_util:unicode_list(Variable),
     get_multival(FT, Rest_1, [{def, Variable_S, FA} | Cont]);
 get_multival(FT, [{word,<<"USE">>},{word, Variable} | Rest], Cont) ->
-    Variable_S = unicode:characters_to_list(Variable),
+    Variable_S = wings_util:unicode_list(Variable),
     get_multival(FT, Rest, [{use, Variable_S}|Cont]);
 get_multival(FT, [comma | Rest], Cont) -> get_multival(FT, Rest, Cont);
 get_multival(FT, [{word, WordC}, open_curly |Rest0], Cont)
@@ -2188,7 +2188,7 @@ def_or_use_var_field(Itm) ->
     
 to_iofmt(A) ->
     %% io:format errors on >127 code point strings
-    unicode:characters_to_nfc_binary(A).
+    wings_util:unicode_nfc_binary(A).
     
 
 %% At the top level we'll expect there to be Shape, Transform and Group nodes
@@ -2482,7 +2482,7 @@ trav_geom_extrusion(Fields) ->
     %% Extrusion
     case proplists:get_value({field,<<"crossSection">>}, Fields, none) of
         none ->
-            CrossSections_0 = [{1, 1}, {1, -1}, {-1, -1}, {-1, 1}, {1, 1}];
+            CrossSections_0 = [{1.0, 1.0}, {1.0, -1.0}, {-1.0, -1.0}, {-1.0, 1.0}, {1.0, 1.0}];
         {multival, Vecs_CS} ->
             CrossSections_0 = [ {float(X),float(Z)} || {vec2,X,Z} <- Vecs_CS]
     end,

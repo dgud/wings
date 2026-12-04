@@ -1622,7 +1622,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
     case string:split(Num_S, "e") of
         [LExpNum_S, RExpNum_S] ->
             LExpNum = case string:to_float(LExpNum_S) of
-                {error, no_float} -> 
+                {error, _} -> 
                     case string:to_integer(LExpNum_S) of
                         {error, _} -> none;
                         {Num_1, ""} -> Num_1;
@@ -1631,7 +1631,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
                 {Num_1, _} -> Num_1
             end,
             {RExpNum, Unit} = case string:to_float(RExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(RExpNum_S) of
                         {error, _}      -> {none, none};
                         {Num_2, Unit_S} -> {Num_2, Unit_S}
@@ -1646,7 +1646,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
             end;
         [_NoExponent] ->
             case string:to_float(Num_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(Num_S) of
                         {error, _} -> Num_S;
                         {Num_1, Unit_S} ->

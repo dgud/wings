@@ -4196,8 +4196,8 @@ export_modulator(F, Texname0, Maps, {modulator,Ps}, _Opacity) when is_list(Ps) -
 
             UpperLayerName =
                 case AlphaIntensity of
-                    stencil -> re:replace(Texname,"_2","_1",[global,unicode]);
-                    _-> re:replace(Texname,"_1","_2",[global,unicode])
+                    stencil -> re:replace(Texname,"_2","_1",[global,unicode,{return,list}]);
+                    _-> re:replace(Texname,"_1","_2",[global,unicode,{return,list}])
                 end,
 
 %%% End Change Number from Texname for UpperLayer
@@ -4206,7 +4206,7 @@ export_modulator(F, Texname0, Maps, {modulator,Ps}, _Opacity) when is_list(Ps) -
 
             StencilInputName =
                 case AlphaIntensity of
-                    stencil -> re:replace(Texname,"_2","_3",[global,unicode]);
+                    stencil -> re:replace(Texname,"_2","_3",[global,unicode,{return,list}]);
                     _-> ""
                 end,
 
@@ -4216,7 +4216,7 @@ export_modulator(F, Texname0, Maps, {modulator,Ps}, _Opacity) when is_list(Ps) -
 
             StencilUpperLayerName2 =
                 case AlphaIntensity of
-                    stencil -> re:replace(Texname,"_1","_2",[global,unicode]);
+                    stencil -> re:replace(Texname,"_1","_2",[global,unicode,{return,list}]);
                     _-> ""
                 end,
 
@@ -5931,11 +5931,11 @@ println(F, Format, Args) ->
 
 uniprint(F, Format, Args) ->
     UnicodeText = io_lib:format(Format, Args),
-    io:put_chars(F, unicode:characters_to_binary(UnicodeText)).
+    io:put_chars(F, wings_util:unicode_binary(UnicodeText)).
 
 uniprintln(F, Format, Args) ->
     UnicodeText = io_lib:format(Format, Args) ++ io_lib:nl(),
-    io:put_chars(F, unicode:characters_to_binary(UnicodeText)).
+    io:put_chars(F, wings_util:unicode_binary(UnicodeText)).
 
 close(F) ->
     case file:close(F) of

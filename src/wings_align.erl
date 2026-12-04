@@ -45,38 +45,34 @@ center(Axis, St0) ->
     St = wings_sel:map(CF, St0),
     move_to(e3d_vec:zero(), Axis, St).
 
+copy_bb(#st{sel=[]}=St) ->
+    St#st{bb=none};
 copy_bb(St) ->
     BB = wings_sel:bounding_box(St),
     St#st{bb=BB}.
 
 scale_to_bb(_Dir, #st{bb=none}=St) -> St;
+scale_to_bb(_Dir, #st{sel=[]}=St) -> St;
 scale_to_bb(Dir, #st{bb=Dest}=St) ->
-    case wings_sel:bounding_box(St) of
-	none -> St;
-	Src ->
-	    Center = wings_sel:center(St),
-	    Matrix = make_scale(Dir, Src, Dest, Center),
-	    transform(Matrix, St)
-    end.
+    Src = wings_sel:bounding_box(St),
+    Center = wings_sel:center(St),
+    Matrix = make_scale(Dir, Src, Dest, Center),
+    transform(Matrix, St).
 
 scale_to_bb_prop(_Dir, #st{bb=none}=St) -> St;
+scale_to_bb_prop(_Dir, #st{sel=[]}=St) -> St;
 scale_to_bb_prop(Dir, #st{bb=Dest}=St) ->
-    case wings_sel:bounding_box(St) of
-	none -> St;
-	Src ->
-	    Center = wings_sel:center(St),
-	    Matrix = make_prop_scale(Dir, Src, Dest, Center),
-	    transform(Matrix, St)
-    end.
+    Src = wings_sel:bounding_box(St),
+    Center = wings_sel:center(St),
+    Matrix = make_prop_scale(Dir, Src, Dest, Center),
+    transform(Matrix, St).
 
 move_to_bb(_Dir, #st{bb=none}=St) -> St;
+move_to_bb(_Dir, #st{sel=[]}=St) -> St;
 move_to_bb(Dir, #st{bb=Dest}=St) ->
-    case wings_sel:bounding_box(St) of
-	none -> St;
-	Src ->
-	    Matrix = make_move(Dir, Src, Dest),
-	    transform(Matrix, St)
-    end.
+    Src = wings_sel:bounding_box(St),
+    Matrix = make_move(Dir, Src, Dest),
+    transform(Matrix, St).
 
 move_bb_to_sel(_Dir, #st{sel=[]}=St) -> St;
 move_bb_to_sel(Dir, #st{bb=[P1,P2]=BB}=St) ->

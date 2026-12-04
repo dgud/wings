@@ -962,7 +962,7 @@ aim(St, {Id, _Elem, mirror}) ->
 
                 Original = wings_sel:center(St),
                 Distance = dist_along_vector(Mirror, Original, MirNormal),
-                Origin0 = e3d_vec:add_prod(Original, MirNormal, Distance * 2),
+                Origin0 = e3d_vec:add_prod(Original, MirNormal, Distance * 2.0),
                 Origin = e3d_vec:neg(Origin0),
 
                 Dist = min(e3d_vec:dist(EyePoint, Origin0), Dist0),

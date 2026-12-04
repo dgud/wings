@@ -280,7 +280,7 @@ draw(plain, List, _D, Selmode, RS0) ->
                     gl:color4f(R0, G0, B0, A),
                     Size = PtSize;
                 false ->
-                    gl:color4f(1-R0, 1-G0, 1-B0, A),
+                    gl:color4f(1.0-R0, 1.0-G0, 1.0-B0, A),
                     Size = PtSize*0.8
             end,
             gl:pointSize(vert_display(Size,Selmode)),

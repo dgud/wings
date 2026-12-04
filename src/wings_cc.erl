@@ -24,11 +24,17 @@
 -module(wings_cc).
 -export([init/3, update/2, gen_vab/1, gen_vab/2]).
 
+%% These functions build or take apart the improper list [Color|UV]
+%% used by wings_va; eqWAlizer does not support improper lists.
+-eqwalizer({nowarn_function, col_uv_bin/1}).
+-eqwalizer({nowarn_function, attrs/1}).
+
 %% debug 
 -import(lists, [reverse/1, foldl/3]).
 
 -define(NEED_OPENGL, 1).
 -include("wings.hrl").
+-include_lib("cl/include/cl.hrl").
 
 -define(PL_UNITS, 4).
 
@@ -381,9 +387,8 @@ pack_data(B0=#base{v=Vtab0, e=Etab0, f=Ftab0}) ->
     Etab = array:sparse_foldl(GetEs, <<>>,  Etab0),
 
     GetVs = fun(_, #v{pos={X1,Y1,Z1}, vc={Vc,Hc}}, Bin) ->
-		    VI = (Vc bsl 2) bor min(Hc,3),
-		    << Bin/binary,
-		       X1:?F32,Y1:?F32,Z1:?F32,VI:?F32 >>
+		    VI = float((Vc bsl 2) bor min(Hc,3)),
+		    << Bin/binary, X1:?F32,Y1:?F32,Z1:?F32,VI:?F32 >>
 	    end,
     Vtab = array:foldl(GetVs, <<>>, Vtab0),
     B = pack_attrs(B0), 
@@ -500,7 +505,7 @@ gen_vab_2({_Type, MatFs},
     #cls{cl=CL, vab=Vab, fl=FL} = cl_setup(),
     %% Create #vab{}
     #cl_mem{v=Vs, f=Fs, as=AsIn} = Mem,
-    CountF = fun(WFace, [Start|Bin0]) ->
+    CountF = fun(WFace, {Start,Bin0}) ->
 		     {Fstart,FSz} = gb_trees:get(WFace,FMap),
 		     Bin = <<
 			     Bin0/binary,
@@ -508,9 +513,9 @@ gen_vab_2({_Type, MatFs},
 			     FSz:?I32,          %% No of faces
 			     Start:?I32         %% Start in vab
 			   >>,
-		     [Start+FSz|Bin]
+		     {Start+FSz,Bin}
 	     end,
-    {NoOutFs,FsBin,MatI} = mat_index(MatFs, CountF, [0|<<>>], []),
+    {NoOutFs,FsBin,MatI} = mat_index(MatFs, CountF, {0,<<>>}, []),
     NoInFs = byte_size(FsBin) div 12,
     case NoInFs > 0 of 
 	true ->
@@ -532,12 +537,12 @@ gen_vab_2({_Type, MatFs},
 	    {<<>>, <<>>, {<<>>, none}, none, []}
     end.
     
-mat_index([{Mat,Fs}|MFs], Fun, Acc0 = [Start|_], MI) ->
-    Acc = [Next|_] = foldl(Fun, Acc0, Fs),
+mat_index([{Mat,Fs}|MFs], Fun, Acc0 = {Start,_}, MI) ->
+    Acc = {Next,_} = foldl(Fun, Acc0, Fs),
     NoVs = (Next-Start)*4,
     MatInfo = {Mat,?GL_QUADS,Start*4,NoVs},
     mat_index(MFs, Fun, Acc, [MatInfo|MI]);
-mat_index([], _, [Total|Bin], MatInfo) ->
+mat_index([], _, {Total,Bin}, MatInfo) ->
     {Total, Bin, MatInfo}.
 
 gen_attrs({plain,_}, _As, _Sz, _Wait, _CL) -> <<>>;
@@ -693,7 +698,7 @@ create_buffers(Ctxt, [Binary|Szs], Acc) ->
 create_buffers(_, [], Buffers) ->
     lists:reverse(Buffers).
 
--spec release_buffers(term(), boolean()) -> no_return().
+-spec release_buffers([cl_mem()], boolean()) -> no_return().
 release_buffers(Buffers, true) ->
     case get({?MODULE, cl}) of
 	undefined ->

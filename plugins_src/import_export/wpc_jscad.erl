@@ -74,9 +74,9 @@ export(Filename, Contents0, Attr) ->
     FName = filename:basename(Filename),
     NObjs = length(Objs),
     %% Write file head
-    io:format(F, "// File         : ~ts\n",[FName]),
+    uniformat(F, "// File         : ~ts\n",[FName]),
     io:format(F, "// Objects      : ~lp\n",[NObjs]),
-    io:format(F, "// Exported from: ~ts\n",[Creator]),
+    uniformat(F, "// Exported from: ~ts\n",[Creator]),
     %% Write file body
     try
         FunNames =
@@ -104,9 +104,9 @@ export_main(F, FunNames, Flags) ->
     all(fun(FunName) ->
         case proplists:get_value(create_returns, Flags) of
             object ->
-                io:format(F, "\t\t~s", [FunName]);
+                uniformat(F, "\t\t~ts", [FunName]);
             properties ->
-                io:format(F, "\t\t~s.csg", [FunName])
+                uniformat(F, "\t\t~ts.csg", [FunName])
         end
         end,F,FunNames),
     io:put_chars(F, "\n\t];\n}\n").
@@ -126,9 +126,10 @@ export_object(F, Name, #e3d_mesh{vs=Vtab,vc=ColDefs0,fs=Fs}=Mesh, MatDefs, Flags
             false ->
                 io_lib:format("~ts()",[Name])
         end,
-    ObjName = string:replace(ObjName0," ","_"),
+    %% A JavaScript function name: no spaces at all (replace/3 only does the first)
+    ObjName = string:replace(lists:flatten(ObjName0)," ","_",all),
     %% each mesh will be created by a dedicated function using its name
-    io:format(F, "function ~s {\n",[ObjName]),
+    uniformat(F, "function ~ts {\n",[ObjName]),
     export_obj_vertices(F, Vtab),
     case proplists:get_bool(faces_group, Flags) of
         true ->
@@ -287,3 +288,9 @@ all(F, _, [H]) ->
 lookup(K, L) ->
     {value, {K, V}} =  lists:keysearch(K, 1, L),
     V.
+
+%% Write text with names in it as UTF-8. The file is opened without an
+%% encoding: io:put_chars/2 would reject characters above 255, while
+%% file:write/2 writes the binary as it is.
+uniformat(F, Format, Args) ->
+    ok = file:write(F, wings_util:unicode_binary(io_lib:format(Format, Args))).

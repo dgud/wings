@@ -17,6 +17,11 @@
 	 normalize_charts/3,map_vertex/2,map_edge/2,
 	 fv_to_uv_map/2,uv_to_charts/3]).
 
+%% These functions take apart the improper lists [Vertex|UV] and
+%% [Vertex|Color] from wings_va; eqWAlizer does not support improper lists.
+-eqwalizer({nowarn_function, uv_info/3}).
+-eqwalizer({nowarn_function, uv_info_1/3}).
+
 -ifdef(DEBUG).
 -export([degrees/0, find_features/3, build_seeds/2]). %% Debugging
 -endif.

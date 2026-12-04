@@ -77,7 +77,7 @@
 -record(style_colors,
     {
     scol :: none | inherit | opaque, %% Line color (either none, inherit or opaque)
-    fcol :: rgb() | inherit , %% Fill color (rgba tuple)
+    fcol :: rgb() | none | inherit , %% Fill color (rgba tuple)
     fopa :: float() | inherit %% Opacity
     }).
 
@@ -1271,7 +1271,9 @@ svg_tok_attr_pair_ellipse("transform", Val) ->
 svg_tok_attr_pair_ellipse(_AttrLName, _Val) ->
     unused.
 
--spec style_to_tuple([{string(),any()}]) -> {ok, #style_colors{}}.
+%% A style value is a list of tokens: strings, numbers and atoms such as
+%% open and close for the parentheses of rgb(...).
+-spec style_to_tuple([{string(),[string() | number() | atom()]}]) -> {ok, #style_colors{}}.
 style_to_tuple(Styles) ->
     DCol = 220 / 255.0,
     case orddict:find("stroke", Styles) of
@@ -1287,9 +1289,11 @@ style_to_tuple(Styles) ->
     case orddict:find("fill", Styles) of
         {ok, [InhFCol]} when InhFCol =:= "inherit"; InhFCol =:= "initial"; InhFCol =:= "unset" ->
             FillColor = inherit;
-        {ok, ["rgb", open, R_0, G_0, B_0, close]} ->
+        {ok, ["rgb", open, R_0, G_0, B_0, close]}
+          when is_number(R_0), is_number(G_0), is_number(B_0) ->
             FillColor = {float(R_0) / 255.0, float(G_0) / 255.0, float(B_0) / 255.0};
-        {ok, ["rgba", open, R_0, G_0, B_0, _, close]} ->
+        {ok, ["rgba", open, R_0, G_0, B_0, _, close]}
+          when is_number(R_0), is_number(G_0), is_number(B_0) ->
             FillColor = {float(R_0) / 255.0, float(G_0) / 255.0, float(B_0) / 255.0};
         {ok, [FillColor_0]} when is_list(FillColor_0) ->
             FillColor_1 = string:trim(string:lowercase(FillColor_0)),
@@ -1693,7 +1697,7 @@ tok_svg_attr_number_or_kw_1([A0 | _] = Num_S) when (A0 >= $0 andalso A0 =< $9) o
     case string:split(Num_S, "e") of
         [LExpNum_S, RExpNum_S] ->
             LExpNum = case string:to_float(LExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(LExpNum_S) of
                         {error, _} -> none;
                         {Num_1, ""} -> Num_1;
@@ -1702,7 +1706,7 @@ tok_svg_attr_number_or_kw_1([A0 | _] = Num_S) when (A0 >= $0 andalso A0 =< $9) o
                 {Num_1, _} -> Num_1
             end,
             {RExpNum, Unit} = case string:to_float(RExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(RExpNum_S) of
                         {error, _}      -> {none, none};
                         {Num_2, Unit_S} -> {Num_2, Unit_S}
@@ -1717,7 +1721,7 @@ tok_svg_attr_number_or_kw_1([A0 | _] = Num_S) when (A0 >= $0 andalso A0 =< $9) o
             end;
         [_NoExponent] ->
             case string:to_float(Num_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(Num_S) of
                         {error, _} -> Num_S;
                         {Num_1, Unit_S} ->
@@ -2908,7 +2912,7 @@ layerdir_3(Name_S, Num) ->
     end.
 layerdir_2(Name_S, Val_S) ->
     case string:to_float(Val_S) of
-        {error, no_float} -> 
+        {error, _} ->
             case string:to_integer(Val_S) of
                 {error, _} -> none;
                 {Num_1, ""} -> layerdir_3(Name_S, float(Num_1));
@@ -2935,7 +2939,7 @@ layerdir_1([A | R], O, OW) ->
 layerdir_1([], O, OW) ->
     %% Provide both the list of transforms and the layer name.
     { lists:reverse(O),
-      string:join(lists:reverse(OW), " ") }.
+      lists:flatten(lists:join(" ", lists:reverse(OW))) }.
 
 
 
@@ -3615,7 +3619,7 @@ angle_of_line({A1_X,A1_Y}, {A2_X,A2_Y}) ->
             true ->
                 Ang2 = math:pi();
             false ->
-                Ang2 = 0
+                Ang2 = 0.0
             end;
         false ->
             Ang = math:atan(R0),

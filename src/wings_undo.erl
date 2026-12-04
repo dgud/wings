@@ -214,10 +214,10 @@ cmp(T1, T2) -> {T1,T2}.
 change_type_1([_], [_], [_], [_], {_,_}) ->
     "next changed";
 change_type_1(Mode, Sel, Objs, Mat, _Next) ->
-    string:join([S || S <- [mode_sel_change(Mode, Sel),
+    lists:join("; ", [S || S <- [mode_sel_change(Mode, Sel),
 			    obj_change(Objs),
 			    mat_change(Mat)],
-		      S =/= []], "; ").
+		      S =/= []]).
 
 mode_sel_change({Old,New}, Sel) when is_atom(Old), is_atom(New) ->
     C = atom_to_list(Old) ++ " => " ++ atom_to_list(New),
@@ -235,7 +235,7 @@ obj_change({O1,O2}) ->
     N = fmt_cnt(New, "added"),
     D = fmt_cnt(Del, "deleted"),
     Ch = we_changes(Ch0),
-    string:join([S || S <- [N,D,Ch], S =/= []], "; ").
+    lists:join("; ", [S || S <- [N,D,Ch], S =/= []]).
 
 obj_change_1([Obj|T1], [Obj|T2], New, Del, Ch) ->
     obj_change_1(T1, T2, New, Del, Ch);
@@ -272,8 +272,7 @@ we_changes(Changes) ->
 we_change(I, We1, We2) when I =< tuple_size(We1) ->
     case element(I, We1) =:= element(I, We2) of
 	false ->
-	    WeMap = list_to_tuple(record_info(fields, we)),
-	    Desc = atom_to_list(element(I-1, WeMap)),
+	    Desc = atom_to_list(lists:nth(I-1, record_info(fields, we))),
 	    [Desc|we_change(I+1, We1, We2)];
 	true ->
 	    we_change(I+1, We1, We2)
@@ -284,7 +283,7 @@ mat_change([_]) -> "";
 mat_change({_,_}) -> "materials changed".
 
 non_empty_join(List, Sep) ->
-    string:join([S || S <- List, S =/= []], Sep).
+    lists:join(Sep, [S || S <- List, S =/= []]).
 
 -define(FORMAT, "~9s ~7s  ~20s  ~s\n").
 

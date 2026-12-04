@@ -114,7 +114,7 @@ tex_id(#font{tex=TexId}) ->
           ok | {integer(), integer()}.
 render(#font{} = GLFont, String) when is_list(String) ->
     render_text(GLFont, String);
-render(#font{}, {_, _, <<>>}) -> ok;
+render(#font{height=H}, {X, Y, _, <<>>}) -> {X, abs(Y-H)};
 render(#font{tex=TexId, height=H}, {X,Y, _, Data}) ->
     Size = byte_size(Data),
     [Vbo] = Buffers = gl:genBuffers(1),
@@ -331,7 +331,7 @@ render_text3([Other|String], Gs, IH, IW, H, Data0) ->
     Data = render_text3(Other, Gs, IH, IW, H, Data0),
     render_text3(String, Gs, IH, IW, H, Data);
 render_text3(Bin, Gs, IH, IW, H, Data) when is_binary(Bin) ->
-    render_text3(unicode:characters_to_list(Bin), Gs, IH, IW, H, Data);
+    render_text3(wings_util:unicode_list(Bin), Gs, IH, IW, H, Data);
 render_text3([], _Gs, _IH, _IW, _H, Res) ->
     Res.
 
@@ -365,7 +365,7 @@ calc_size([Other|String], Gs, W0, R0) ->
     {W,R} = calc_size(Other, Gs, W0, R0),
     calc_size(String, Gs, W, R);
 calc_size(Bin, Gs, W, R) when is_binary(Bin) ->
-    calc_size(unicode:characters_to_list(Bin), Gs, W,R);
+    calc_size(wings_util:unicode_list(Bin), Gs, W,R);
 calc_size([], _Gs, W, R) ->
     {W, R}.
 

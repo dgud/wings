@@ -239,7 +239,7 @@ write_faces([], Acc) ->
     list_to_binary([<<(length(Acc)):16>>|reverse(Acc)]).
 
 write_vertices([Edge|Es], [{X,Y,Z}|Ps], Acc) ->
-    Vtx = <<Edge:16,(X*10):32/float,(Y*10):32/float,(Z*10):32/float>>,
+    Vtx = <<Edge:16,(X*10.0):32/float,(Y*10.0):32/float,(Z*10.0):32/float>>,
     write_vertices(Es, Ps, [Vtx|Acc]);
 write_vertices([], [], Acc) ->
     list_to_binary([<<(length(Acc)):16>>|reverse(Acc)]).

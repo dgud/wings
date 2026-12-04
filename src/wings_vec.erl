@@ -296,12 +296,6 @@ pick_next_1([{Fun0,Desc}|More], Done, Ss, St) when is_function(Fun0) ->
     get_event(Ss#ss{f=Fun,is_axis=false,vec=none,info=""}, reset(Ss,St));
 pick_next_1([{Type,Desc}|More], Done, Ss, St0) ->
     MagnetPossible = magnet_possible_now(More, Ss),
-    Check = case Type of
-		magnet -> magnet;
-		point -> fun check_point/1;
-		axis -> fun check_vector/1;
-		axis_point -> fun check_vector/1
-	    end,
     Fun = case Type of
 	      magnet ->
 		  fun(check, S) ->
@@ -312,6 +306,11 @@ pick_next_1([{Type,Desc}|More], Done, Ss, St0) ->
 			  magnet_message(Desc, Right)
 		  end;
 	      _ ->
+                  Check = case Type of
+                              point -> fun check_point/1;
+                              axis -> fun check_vector/1;
+                              axis_point -> fun check_vector/1
+                          end,
 		  fun(check, S) ->
 			  Check(S);
 		     (exit, {Mod,Vec,_S}) ->

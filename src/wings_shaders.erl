@@ -240,7 +240,7 @@ fetch_uniforms(N, Max, StrSize, Prog) when N < Max ->
     case wings_gl:uloc(Prog, Name) of
         -1 -> fetch_uniforms(N+1, Max, StrSize, Prog); %% Builtin
         Loc ->
-            {TruncName,_} = string:take(Name, "[", true),
+            TruncName = lists:takewhile(fun(C) -> C =/= $[ end, Name),
             [{list_to_atom(TruncName), Loc}
              | fetch_uniforms(N+1, Max, StrSize, Prog)]
     end;
@@ -276,6 +276,7 @@ replace_include(Bin) ->
     case binary:split(Bin, <<"#include">>, []) of
         [Pre, Rest] ->
             {IncFile0, Post} = string:take(Rest, [$\n,"\r\n"], true),
+            true = is_binary(IncFile0),  %% string:take/3 keeps the input kind
             IncFile = string:trim(string:trim(IncFile0), both, "\""),
             {_,IncBin} = try read_shader_1(IncFile, false)
                          catch throw:{file,enoent} ->

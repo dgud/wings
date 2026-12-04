@@ -12,7 +12,7 @@
 %%
 -module(wpc_collada).
 -export([init/0,menu/2,command/2]).
--import(lists, [map/2,foldl/3,keyfind/3,flatten/1]).
+-import(lists, [map/2,foldl/3,keyfind/3]).
 
 -define(DEF_IMAGE_TYPE, ".png").
 
@@ -143,7 +143,7 @@ export_1(Filename, Contents0, Attr) ->
     Collada = #xmlElement{name='COLLADA',content=ColladaNodes,
 			  attributes=ColladaAtts},
     FileContents = xmerl:export_simple(["\n",Collada],xmerl_xml),
-    ok = file:write_file(Filename, unicode:characters_to_binary(FileContents)).
+    ok = file:write_file(Filename, wings_util:unicode_binary(FileContents)).
 
 make_library_materials(#c_exp{matl_defs=MatlDefs}) ->
     Matls = map(fun (MatlName) ->
@@ -218,7 +218,7 @@ set_pref(KeyVals) ->
     wpa:pref_set(?MODULE, KeyVals).
 
 num_to_text(Num) ->
-    flatten(io_lib:format("~.10B",[Num])).
+    integer_to_list(Num).
 
 make_geometry(#e3d_object{name=Name,obj=Obj}, ExpState0, Mat) ->
     %% TODO: make split by material an option?
@@ -371,7 +371,7 @@ make_mat_sampler2D(Id) ->
     {newparam,[{sid,Id ++ "-sampler"}],[Samp2d]}.
 
 filename_to_id(AbsFileName) ->
-    string:join(string:tokens(filename:basename(AbsFileName), "."), "_").
+    lists:flatten(lists:join("_", string:tokens(filename:basename(AbsFileName), "."))).
 
 make_color(R, G, B, A) ->
     Color = io_lib:format("~f ~f ~f ~f~n",[R, G, B, A]),
@@ -482,7 +482,7 @@ make_p_data(Indices, Ns, Tx, Vc, Empty) ->
 
 index_list(List) ->
     Text = fun (Index) -> io_lib:format("~w",[Index]) end,
-    flatten(string:join(map(Text, List), " ")).
+    lists:join(" ", map(Text, List)).
 
 %% MatFaces is the set of faces that have the same material
 make_polylist(Name, MatFaces, EmptyIs)->
@@ -492,7 +492,7 @@ make_polylist(Name, MatFaces, EmptyIs)->
     Ps = map(Add,MatFaces),
 
     {_,#e3d_face{mat=[Material|_]}} = hd(MatFaces),
-    PNodeData = string:join(Ps, " "),
+    PNodeData = lists:join(" ", Ps),
     PNode = {p,[PNodeData]},
     CountPs = map(fun ({_,Face}) -> length(Face#e3d_face.vs) end, MatFaces),
     VInput = {input,[{offset,"0"},{semantic,"VERTEX"},
@@ -515,7 +515,7 @@ make_polylist(Name, MatFaces, EmptyIs)->
               end,
     VCount = make_vcount_node(CountPs),
     {polylist,[{count,num_to_text(length(MatFaces))},
-	       {material,Material}],flatten([VInput, NInput, UVandVC, VCount, PNode])}.
+	       {material,Material}],[VInput, NInput | UVandVC] ++ [VCount, PNode]}.
 
 
 make_floatarray(Name, F, Data) ->
@@ -581,9 +581,7 @@ make_library_visual_scene(#c_exp{visualscenenodes=VisualSceneNodes}) ->
     {library_visual_scenes,[VisualScene]}.
 
 floatlist_to_string(List) ->
-    flatten(string:join(map(fun (Index) ->
-				    io_lib:format("~f",[Index]) end,
-			    List), " ")).
+    lists:join(" ", [io_lib:format("~f",[Index]) || Index <- List]).
 
 now_as_xml_dateTime() ->
     Now = os:timestamp(),
@@ -618,11 +616,11 @@ validate_name(Name)->
         %% Names must be uniq, check that they are not too short after previous
         %% mangling and if they are NOT create a (ugly) uniq valid name
         "" ->
-            base64:encode_to_string(unicode:characters_to_binary(Name), #{mode=>urlsafe});
+            base64:encode_to_string(wings_util:unicode_binary(Name), #{mode=>urlsafe});
         "_" ->
-            base64:encode_to_string(unicode:characters_to_binary(Name), #{mode=>urlsafe});
+            base64:encode_to_string(wings_util:unicode_binary(Name), #{mode=>urlsafe});
         [Int|_] when $0 =< Int, Int =< $9 ->
-            base64:encode_to_string(unicode:characters_to_binary(Name), #{mode=>urlsafe});
+            base64:encode_to_string(wings_util:unicode_binary(Name), #{mode=>urlsafe});
         HopefullyUniqueString ->
             HopefullyUniqueString
     end.

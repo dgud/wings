@@ -39,6 +39,10 @@
 -module(auv_mapping).
 
 -export([stretch_opt/2, fs_area/2, area2d2/3,area3d/3, calc_area/3]).
+
+%% These functions take apart the improper lists [Vertex|UV] and
+%% [Vertex|Color] from wings_va; eqWAlizer does not support improper lists.
+-eqwalizer({nowarn_function, lsq_init_fs/7}).
 -export([map_chart/3, projectFromChartNormal/2, chart_normal/2]).
 
 %% Internal exports. 
@@ -702,11 +706,8 @@ lsq(L, Lpuv, Method0) when is_record(L,lsq), is_list(Lpuv), is_atom(Method0) ->
 		     end;
 		 M -> M
 	     end,
-    try lsq_int(L, Lpuv, Method)
-    catch
-	error:badarg:ST ->
-	    error(badarg, {[L,Lpuv,Method],ST})
-    end;
+    %% A badarg from lsq_int/3 comes with its own stacktrace.
+    lsq_int(L, Lpuv, Method);
 lsq(L, Lpuv, Method) ->
     error(badarg, [L, Lpuv, Method]).
 

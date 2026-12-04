@@ -548,7 +548,7 @@ use_autosave(File, Body) ->
 use_autosave_1(#file_info{mtime=SaveTime0}, File, Body) ->
     Auto = autosave_filename(File),
     case file:read_file_info(Auto) of
-	{ok,#file_info{mtime=AutoInfo0}} ->
+	{ok,#file_info{mtime={_,_}=AutoInfo0}} ->
 	    SaveTime = calendar:datetime_to_gregorian_seconds(SaveTime0),
 	    AutoTime = calendar:datetime_to_gregorian_seconds(AutoInfo0),
             FastStart = wings:is_fast_start(),

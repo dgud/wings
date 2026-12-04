@@ -27,7 +27,7 @@
 -include("wings.hrl").
 
 -import(lists, [foreach/2,reverse/1,reverse/2,member/2,
-		foldl/3,sort/1,keysort/2]).
+		foldl/3,sort/1,usort/1,keysort/2]).
 
 -record(split,
 	{static_vs :: [{wings_vertex:vertex_num(),e3d_vec:point()}],
@@ -603,7 +603,7 @@ split_1(D, Vs, St) ->
 split_2(#dlo{mirror=M,src_sel=Sel,src_we=#we{fs=Ftab}=We,
 	     proxy=UsesProxy,needed=Needed,open=Open}=D,
 	Vs0, St) ->
-    Vs = sort(Vs0),
+    Vs = usort(Vs0),
     Faces = wings_we:visible(wings_face:from_vs(Vs, We), We),
     StaticVs = static_vs(Faces, Vs, We),
 

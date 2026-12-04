@@ -414,6 +414,7 @@ read_open(Name) ->
 	    {ok,Bin} = file:read(Fd,4),
 	    %% provisionally remove the BOM mark if present. The code needs to be
 	    %% rewritten to manage unicode files
+            true = is_binary(Bin),
 	    {_,Bytes} = unicode:bom_to_encoding(Bin),
 	    file:position(Fd,Bytes),
 	    {ok,{Fd,<<>>}};
@@ -632,4 +633,6 @@ rel2fam(R) ->
 
 format(Fd, Format, Args) ->
     Str = io_lib:format(Format, Args),
-    file:write(Fd, unicode:characters_to_binary(Str)).
+    Bin = unicode:characters_to_binary(Str),
+    true = is_binary(Bin),
+    file:write(Fd, Bin).

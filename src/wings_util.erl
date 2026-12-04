@@ -15,7 +15,7 @@
 
 -module(wings_util).
 -export([share/1,share/3,make_vector/1,
-	 rel2fam/1,
+	 rel2fam/1,unicode_binary/1,unicode_list/1,unicode_nfc_binary/1,
 	 format/2,
 	 key_format/2,
 	 cap/1,upper/1,stringify/1,quote/1,
@@ -97,6 +97,37 @@ key_format(Key, Msg) ->
 format(Format, Args) ->
     format_1(Format, Args, []).
 
+-doc """
+Same as `unicode:characters_to_binary/1`, but crashes on invalid or
+incomplete input instead of returning an error tuple.
+""".
+-spec unicode_binary(unicode:chardata()) -> unicode:unicode_binary().
+unicode_binary(Chars) ->
+    case unicode:characters_to_binary(Chars) of
+        Bin when is_binary(Bin) -> Bin
+    end.
+
+-doc """
+Same as `unicode:characters_to_list/1`, but crashes on invalid or
+incomplete input instead of returning an error tuple.
+""".
+-spec unicode_list(unicode:chardata()) -> string().
+unicode_list(Chars) ->
+    case unicode:characters_to_list(Chars) of
+        Str when is_list(Str) -> Str
+    end.
+
+-doc """
+Same as `unicode:characters_to_nfc_binary/1`, but crashes on invalid
+input instead of returning an error tuple.
+""".
+-spec unicode_nfc_binary(unicode:chardata()) -> unicode:unicode_binary().
+unicode_nfc_binary(Chars) ->
+    case unicode:characters_to_nfc_binary(Chars) of
+        Bin when is_binary(Bin) -> Bin
+    end.
+
+-spec rel2fam([{K, V}]) -> [{K, [V]}].
 rel2fam(Rel) ->
     sofs:to_external(sofs:relation_to_family(sofs:relation(Rel))).
 
@@ -250,7 +281,7 @@ make_float4(Str) ->
     WithDot = case string:tokens(Str, "eE") of
 		  [Pre,Post] -> Pre ++ ".0e" ++ Post;
 		  [Other] -> Other ++ ".0";
-		  Other -> Other
+		  _ -> Str  %% no or several exponents: list_to_float/1 fails
 	      end,
     list_to_float(WithDot).
 
@@ -322,7 +353,8 @@ profile_start(fprof) ->
     ok;
 profile_start(eprof) ->
     eprof:start(),
-    profiling = eprof:start_profiling([whereis(wings), self(), whereis(wings_image)]),
+    %% eprof looks up registered names itself and skips unregistered ones
+    profiling = eprof:start_profiling([wings, self(), wings_image]),
     ok.
 
 profile_stop(fprof) ->

@@ -21,7 +21,7 @@
 	 project_to_plane/1,
 	 transpose/1,invert/1,
 	 add/2,mul/1,mul/2,mul_point/2,mul_vector/2,eigenv3/1]).
--export_type([compact_matrix/0,matrix/0]).
+-export_type([compact_matrix/0,full_matrix/0,matrix/0]).
 
 -compile(inline).
 -include("e3d.hrl").
@@ -33,12 +33,15 @@
        float(),float(),float(),
        float(),float(),float()}.
 
-%% General 4x4 matrix representation.
--type matrix() :: 'identity' | compact_matrix() |
+%% Full (expanded) 4x4 matrix representation.
+-type full_matrix() ::
   {float(),float(),float(),float(),
    float(),float(),float(),float(),
    float(),float(),float(),float(),
    float(),float(),float(),float()}.
+
+%% General 4x4 matrix representation.
+-type matrix() :: 'identity' | compact_matrix() | full_matrix().
 
 -type e3d_vector() :: e3d_vec:vector().
 
@@ -63,7 +66,7 @@ is_identity({_,_,_,_,_,_,_,_,_,_,_,_}) -> false.
 
 -spec compress(matrix()) -> compact_matrix().
 
-compress(identity=I) -> I;
+compress(identity) -> identity();
 compress({A,B,C,Z1,D,E,F,Z2,G,H,I,Z3,Tx,Ty,Tz,One}) ->
     case eps(Z1) andalso eps(Z2) andalso eps(Z3) andalso eps(One-1.0) of
 	false -> exit(not_compressable);
@@ -74,7 +77,7 @@ compress(Mat)
   when tuple_size(Mat) =:= 12 -> 
     Mat.
 
--spec expand(matrix()) -> matrix().
+-spec expand(matrix()) -> full_matrix().
     
 expand(identity) ->
     {1.0,+0.0,+0.0,+0.0,+0.0,1.0,+0.0,+0.0,+0.0,+0.0,1.0,+0.0,+0.0,+0.0,+0.0,1.0};
@@ -350,13 +353,14 @@ mul({A,B,C,D,E,F,G,H,I,Tx,Ty,Tz}, W)
      D*W,  E*W, F*W,
      G*W,  H*W, I*W,
      Tx*W,Ty*W,Tz*W};
-mul(M1,M2)
-  when tuple_size(M1) =:= 12; tuple_size(M2) =:= 12 ->
-    mul(expand(M1), expand(M2)).
+mul({_,_,_,_,_,_,_,_,_,_,_,_}=M1, {_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_}=M2) ->
+    mul(expand(M1), M2);
+mul({_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_}=M1, {_,_,_,_,_,_,_,_,_,_,_,_}=M2) ->
+    mul(M1, expand(M2)).
 %%--------------------------------------------------------------
 %% mul([Rx,Ry,Rz]) = mul([mul(Ry,Rx),Rz])
 %%--------------------------------------------------------------
--spec mul([matrix]) -> matrix().
+-spec mul([matrix()]) -> matrix().
 mul([A, B | T ]) -> mul([mul(B,A) | T]);
 mul([A]) -> A.
 
@@ -481,7 +485,7 @@ invert({M0, M1,  M2, M3,
 -doc """
 Prints a matrix
 """.
--spec print(e3d_transform:transform()) -> ok.
+-spec print(e3d_transform:transform() | matrix()) -> ok.
 
 print(#e3d_transf{mat=Mat}) ->
     print_1(Mat);

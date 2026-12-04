@@ -158,12 +158,12 @@ torus_faces(true, Ures, Vres, Vs) ->
               element((N rem Ures)*Vres + (K rem Vres) + 1, Vt)
           end,
     {Cum, Lv} = wings_shapes_uv:lengths(Pos, Vres, Ures, true),
-    Total = element(Ures+1, Cum),
+    Total = wings_shapes_uv:cum(Ures, Cum),
     Scale = 1.0 / max(Total, Lv),
     Make_UV =
         fun(I,J) ->
-            U0 = element(I+1, Cum) * Scale,
-            U1 = element(I+2, Cum) * Scale,
+            U0 = wings_shapes_uv:cum(I, Cum) * Scale,
+            U1 = wings_shapes_uv:cum(I+1, Cum) * Scale,
             V0 = (J/Vres) * Lv * Scale,
             V1 = ((J+1)/Vres) * Lv * Scale,
             [{U0,V0},{U1,V0},{U1,V1},{U0,V1}]

@@ -213,7 +213,7 @@ or undefined
 -spec take_nearest(e3d_vec:point(), Tree::e3d_kd3()) -> {kd3_object(), e3d_kd3()} | undefined.
 take_nearest({_,_,_}, #e3d_kd3{tree=[]}) -> undefined;
 take_nearest({_,_,_} = Point, Orig = #e3d_kd3{tree=Tree}) ->
-    [_|[Node|_]=_Closest] = nearest_1(Point, Tree, [undefined|undefined]),
+    [_|[Node|_]=_Closest] = nearest_1(Point, Tree, [undefined|[undefined]]),
     %%Foo = [P1|| {P1,_} <- _Closest],
     %io:format("Pick: ~p ~p~n=> ~p~n", [Point, Point =:= hd(Foo), Closest]),
     {Node, delete_object(Node,Orig)}.
@@ -223,7 +223,7 @@ Returns the object nearest the Key, or undefined if table is empty.
 """.
 -spec nearest(Key::e3d_vec:point(), Tree::e3d_kd3()) -> kd3_object() | undefined.
 nearest({_,_,_} = Point, #e3d_kd3{tree=Tree}) ->
-    [_|[Node|_]] = nearest_1(Point, Tree, [undefined|undefined]),
+    [_|[Node|_]] = nearest_1(Point, Tree, [undefined|[undefined]]),
     Node.
 
 nearest_1(Point, {SplitPos,Axis,L,R}, Closest) ->

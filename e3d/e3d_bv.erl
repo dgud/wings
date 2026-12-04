@@ -60,7 +60,8 @@ box() ->
 box([{X,Y,Z}|Vs]) ->
     bounding_box_1(Vs, X, X, Y, Y, Z, Z).
 
--spec box(point()|[point()], point()|float()) -> e3d_bbox().
+-spec box([point()], float()) -> e3d_bbox();
+         (point(), point()) -> e3d_bbox().
 box([{X,Y,Z}|Vs], Expand) ->
     {Min, Max} = bounding_box_1(Vs, X, X, Y, Y, Z, Z),
     {add(Min, {-Expand,-Expand,-Expand}), add(Max,{Expand,Expand,Expand})};
@@ -251,10 +252,10 @@ Returns the surface area of the bounding volume
 """.
 -spec surface_area(e3d_bv()) -> float().
 surface_area({Min = {Minx,_,_}, Max = {MaxX,_,_}}) ->
-    if Minx > MaxX -> 0;
+    if Minx > MaxX -> 0.0;
        true ->
 	    {X,Y,Z} = e3d_vec:sub(Max, Min),
-	    X*Y+Y*Z+Z*X*2
+	    (X*Y+Y*Z+Z*X)*2
     end.
 
 -doc """
@@ -262,7 +263,7 @@ Returns the volume of the bounding volume
 """.
 -spec volume(e3d_bv()) -> float().
 volume({Min = {Minx,_,_}, Max = {MaxX,_,_}}) ->
-    if Minx > MaxX -> 0;
+    if Minx > MaxX -> 0.0;
        true ->
 	    {X,Y,Z} = e3d_vec:sub(Max, Min),
 	    X*Y*Z

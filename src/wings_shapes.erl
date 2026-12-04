@@ -370,8 +370,8 @@ sphere_uv_faces(true, Fs, Ns, Nl, Vs) ->
     W = lists:max([wings_shapes_uv:ring_len(Pos, Ns, N) || N <- seq(0, Rings-1)]),
     DTop = PoleDist(element(Topi+1, Vt), 0),
     DBot = PoleDist(element(Topi+2, Vt), Rings-1),
-    H = DTop + element(Rings, Cum) + DBot,
-    Pt = fun(K, N) -> {W*K/Ns, H - DTop - element(N+1, Cum)} end,
+    H = DTop + wings_shapes_uv:cum(Rings-1, Cum) + DBot,
+    Pt = fun(K, N) -> {W*K/Ns, H - DTop - wings_shapes_uv:cum(N, Cum)} end,
     UVs = [sphere_face_uv(F, Ns, Topi, Pt, H) || F <- Fs],
     wings_shapes_uv:pack(Fs, [wings_shapes_uv:island(Fs, UVs)]).
 

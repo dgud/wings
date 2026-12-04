@@ -1228,8 +1228,7 @@ build(Ask, {button, {text, Def, Flags}}, Parent, Sizer, In) ->
             Create = fun() ->
 		            What = case DlgType of
 		                       open_dialog -> ?wxFLP_OPEN;
-		                       save_dialog -> ?wxFLP_SAVE;
-		                       _ -> undefined
+		                       save_dialog -> ?wxFLP_SAVE
 		                   end,
 		            Filter = wings_file:file_filters(Props),
 		            Ctrl = wxFilePickerCtrl:new(Parent, ?wxID_ANY,

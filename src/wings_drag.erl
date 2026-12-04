@@ -108,6 +108,7 @@
 -type flag() :: {'initial',list()}
               | 'keep_drag'
               | {'mode',{mode_fun(),mode_data()}}
+              | 'rescale_normals'
               | {'rescale_normals',boolean()}
               | 'screen_relative'.
 
@@ -180,7 +181,7 @@ compose(Transforms) ->
                            {vertices(),vec_transform_fun()}.
 
 translate_fun(VecVs0, #we{vp=Vtab}) ->
-    SS = sofs:from_term(VecVs0, [{vec,[vertex]}]),
+    SS = sofs:relation(VecVs0, [{vec,[vertex]}]),
     FF = sofs:relation_to_family(SS),
     FU = sofs:family_union(FF),
     VecVs1 = sofs:to_external(FU),

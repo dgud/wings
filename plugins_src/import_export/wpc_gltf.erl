@@ -112,7 +112,7 @@ export_1(Filename, Contents0, Attr) ->
     Contents1 = e3d_file:transform(Contents0, wpa:export_matrix(Attr)),
     Contents2 = wpa:save_images(Contents1, ImageDir, Imagetype),
     #e3d_file{objs=Objs, mat=Mat, creator=Creator} = Contents2,
-    GLTF0 = #{asset => #{generator => unicode:characters_to_binary(Creator),
+    GLTF0 = #{asset => #{generator => wings_util:unicode_binary(Creator),
                          version=> <<"2.0">>},
               accessors   => [],
               bufferViews => [],
@@ -163,14 +163,14 @@ export_1(Filename, Contents0, Attr) ->
         gltf ->
             FileBin = filename:rootname(filename:basename(Filename)) ++ ".bin",
             [Buff] = maps:get(buffers, GLTF5),
-            GLTF = GLTF5#{buffers:=[Buff#{uri=>unicode:characters_to_binary(FileBin)}]},
+            GLTF = GLTF5#{buffers:=[Buff#{uri=>wings_util:unicode_binary(FileBin)}]},
             EncGLTF = json:format(GLTF, #{indent => 2}),
             ok = file:write_file(Filename, EncGLTF),
             ok = file:write_file(filename:join(Dir, FileBin), VtxData)
     end.
 
 exp_object(#e3d_object{name=Name, obj=WMesh}, {Ns,GLTF0}) ->
-    NameBin = unicode:characters_to_binary(Name),
+    NameBin = wings_util:unicode_binary(Name),
     {Mesh,GLTF1} = exp_mesh(WMesh, NameBin, GLTF0),
     {MeshId, GLTF2} = exp_add(Mesh, meshes, GLTF1),
     Node = #{name => NameBin, mesh => MeshId},
@@ -452,7 +452,7 @@ merge_met_roughness(Maps) ->
 exp_add_image(undefined, Data, _, _, GLTF) ->
     {Data, GLTF};
 exp_add_image(#e3d_image{filename=File}, Data, Key, gltf, GLTF0) ->
-    BinName = unicode:characters_to_binary(filename:basename(File)),
+    BinName = wings_util:unicode_binary(filename:basename(File)),
     {ImId, GLTF1} = exp_add(#{uri => BinName}, images, GLTF0),
     {TxId, GLTF2} = exp_add(#{source => ImId}, textures, GLTF1),
     {Data#{Key=>#{index=>TxId}}, GLTF2};
@@ -581,7 +581,7 @@ imp_objects([NodeId|Ns], GLTF, #is{matrix=MS, objs=Os}=IS) ->
         #{mesh:=MeshId} ->
             Mesh = get_index(MeshId, meshes, GLTF),
             Name0 = maps:get(name, Node, filename:rootname(IS#is.file)),
-            Name = unicode:characters_to_list(maps:get(name, Mesh, Name0)),
+            Name = wings_util:unicode_list(maps:get(name, Mesh, Name0)),
             E3dMeshes = imp_mesh(Mesh, GLTF, IS),
             Objs = [#e3d_object{name=Name, obj=E3dMesh#e3d_mesh{matrix=Matrix}} ||
                        E3dMesh <- E3dMeshes],
@@ -868,7 +868,7 @@ imp_get_image(#{bufferView:=BVId, mimeType:=MType}=Image, ImageType, File0, [Buf
     #{byteLength:=BSz} = BV = get_index(BVId, bufferViews, GLTF),
     Offset = maps:get(byteOffset, BV, 0),
     <<_:Offset/binary,Bin:BSz/binary,_/binary>> = Buffer,
-    imp_save_image({Dir, unicode:characters_to_list(File)}, Bin).
+    imp_save_image({Dir, wings_util:unicode_list(File)}, Bin).
 
 imp_save_image({Dir, File}, Bin) ->
     %% Write temporary file, so we can load with wxImage:new(...)
@@ -942,7 +942,7 @@ get_texture(Name, Mat, #{read_image:=Get} = GLTF) ->
                 #{uri:=<<"data:image/", _/binary>>} = Ref ->
                     Get(Ref, Name);
                 #{uri:=File} when byte_size(File) < 512 ->
-                    unicode:characters_to_list(File)
+                    wings_util:unicode_list(File)
             end
     end.
 
@@ -972,7 +972,7 @@ split_tx(OrigFileName, Dir0) ->
 mat_add_names([#{name:=_}=M|Ms], N, DefName) ->
     [M|mat_add_names(Ms, N, DefName)];
 mat_add_names([M|Ms], N, DefName) ->
-    Name = unicode:characters_to_binary(io_lib:format("~ts_~w", [DefName,N])),
+    Name = wings_util:unicode_binary(io_lib:format("~ts_~w", [DefName,N])),
     [M#{name=>Name}|mat_add_names(Ms, N+1, DefName)];
 mat_add_names([], _, _) ->
     [].

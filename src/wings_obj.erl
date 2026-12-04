@@ -94,13 +94,11 @@ delete(Id, #st{sel=Sel0,shapes=Shs0}=St) ->
     Sel = keydelete(Id, 1, Sel0),
     St#st{sel=Sel,shapes=Shs}.
 
--spec dfold(Map, Reduce, Acc0, #st{}) -> Acc1 when
-      Map :: fun((obj(), #we{}) -> Int),
-      Reduce :: fun((Int, AccIn) -> AccOut),
-      Acc0 :: term(),
-      Acc1 :: term(),
-      AccIn :: term(),
-      AccOut :: term().
+%% dynamic(): eqWAlizer cannot match polymorphic fun references such as
+%% fun erlang:'++'/2 against type variables in Reduce.
+-spec dfold(Map, Reduce, dynamic(), #st{}) -> dynamic() when
+      Map :: fun((obj(), #we{}) -> dynamic()),
+      Reduce :: fun((dynamic(), dynamic()) -> dynamic()).
 
 dfold(MF, RF, Acc0, #st{shapes=Shs0})
   when is_function(MF, 2), is_function(RF, 2) ->
@@ -110,12 +108,8 @@ dfold(MF, RF, Acc0, #st{shapes=Shs0})
         end,
     foldl(F, Acc0, gb_trees:values(Shs0)).
 
--spec fold(F, Acc0, St) -> Acc1 when
-      F :: fun((obj(), AccIn) -> AccOut),
-      Acc0 :: term(),
-      Acc1 :: term(),
-      AccIn :: term(),
-      AccOut :: term(),
+-spec fold(F, Acc, St) -> Acc when
+      F :: fun((obj(), Acc) -> Acc),
       St :: #st{}.
 
 fold(F, Acc0, #st{shapes=Shs}) when is_function(F, 2) ->
@@ -150,9 +144,7 @@ with_we(F, Id, #st{shapes=Shs}) when is_function(F, 1) ->
     F(gb_trees:get(Id, Shs)).
 
 -spec we_map(F, #st{}) -> #st{} when
-      F :: fun((ObjIn) -> ObjOut),
-      ObjIn :: obj(),
-      ObjOut :: obj().
+      F :: fun((#we{}) -> #we{}).
 
 we_map(F, #st{shapes=Shs0}=St) when is_function(F, 1) ->
     Shs = gb_trees:map(fun(_, We) -> F(We) end, Shs0),
@@ -238,7 +230,8 @@ create_folder_system(#st{pst=Pst0}=St) ->
 
 recreate_folder_system(#st{pst=Pst0}=St) ->
     {Current,Fs0} = gb_trees:get(?FOLDERS, Pst0),
-    InUse0 = orddict:fetch_keys(Fs0),
+    true = is_list(Fs0),
+    InUse0 = [Folder || {Folder,_} <- Fs0],
     F = fun(#{folder:=F}, A) -> [F|A] end,
     InUse1 = fold(F, InUse0, St),
     InUse = ordsets:from_list(InUse1),

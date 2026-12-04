@@ -120,7 +120,9 @@ init(Env, GroupLeader) ->
         true ->
             wx:set_env(Env),
             Gmon = erlang:monitor(process, GroupLeader),
-            group_leader(self(), whereis(wings_sup)),
+            Sup = whereis(wings_sup),
+            true = is_pid(Sup),
+            group_leader(self(), Sup),
             proc_lib:init_ack({ok, self()}),
             server_loop(#state{gmon=Gmon, group_leader=GroupLeader})
     catch _:_ ->
@@ -349,7 +351,7 @@ put_chars(#state{ctrl=Ctrl} = State, Chars) when is_binary(Chars) ->
     put_chars_1(State, Chars);
 put_chars(#state{ctrl=Ctrl} = State, Chars) when is_list(Chars) ->
     is_tuple(Ctrl) andalso wxTextCtrl:appendText(Ctrl, Chars),
-    put_chars_1(State, unicode:characters_to_binary(Chars)).
+    put_chars_1(State, wings_util:unicode_binary(Chars)).
 
 put_chars_1(#state{cnt=Cnt0, lines=Lines0,
 		   last=Last0, save_lines=Save}=State, IoBin0) ->

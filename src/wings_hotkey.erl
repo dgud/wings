@@ -20,7 +20,7 @@
 -define(NEED_ESDL, 1).
 -include("wings.hrl").
 
--import(lists, [foldl/3,sort/1,foreach/2,map/2,reverse/1]).
+-import(lists, [sort/1,foreach/2,map/2,reverse/1]).
 
 -include_lib("stdlib/include/ms_transform.hrl").
 
@@ -168,7 +168,7 @@ event_handler(Ev = #keyboard{}, #cs{op=bind, action=Cmd})
                         [] -> do_bind(Ev, Cmd);
                         Hotkeys ->
                             HKs = ["[" ++ Hotkey ++"]" || {_, Hotkey, _, _} <- Hotkeys],
-                            Q = ?__(3,"This command is already bound to ") ++ string:join(HKs, ", ") ++
+                            Q = ?__(3,"This command is already bound to ") ++ lists:flatten(lists:join(", ", HKs)) ++
                                 ?__(4," hotkey. Do you want to re-define it?"),
                             wings_u:yes_no(Q, fun() ->
                                                       [wings_hotkey:unbind(Key) || {Key, _, _, _} <- Hotkeys],
@@ -312,7 +312,7 @@ matching(Names) ->
     [{Name,Key} || {Name,[{_,Key}|_]} <- M].
 
 matching_global(Names) ->
-    Spec0 = foldl(fun(N, A) -> {N,A} end, '$1', Names),
+    Spec0 = command_pattern(Names, '$1'),
     Spec = [{{{bindkey,'$2'},Spec0,'$3'},
 	     [],
 	     [{{'$1',{{'$3','$2'}}}}]}],
@@ -323,12 +323,18 @@ matching_mode(Names) ->
     case suitable_mode(Mode) of
 	false -> [];
 	true ->
-	    Spec0 = foldl(fun(N, A) -> {N,A} end, '$1', Names),
+	    Spec0 = command_pattern(Names, '$1'),
 	    Spec = [{{{bindkey,Mode,'$2'},Spec0,'$3'},
 		     [],
 		     [{{'$1',{{'$3','$2'}}}}]}],
 	    [{Name,m_sortkey(Key)} || {Name,Key} <- ets:select(?KL, Spec)]
     end.
+
+%% Nest the menu names into an ets match pattern, innermost name first:
+%% [move,vertex] -> {vertex,{move,'$1'}}.
+-spec command_pattern([atom()], term()) -> term().
+command_pattern([N|Ns], Acc) -> command_pattern(Ns, {N,Acc});
+command_pattern([], Acc) -> Acc.
 
 m_sortkey({user,K}) -> {1,K};
 m_sortkey({default,K}) -> {2,K};

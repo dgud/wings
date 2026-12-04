@@ -184,7 +184,7 @@ make_layr(Name, LayerNum) ->
     LayerData = [
 	<<LayerNum:16>>,				%% layer number
 	<<0:16>>,					%% flags
-	<<0:32/float>>, <<0:32/float>>, <<0:32/float>>, %% pivot
+	<<0.0:32/float>>, <<0.0:32/float>>, <<0.0:32/float>>, %% pivot
 	make_nstring(Name)],				%% name
     LayerChunk = list_to_binary(LayerData),
     make_chunk('LAYR', LayerChunk).

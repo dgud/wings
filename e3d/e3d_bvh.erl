@@ -60,9 +60,12 @@ Output can be term() tree or a binary() for OpenCL or for parallel raytracing
 init({bvh, compiled, Mod}) ->
     #{vs=>Mod:verts(), ns=>Mod:tree()};
 init(Data) ->
-    init(Data, []).
+    #{} = Bvh = init(Data, []),  %% Not compiled without the compile option
+    Bvh.
 
--spec init([{NoFs :: integer(), GetVs :: function()}], []) -> e3d_bvh() | e3d_compiled().
+-spec init([{NoFs :: integer(), GetVs :: function()}], Opts) -> e3d_bvh() | e3d_compiled() when
+      Opts :: [{treetype, integer()} | {epsilon, float()} |
+               {binary, boolean()} | {compile, boolean()}].
 init(FaceData, Opts)  ->
     TT  = proplists:get_value(treetype, Opts, 4),
     Eps = proplists:get_value(epsilon, Opts, ?EPSILON),

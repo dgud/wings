@@ -55,9 +55,12 @@
 %% API  %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 start_link() ->
-    Frame = wx_object:start_link({local, ?MODULE}, ?MODULE, [args], []),
-    ?SET(top_frame, Frame),
-    {ok, wx_object:get_pid(Frame)}.
+    case wx_object:start_link({local, ?MODULE}, ?MODULE, [args], []) of
+        {error, _} = Error -> Error;
+        Frame ->
+            ?SET(top_frame, Frame),
+            {ok, wx_object:get_pid(Frame)}
+    end.
 
 top_menus(WorkAround) ->
     Tail0 = [{?__(7,"Help"),help,wings_help:menu()}],
@@ -396,27 +399,8 @@ handle_event(#wx{id=Id, event=#wxCommand{type=command_menu_selected}}, State) ->
     wings ! ME,
     {noreply, State};
 
-handle_event(#wx{event=#wxMouse{type=enter_window}, userData={win, Obj}},
-	     #state{windows=#{ch:=Root, loose:=Loose}, active=Active} = State) ->
-    case find_win(Obj, Root) of
-	false ->
-	    case [Win || Win <- maps:values(Loose), wx:equal(Win#win.win, Obj)] of
-		[#win{name=Name}] when not ?IS_GEOM(Name) ->
-		    wings ! {wm, {active, Name}},
-		    wings_status:active(Name);
-		_ ->
-		    ignore
-	    end,
-	    {noreply, update_active(undefined, State)};
-	#win{name=Active} -> %% Already active
-	    {noreply, State};
-	#win{name=Name} when ?IS_GEOM(Name) ->
-	    {noreply, State}; % handled by wings_wm
-	#win{name=Name} ->
-	    wings ! {wm, {active, Name}},
-	    wings_status:active(Name),
-	    {noreply, update_active(Name, State)}
-    end;
+handle_event(#wx{event=#wxMouse{type=enter_window}, userData={win, Obj}}, State) ->
+    enter_window(Obj, State);
 
 handle_event(#wx{event=#wxActivate{active=Active}}=Ev, State) ->
     %% io:format("Active ~p~n",[Active]),
@@ -587,9 +571,36 @@ handle_info({close_window, Obj}, #state{windows=#{ch:=Root}} = State0) ->
 		    end
 	    end,
     {noreply, State};
+%% Sent by windows that get focus without a mouse enter_window event
+%% (wings_outliner on Windows).
+handle_info({enter_window, Obj}, State) ->
+    enter_window(Obj, State);
 handle_info(Msg, State) ->
     io:format("~p:~p Got unexpected info ~p~n", [?MODULE,?LINE, Msg]),
     {noreply, State}.
+
+%% The mouse entered the window Obj (or it got focus, see handle_info/2):
+%% make it the active window.
+enter_window(Obj, #state{windows=#{ch:=Root, loose:=Loose}, active=Active} = State) ->
+    case find_win(Obj, Root) of
+	false ->
+	    case [Win || Win <- maps:values(Loose), wx:equal(Win#win.win, Obj)] of
+		[#win{name=Name}] when not ?IS_GEOM(Name) ->
+		    wings ! {wm, {active, Name}},
+		    wings_status:active(Name);
+		_ ->
+		    ignore
+	    end,
+	    {noreply, update_active(undefined, State)};
+	#win{name=Active} -> %% Already active
+	    {noreply, State};
+	#win{name=Name} when ?IS_GEOM(Name) ->
+	    {noreply, State}; % handled by wings_wm
+	#win{name=Name} ->
+	    wings ! {wm, {active, Name}},
+	    wings_status:active(Name),
+	    {noreply, update_active(Name, State)}
+    end.
 
 %%%%%%%%%%%%%%%%%%%%%%
 
@@ -1423,7 +1434,9 @@ tree_consistent(#win{}) -> true.
 
 %%%%%%%%%%%%%%%%%%%%%%
 set_icon(Frame) ->
-    Ebin = filename:dirname(code:which(?MODULE)),
+    Where = code:which(?MODULE),
+    true = is_list(Where),
+    Ebin = filename:dirname(Where),
     IconFile = filename:join(Ebin, "wings_icon_379x379"),
     wings_io:set_icon(Frame, IconFile).
 

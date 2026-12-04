@@ -50,6 +50,11 @@ jobs:
           elp version
           elp lint --no-connect --format github
 
+      # Type check all modules (enable_all in .elp.toml). Unlike lint,
+      # eqwalize-all exits 0 on type errors unless --bail-on-error is given.
+      - name: eqWAlizer
+        run: elp eqwalize-all --no-connect --format github --bail-on-error
+
       - name: Dialyze
         run: make dialyze
 

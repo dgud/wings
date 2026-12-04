@@ -282,7 +282,9 @@ do_edit(MatName0, Mode, We0, #st{mat=Materials,shapes=Shs0}=GeomSt0) ->
                 MatName = MatName0,
                 update_textureset_system(We0, ?SINGLE, [])
         end,
-    Shs = gb_trees:update(We#we.id, We, Shs0),
+    #we{id=Id} = We,
+    true = is_integer(Id),  %% We comes from #st.shapes
+    Shs = gb_trees:update(Id, We, Shs0),
     GeomSt = GeomSt0#st{shapes=Shs},
 
     AuvSt = create_uv_state(gb_trees:empty(), MatName, Mode, We, GeomSt),
@@ -441,7 +443,9 @@ create_uv_state(Charts, MatName, Fs, We, #st{shapes=Shs0}=GeomSt) ->
     wings:mode_restriction([vertex,edge,face,body]),
     wings_wm:current_state(#st{selmode=body,sel=[]}),
 
-    Shs = gb_trees:update(We#we.id, We#we{fs=undefined,es=array:new()}, Shs0),
+    #we{id=Id} = We,
+    true = is_integer(Id),  %% We comes from #st.shapes
+    Shs = gb_trees:update(Id, We#we{fs=undefined,es=array:new()}, Shs0),
     FakeGeomSt = GeomSt#st{sel=[],shapes=Shs},
 
     Image = case get_texture(MatName,GeomSt) of
@@ -2210,8 +2214,8 @@ handle_drop(#{type:=image,id:=Id}, #st{bb=Uvs0, shapes=Shs0}=AuvSt0) ->
                                 %% updates the image id in the texture set data
                                 We = update_textureset_system(We0,?MULTIPLE,[TxSetNaming,TxSet]),
                                 GWe = update_textureset_system(FWe0,?MULTIPLE,[TxSetNaming,TxSet]),
-                                Shs = gb_trees:update(We#we.id,We,Shs0),
-                                GShs = gb_trees:update(GWe#we.id,GWe,GShs0),
+                                Shs = gb_trees:update(WId,We,Shs0),
+                                GShs = gb_trees:update(WId,GWe,GShs0),
                                 %% updates the Mtab
                                 AuvSt1 = set_texture(MatName,Id,AuvSt0),
                                 GeomSt1 = set_texture(MatName,Id,GeomSt0),
@@ -2876,10 +2880,10 @@ draw_background(#st{bb=#uvstate{bg_img=Image, tile={U0,V0}, st=#st{shapes=Shs},i
     TxSetMode = wings_wm:get_prop(wings_wm:this(), texture_set_mode),
     if (TxSetMode) ->
             Bin = << <<V:?F32,(?TILE_ROWS*1.0):?F32, V:?F32,0.0:?F32, (?TILE_ROWS*1.0):?F32,V:?F32, 0.0:?F32,V:?F32>>
-                     || V <- lists:seq(0,?TILE_ROWS) >>;
+                     || I <- lists:seq(0,?TILE_ROWS), V <- [float(I)] >>;
        true ->
             Bin = << <<V:?F32,20.0:?F32, V:?F32,-20.0:?F32, 20.0:?F32,V:?F32, -20.0:?F32,V:?F32>>
-                     || V <- lists:seq(-20,20) >>
+                     || I <- lists:seq(-20,20), V <- [float(I)] >>
     end,
     %% Draw border around the UV space.
     gl:enable(?GL_DEPTH_TEST),

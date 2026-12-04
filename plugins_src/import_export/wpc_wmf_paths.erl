@@ -2662,7 +2662,7 @@ angle_of_line({A1_X,A1_Y}, {A2_X,A2_Y}) ->
             true ->
                 Ang2 = math:pi();
             false ->
-                Ang2 = 0
+                Ang2 = 0.0
             end;
         false ->
             Ang = math:atan(R0),
@@ -2922,7 +2922,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
     case string:split(Num_S, "e") of
         [LExpNum_S, RExpNum_S] ->
             LExpNum = case string:to_float(LExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(LExpNum_S) of
                         {error, _} -> none;
                         {Num_1, ""} -> Num_1;
@@ -2931,7 +2931,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
                 {Num_1, _} -> Num_1
             end,
             {RExpNum, Unit} = case string:to_float(RExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(RExpNum_S) of
                         {error, _}      -> {none, none};
                         {Num_2, Unit_S} -> {Num_2, Unit_S}
@@ -2946,7 +2946,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
             end;
         [_NoExponent] ->
             case string:to_float(Num_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(Num_S) of
                         {error, _} -> Num_S;
                         {Num_1, Unit_S} ->
@@ -2986,7 +2986,7 @@ layerdir_3(Name_S, Num) ->
     end.
 layerdir_2(Name_S, Val_S) ->
     case string:to_float(Val_S) of
-        {error, no_float} -> 
+        {error, _} ->
             case string:to_integer(Val_S) of
                 {error, _} -> none;
                 {Num_1, ""} -> layerdir_3(Name_S, float(Num_1));
@@ -3013,7 +3013,7 @@ layerdir_1([A | R], O, OW) ->
 layerdir_1([], O, OW) ->
     %% Provide both the list of transforms and the layer name.
     { lists:reverse(O),
-      string:join(lists:reverse(OW), " ") }.
+      lists:flatten(lists:join(" ", lists:reverse(OW))) }.
 
 
 read_txt_transforms_if_any(_File, false) ->

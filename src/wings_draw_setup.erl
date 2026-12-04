@@ -25,6 +25,17 @@
 
 -export_type([face_map/0,face_tris/0,plan/0]).
 
+%% These functions build or take apart the improper list [Color|UV]
+%% (kept for memory: a cons cell is one word less than a tuple).
+%% eqWAlizer does not support improper lists; Dialyzer checks them.
+-eqwalizer({nowarn_function, add_col_uv_quad/4}).
+-eqwalizer({nowarn_function, add_col_uv_tri/4}).
+-eqwalizer({nowarn_function, attr_element/2}).
+-eqwalizer({nowarn_function, col_tangent_faces_1/6}).
+-eqwalizer({nowarn_function, col_uv_faces_1/5}).
+-eqwalizer({nowarn_function, fix_color_uv/1}).
+-eqwalizer({nowarn_function, good_uvs/1}).
+
 -define(NEED_OPENGL, 1).
 -include("wings.hrl").
 
@@ -1015,7 +1026,7 @@ create_tangent_vab(What, VsData, AllData, FaceMap, MatInfo) ->
 	'colors' |
 	'uvs'.
 
--spec create_vab([vab_item_tag()], binary(), any(), any()) -> #vab{}.
+-spec create_vab([vab_item_tag()], binary(), 'none' | face_map(), term()) -> #vab{}.
 
 create_vab(What, <<>>, FaceMap, MatInfo) ->
     [Vbo] = gl:genBuffers(1),

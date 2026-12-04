@@ -104,10 +104,8 @@ do_unlock(Fun, Eq0) ->
             %% Then we must be in recieve loop
             %% which only happend when event queue
             %% was empty, handle any events that where
-            %% added by 'Fun()'
-            Evs = queue:to_list(get(?EVENT_QUEUE)),
-            Add = fun queue:in_r/2,
-            lists:foldl(Add, Eq0, Evs)
+            %% added by 'Fun()'; they go first, in reverse order.
+            queue:join(queue:reverse(get(?EVENT_QUEUE)), Eq0)
     end.
 
 %% Batch processing
@@ -305,7 +303,9 @@ put_state(Io) ->
     put(wings_io, Io).
 
 read_icons() ->
-    Ebin = filename:dirname(code:which(?MODULE)),
+    Where = code:which(?MODULE),
+    true = is_list(Where),
+    Ebin = filename:dirname(Where),
     IconFile = case wings_pref:get_value(interface_icons) of
 		   classic    -> filename:join(Ebin, "wings_icon_classic.bundle");
 		   bluecube   -> filename:join(Ebin, "wings_icon_bluecube.bundle");

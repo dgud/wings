@@ -1744,7 +1744,7 @@ add_ident_numbers([], IdAMap, NextNumber, OL) ->
 
 str_to_utf8b(A)
   when is_list(A) ->
-    unicode:characters_to_nfc_binary(A);
+    wings_util:unicode_nfc_binary(A);
 str_to_utf8b(A)
   when is_binary(A) ->
     A.

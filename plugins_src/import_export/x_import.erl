@@ -570,7 +570,7 @@ parse_num(Num_S) ->
     case string:to_float(Num_S) of
         {Num, _} when is_float(Num) ->
             {ok, Num};
-        {error, no_float} ->
+        {error, _} ->
             case string:to_integer(Num_S) of
                 {Num, _} when is_integer(Num) ->
                     {ok, Num}

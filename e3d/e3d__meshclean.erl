@@ -35,9 +35,8 @@ orient_normals(#e3d_mesh{fs=Fs0}=Mesh) ->
     
     try orient_0(Ws,[], 100) of
 	Res0 ->
-	    ets:delete(e2f),
-	    Ftab0 = sofs:from_term(Faces, [{face,data}]),
-	    Res = sofs:from_term(gb_trees:to_list(Res0), [{face,ok}]),
+	    Ftab0 = sofs:relation(Faces, [{face,data}]),
+	    Res = sofs:relation(gb_trees:to_list(Res0), [{face,ok}]),
 	    Ftab2 = sofs:relative_product1(Ftab0, Res),
 	    Ftab = foldl(fun({F,true}, A) -> [F|A];
 			    ({#e3d_face{vs=Vs}=F,false}, A) ->

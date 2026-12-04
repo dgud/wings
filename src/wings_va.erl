@@ -24,31 +24,60 @@
 
 -include("wings.hrl").
 
--import(lists, [any/2,member/2,sort/1,reverse/1]).
--export_type([all_attributes/0, uv_coords/0, vertex_color/0]).
+%% (eqWAlizer does not support improper lists, so this module does not
+%% opt in to eqWAlizer; the specs are checked by Dialyzer.)
 
--type all_attributes() :: vertex_color() | uv_coords() | 'none'.
+-import(lists, [any/2,member/2,sort/1,reverse/1]).
+-export_type([all_attributes/0, uv_coords/0, vertex_color/0, color/0, uv/0]).
+
+%% These functions build or take apart the improper list [Color|UV]
+%% (kept for memory: a cons cell is one word less than a tuple).
+%% eqWAlizer does not support improper lists; Dialyzer checks them.
+-eqwalizer({nowarn_function, attr/2}).
+-eqwalizer({nowarn_function, blend_color/3}).
+-eqwalizer({nowarn_function, face_attr_color_uv/7}).
+-eqwalizer({nowarn_function, face_mixed_attrs/2}).
+-eqwalizer({nowarn_function, face_pos_attr_col_uv/7}).
+-eqwalizer({nowarn_function, face_vtx_attr_color/6}).
+-eqwalizer({nowarn_function, face_vtx_attr_uv/6}).
+-eqwalizer({nowarn_function, fold/5}).
+-eqwalizer({nowarn_function, new_attr/2}).
+-eqwalizer({nowarn_function, remove/2}).
+-eqwalizer({nowarn_function, set_color/3}).
+-eqwalizer({nowarn_function, set_vtx_face_uvs/4}).
+
+%% The attributes of a vertex on one side of an edge: an improper list
+%% [Color|UV], where either part can be 'none', or 'none' for neither.
+-type all_attributes() :: 'none' | nonempty_improper_list(color(), uv()).
+-type color() :: vertex_color() | 'none'.
+-type vertex_color() :: {float(),float(),float()}.
+-type uv() :: uv_coords() | 'none'.
+-type uv_coords() :: {float(),float()}.
 -type side() :: 'left'|'right'|face_num().
 
 -type edge_num() :: wings_edge:edge_num().
 -type face_num() :: wings_face:face_num().
 -type vertex_num() :: wings_vertex:vertex_num().
 
+-spec set_vertex_color(gb_sets:set(vertex_num()), color(), #we{}) -> #we{}.
 set_vertex_color(Vs, Color, We) ->
     gb_sets:fold(fun(V, W) ->
 			 set_vertex_color_1(V, Color, W)
 		 end, We, Vs).
 
+-spec set_edge_color(gb_sets:set(edge_num()), color(), #we{}) -> #we{}.
 set_edge_color(Es, Color, We) ->
     gb_sets:fold(fun(E, W) ->
 			 set_edge_color_1(E, Color, W)
 		 end, We, Es).
 
+-spec set_face_color(gb_sets:set(face_num()), color(), #we{}) -> #we{}.
 set_face_color(Fs, Color, We) ->
     gb_sets:fold(fun(F, W) ->
 			 set_face_color_1(F, Color, W)
 		 end, We, Fs).
 
+-spec set_body_color(color(), #we{}) -> #we{}.
 set_body_color(Color, #we{es=Etab,lv=Lva0,rv=Rva0}=We) ->
     Update = fun(E, _, Tab) ->
 		     set_color(E, Color, Tab)
@@ -84,7 +113,15 @@ any_uvs(#we{lv=Lva,rv=Rva}) ->
 %% face_attr(What, Face, We) -> [Attribute]
 %%  Return vertex attributes for all vertices in the face.
 %%
-face_attr(What, Face, #we{fs=Ftab}=We) ->
+-spec face_attr(uv, face_num(), #we{}) -> [uv()];
+               (color, face_num(), #we{}) -> [color()];
+               (nonempty_improper_list(color, uv), face_num(), #we{}) ->
+                       [nonempty_improper_list(color(), uv())];
+               (nonempty_improper_list(vertex, uv), face_num(), #we{}) ->
+                       [nonempty_improper_list(vertex_num(), uv())];
+               (nonempty_improper_list(vertex, color), face_num(), #we{}) ->
+                       [nonempty_improper_list(vertex_num(), color())].
+face_attr(What, Face, #we{fs=Ftab}=We) when Ftab =/= undefined ->
     Edge = gb_trees:get(Face, Ftab),
     face_attr(What, Face, Edge, We).
 
@@ -93,6 +130,14 @@ face_attr(What, Face, #we{fs=Ftab}=We) ->
 %%     Attribute = {_,_,_} | {_,_} | none
 %%  Return vertex attributes for the all vertices in the face.
 %%
+-spec face_attr(uv, face_num(), edge_num(), #we{}) -> [uv()];
+               (color, face_num(), edge_num(), #we{}) -> [color()];
+               (nonempty_improper_list(color, uv), face_num(), edge_num(), #we{}) ->
+                       [nonempty_improper_list(color(), uv())];
+               (nonempty_improper_list(vertex, uv), face_num(), edge_num(), #we{}) ->
+                       [nonempty_improper_list(vertex_num(), uv())];
+               (nonempty_improper_list(vertex, color), face_num(), edge_num(), #we{}) ->
+                       [nonempty_improper_list(vertex_num(), color())].
 face_attr(uv, Face, Edge, #we{es=Etab,lv=Lva,rv=Rva}) ->
     face_attr_uv(Edge, Etab, Lva, Rva, Face, Edge, []);
 face_attr(color, Face, Edge, #we{es=Etab,lv=Lva,rv=Rva}) ->
@@ -105,6 +150,12 @@ face_attr([vertex|color], Face, Edge, #we{es=Etab,lv=Lva,rv=Rva}) ->
     face_vtx_attr_color(Edge, Etab, Face, {Lva,Rva}, Edge, []).
 
 %% Returns {[VsPos],[Info]}
+-spec face_pos_attr(uv, face_num(), edge_num(), #we{}) ->
+                           {[e3d_vec:point()], [uv()]};
+                   (color, face_num(), edge_num(), #we{}) ->
+                           {[e3d_vec:point()], [color()]};
+                   (nonempty_improper_list(color, uv), face_num(), edge_num(), #we{}) ->
+                           {[e3d_vec:point()], [nonempty_improper_list(color(), uv())]}.
 face_pos_attr(uv, Face, Edge, #we{es=Etab,vp=Vtab,lv=Lva,rv=Rva}) ->
     face_pos_attr_uv(Edge, Etab, {Vtab,Lva,Rva}, Face, Edge, [], []);
 face_pos_attr(color, Face, Edge, #we{es=Etab,vp=Vtab,lv=Lva,rv=Rva}) ->
@@ -112,6 +163,8 @@ face_pos_attr(color, Face, Edge, #we{es=Etab,vp=Vtab,lv=Lva,rv=Rva}) ->
 face_pos_attr([color|uv], Face, Edge, #we{es=Etab,vp=Vtab,lv=Lva,rv=Rva}) ->
     face_pos_attr_col_uv(Edge, Etab, {Vtab,Lva,Rva}, Face, Edge, [], []).
 
+-spec fold(uv | color, Fun, Acc, face_num(), #we{}) -> Acc when
+      Fun :: fun((vertex_num(), uv() | color(), Acc) -> Acc).
 fold(uv, F, Acc, Face, #we{es=Etab,fs=Ftab,lv=Lva,rv=Rva}) ->
     Edge = gb_trees:get(Face, Ftab),
     fold_uv(F, Acc, Face, Edge, Edge, {Etab,Lva,Rva}, not_done);
@@ -123,6 +176,7 @@ fold(color, F, Acc, Face, #we{es=Etab,fs=Ftab,lv=Lva,rv=Rva}) ->
 %%       Attr = opaque representation of attributes
 %%  Returns the averaged attributes for all vertices in the face.
 %%
+-spec face_mixed_attrs(face_num(), #we{}) -> all_attributes().
 face_mixed_attrs(_, #we{lv=none,rv=none}) ->
     none;
 face_mixed_attrs(Face, #we{fs=Ftab,es=Etab,lv=Lva,rv=Rva}) ->
@@ -143,6 +197,8 @@ set_face_attrs(Face, Attr, We) ->
 %%  Return an ordered set containing all UV coordinates or
 %%  vertex colors.
 %%
+-spec all(uv, #we{}) -> [uv_coords()];
+         (color, #we{}) -> [vertex_color()].
 all(uv, #we{}=We) -> all_1(2, We);
 all(color, #we{}=We) -> all_1(3, We).
 
@@ -274,8 +330,8 @@ set_both_edge_attrs(Edge, LeftAttr, RightAttr, #we{lv=Lva,rv=Rva}=We) ->
 %% set_both_edge_attrs([{Edge,LeftUV,RightUV,LeftVC,RightVC}, We0) -> We
 %%  Assign UV coordinates and vertex's color to the edges in the list.
 %%
--spec set_edge_attrs([{edge_num(),all_attributes(),all_attributes(),
-			    all_attributes(),all_attributes()}], #we{}) -> #we{}.
+-spec set_edge_attrs([{edge_num(),LeftUV::uv(),RightUV::uv(),
+                       LeftColor::color(),RightColor::color()}], #we{}) -> #we{}.
 set_edge_attrs(List, #we{lv=Lva0,rv=Rva0}=We) ->
     {Lva,Rva} = set_edge_attrs_1(List, Lva0, Rva0),
     We#we{lv=Lva,rv=Rva}.
@@ -283,7 +339,6 @@ set_edge_attrs(List, #we{lv=Lva0,rv=Rva0}=We) ->
 %% set_edge_uvs([{Edge,LeftUV,RightUV}, We0) -> We
 %%  Assign UV coordinates to the edges in the list.
 %%
--type uv_coords() :: {float(),float()}.
 -spec set_edge_uvs([{edge_num(),uv_coords(),uv_coords()}], #we{}) -> #we{}.
 set_edge_uvs(List, #we{lv=Lva0,rv=Rva0}=We) ->
     {Lva,Rva} = set_edge_uvs_1(List, Lva0, Rva0),
@@ -292,7 +347,6 @@ set_edge_uvs(List, #we{lv=Lva0,rv=Rva0}=We) ->
 %% set_edge_colors([{Edge,LeftColor,RightColor}, We0) -> We
 %%  Assign vertex colors to the edges in the list.
 %%
--type vertex_color() :: {float(),float(),float()}.
 -spec set_edge_colors([{edge_num(),vertex_color(),vertex_color()}], #we{}) -> #we{}.
 set_edge_colors(List, #we{lv=Lva0,rv=Rva0}=We) ->
     {Lva,Rva} = set_edge_colors_1(List, Lva0, Rva0),
@@ -300,6 +354,7 @@ set_edge_colors(List, #we{lv=Lva0,rv=Rva0}=We) ->
 
 %% set_edge_color(Edge, LeftColor, RightColor, We0) -> We
 %%  Assign vertex colors to the edge Edge.
+-spec set_edge_color(edge_num(), color(), color(), #we{}) -> #we{}.
 set_edge_color(Edge, LeftCol, RightCol, #we{lv=Lva0,rv=Rva0}=We) ->
     Lva = set_color(Edge, LeftCol, Lva0),
     Rva = set_color(Edge, RightCol, Rva0),
@@ -307,6 +362,7 @@ set_edge_color(Edge, LeftCol, RightCol, #we{lv=Lva0,rv=Rva0}=We) ->
 
 %% blend_edge_color(Edge, LeftColor, RightColor, We0) -> We
 %%  Blend the current vertex colors and the new color to the edge.
+-spec blend_edge_color(edge_num(), vertex_color(), vertex_color(), #we{}) -> #we{}.
 blend_edge_color(Edge, LeftCol, RightCol, #we{lv=Lva0,rv=Rva0}=We) ->
     Lva = blend_color(Edge, LeftCol, Lva0),
     Rva = blend_color(Edge, RightCol, Rva0),
@@ -316,6 +372,7 @@ blend_edge_color(Edge, LeftCol, RightCol, #we{lv=Lva0,rv=Rva0}=We) ->
 %%  Delete all vertex attributes for the given edge.
 %%  Should only be use when an edge has been removed.
 %%
+-spec del_edge_attrs(edge_num(), #we{}) -> #we{}.
 del_edge_attrs(Edge, #we{lv=Lva,rv=Rva}=We) ->
     We#we{lv=areset(Edge, Lva),
 	  rv=areset(Edge, Rva)}.
@@ -360,7 +417,8 @@ vtx_attrs(V, Face, #we{lv=Lva,rv=Rva}=We) ->
 %%   Given Attrs, an opaque collection of attributes,
 %%   retrieve the attribute given by What.
 %%
--spec attr('uv' | 'color', all_attributes()) -> term().
+-spec attr(uv, all_attributes()) -> uv();
+          (color, all_attributes()) -> color().
 attr(uv, [_|UV]) -> UV;
 attr(color, [Color|_]) -> Color;
 attr(uv, none) -> none;
@@ -371,6 +429,7 @@ attr(color, none) -> none.
 %%   Create an opaque collection of attributes given
 %%   vertex color and UV coordinates.
 %%
+-spec new_attr(color(), uv()) -> all_attributes().
 new_attr(none, none) -> none;
 new_attr(Color, UV) -> [Color|UV].
 
@@ -381,6 +440,7 @@ new_attr(Color, UV) -> [Color|UV].
 -spec average_attrs(all_attributes(), all_attributes()) -> all_attributes().
 average_attrs(AttrA, AttrB) ->
     mix(0.5, AttrA, AttrB).
+-spec average_attrs([all_attributes()]) -> all_attributes().
 average_attrs(List) ->
     average(List).
 
@@ -388,6 +448,7 @@ average_attrs(List) ->
 %%  Set the UV coordinates for vertex Vertex in each face
 %%  contained in the list of faces.
 %%
+-spec set_vtx_face_uvs(vertex_num(), [face_num()], uv(), #we{}) -> #we{}.
 set_vtx_face_uvs(V, Fs, UV, #we{lv=Lva0,rv=Rva0}=We) ->
     {Lva,Rva} =
 	wings_vertex:fold(
@@ -464,6 +525,7 @@ remove(all, Faces, #we{lv=Lva0,rv=Rva0}=We) ->
 %%  containing a mapping from the old edge numbers to the
 %%  new edge numbers.
 %%
+-spec renumber(gb_trees:tree(edge_num(), edge_num()), #we{}) -> #we{}.
 renumber(Emap, #we{lv=Lva0,rv=Rva0}=We) ->
     Update = fun(Edge0, Attr, Acc) ->
 		     %% We may have vertex attributes left for
@@ -481,6 +543,7 @@ renumber(Emap, #we{lv=Lva0,rv=Rva0}=We) ->
 %% merge([We], We0) -> We
 %%  Merge the vertex attributes from all We records in the first
 %%  argument, storing the result into We0.
+-spec merge([#we{}], #we{}) -> #we{}.
 merge(Wes, We) ->
     {Lva,Rva} = merge_1(Wes, [], []),
     We#we{lv=Lva,rv=Rva}.
@@ -488,6 +551,7 @@ merge(Wes, We) ->
 %% gc(We0) -> We
 %%  Remove attributes for edges that no longer exists.
 %%
+-spec gc(#we{}) -> #we{}.
 gc(#we{lv=Lva0,rv=Rva0,es=Etab}=We) ->
     Lva = gc_1(Lva0, Etab),
     Rva = gc_1(Rva0, Etab),
@@ -497,6 +561,7 @@ gc(#we{lv=Lva0,rv=Rva0,es=Etab}=We) ->
 %%  Check whether there has been any change to vertex attributes.
 %%  (Optimized for speed; may return false positives.)
 %%
+-spec any_update(#we{}, #we{}) -> boolean().
 any_update(#we{lv=Lva,rv=Rva}, #we{lv=Lva,rv=Rva}) -> false;
 any_update(_, _) -> true.
 

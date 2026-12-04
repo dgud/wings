@@ -799,7 +799,7 @@ get_atom_from_pair(NamePair) when is_binary(NamePair) ->
     end.
 
 utf8b_to_list(A) when is_binary(A) ->
-    unicode:characters_to_list(A, utf8).
+    wings_util:unicode_list(A).
 
 %% Turn the list of objects into a map data type where the
 %% key is either the numeric ID or the binary name pair.
@@ -2007,7 +2007,7 @@ parsenumber_2(Num_S) ->
     case string:split(Num_S, "e") of
         [LExpNum_S, RExpNum_S] ->
             LExpNum = case string:to_float(LExpNum_S) of
-                {error, no_float} -> 
+                {error, _} -> 
                     case string:to_integer(LExpNum_S) of
                         {error, _} -> 0;
                         {Num_1, _} -> Num_1
@@ -2015,7 +2015,7 @@ parsenumber_2(Num_S) ->
                 {Num_1, _} -> Num_1
             end,
             RExpNum = case string:to_float(RExpNum_S) of
-                {error, no_float} -> 
+                {error, _} -> 
                     case string:to_integer(RExpNum_S) of
                         {error, _} -> 0;
                         {Num_2, _} -> Num_2
@@ -2025,7 +2025,7 @@ parsenumber_2(Num_S) ->
             LExpNum * math:pow(10, RExpNum);
         [_NoExponent] ->
             case string:to_float(Num_S) of
-                {error, no_float} -> 
+                {error, _} -> 
                     case string:to_integer(Num_S) of
                         {error, _} -> 0;
                         {Num_1, _} -> Num_1

@@ -67,13 +67,13 @@ init(Mat) ->
 -doc """
 Returns the matrix
 """.
--spec matrix(transform()) -> matrix().
+-spec matrix(transform()) -> e3d_mat:full_matrix().
 matrix(#e3d_transf{mat=M}) -> e3d_mat:expand(M).
 
 -doc """
 Returns the inverse matrix
 """.
--spec inv_matrix(transform()) -> matrix().
+-spec inv_matrix(transform()) -> e3d_mat:full_matrix().
 inv_matrix(#e3d_transf{inv=I}) -> e3d_mat:expand(I).
 
 %%%-------------------------------------------------------------------
@@ -172,11 +172,13 @@ lookat(Pos, Look, Up) ->
     Dir = e3d_vec:norm_sub(Look, Pos),
     Right = e3d_vec:norm(e3d_vec:cross(Dir, e3d_vec:norm(Up))),
     NewUp = e3d_vec:norm(e3d_vec:cross(Right, Dir)),
-    AsList = [tuple_to_list(Right),             0.0,
-	      tuple_to_list(NewUp),             0.0,
-	      tuple_to_list(e3d_vec:neg(Dir)),  0.0,
-	      0.0, 0.0, 0.0,                    1.0],
-    CamToWorld = list_to_tuple(lists:flatten(AsList)),
+    {Rx,Ry,Rz} = Right,
+    {Ux,Uy,Uz} = NewUp,
+    {Bx,By,Bz} = e3d_vec:neg(Dir),
+    CamToWorld = {Rx,  Ry,  Rz,  0.0,
+                  Ux,  Uy,  Uz,  0.0,
+                  Bx,  By,  Bz,  0.0,
+                  0.0, 0.0, 0.0, 1.0},
     WorldToCam = e3d_mat:invert(CamToWorld),
     translate(#e3d_transf{mat=WorldToCam,inv=CamToWorld}, e3d_vec:neg(Pos)).
 

@@ -610,7 +610,7 @@ draw_orig_sel_fun(Mode, DlistSel) ->
     SelColor = {R,G,B,0.5},
     case Mode of
         vertex ->
-            PointSize = wings_pref:get_value(selected_vertex_size)*2,
+            PointSize = wings_pref:get_value(selected_vertex_size)*2.0,
             fun(RS0) ->
                     gl:pointSize(PointSize),
                     gl:enable(?GL_BLEND),

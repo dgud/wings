@@ -511,7 +511,9 @@ weld({Fs01,TEs01,#we{temp={?MODULE,Es01}}=We01}, {Fs02,TEs02,#we{temp={?MODULE, 
     %% We really need to keep track of edges (and its vertices) for the second
     %% pass if temp edges is left and bordering faces get quadrangalute it leaves
     %% new edges..
-    CFS1 = ordsets:intersection(CFs0, gb_trees:keys(We2#we.fs)),
+    #we{fs=Ftab2} = We2,
+    true = Ftab2 =/= undefined,
+    CFS1 = ordsets:intersection(CFs0, gb_trees:keys(Ftab2)),
     CFS2 = [Face || Face <- CFS1, wings_face:vertices(Face, We2) > 5],
     We3 = wings_tesselation:quadrangulate(CFS2, We2),
     {_, We4} = cleanup_temp_edges(TempEs, We3),
@@ -1278,6 +1280,7 @@ make_vmap(ReEI0, #we{id=Id1, vp=Vtab1}, #we{id=Id2, vp=Vtab2}) ->
 add_vtab(Vtab, I0, Id, Tree) ->
     Add = fun(N, Pos, {I,Acc}) ->
                   {{IF,V1},P1} = Obj = e3d_kd3:nearest(Pos, Acc),
+                  true = is_list(V1),
                   New = {Id,N},
                   case e3d_vec:dist_sqr(Pos, P1) < ?EPS2 of
                       true  -> {I, e3d_kd3:update(Obj, {IF,[New|V1]}, Acc)};
@@ -1291,7 +1294,8 @@ make_vmap([#{p1:=P10, p2:=P20}=E|R], T0, N0, Acc) ->
     {P2, N2, T2} = vmap(P20, N1, T1),
     make_vmap(R, T2, N2, [E#{p1:=P1,p2:=P2}|Acc]);
 make_vmap([], T, _, Acc) ->
-    OrdD = [{N,{Where,Pos}} || {{N, Where}, Pos} <- lists:sort(e3d_kd3:to_list(T))],
+    OrdD = [{N,{Where,Pos}} || {{N, Where}, Pos} <- lists:sort(e3d_kd3:to_list(T)),
+                               is_integer(N)],
     {array:from_orddict(OrdD), Acc};
 make_vmap([{coplanar, {O1,F1},{O2,F2}}=_CP|_R], _T0, _N0, _Acc) ->
     ?dbg("object:~w face: ~w  object:~w face:~w~n",[O1,F1,O2,F2]),

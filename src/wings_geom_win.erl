@@ -27,9 +27,6 @@
 -include("wings.hrl").
 -import(lists, [all/2,foldl/3,keymember/3,member/2]).
 
-%% elp:ignore W0048 (nowarn_function is intentional for gen_event/5)
--dialyzer({nowarn_function, gen_event/5}).
-
 %%%
 %%% Geometry Graph window.
 %%%
@@ -502,26 +499,6 @@ handle_event(#wx{event=#wxSize{size={W,_}}}, #state{lc=LC}=State) ->
     wxListCtrl:setColumnWidth(LC, 0, TextWidth),
     {noreply, State#state{tw=TextWidth}};
 
-handle_event(#wx{event=#wxList{type=Type, itemIndex=Indx, col=Col}},
-	     #state{lc=LC, name=Name, shown=Shown} = State)
-  when (Col =:= 1) orelse (Indx =:= -1) ->
-    case Type of
-        single -> {noreply, State};
-        all    -> {noreply, State};
-        folder when Indx =:= -1 ->
-            Menus = folder_menu(?NO_FLD),
-            #wxMouseState{x=X,y=Y} = wx_misc:getMouseState(),
-            Cmd = fun(_) -> wings_menu:popup_menu(LC, {X,Y}, objects, Menus) end,
-            wings_wm:psend(Name, {apply, false, Cmd}),
-            {noreply, State};
-        folder ->
-            {shape, Id} = get_id(Indx, Shown),
-            Menus = object_menu(Id),
-            #wxMouseState{x=X,y=Y} = wx_misc:getMouseState(),
-            Cmd = fun(_) -> wings_menu:popup_menu(LC, {X,Y}, objects, Menus) end,
-            wings_wm:psend(Name, {apply, false, Cmd}),
-            {noreply, State}
-    end;
 handle_event(#wx{event=#wxList{type=command_list_end_label_edit, itemIndex=Indx}},
 	     #state{lc=LC, name=Name, shown=Shown, shapes=SS} = State) ->
     NewName = wxListCtrl:getItemText(LC, Indx),
@@ -556,17 +533,6 @@ handle_event(#wx{event=#wxList{type=command_list_begin_drag, itemIndex=Indx}},
     wings_io:set_cursor(pointing_hand),
     wxListCtrl:captureMouse(LC),
     {noreply, State#state{drag=Indx}};
-
-handle_event(#wx{event=#wxList{type=Op, itemIndex=Indx, col=Col}},
-	     #state{name=Name, shown=Shown} = State) ->
-    {shape, Id} = get_id(Indx, Shown),
-    Action = col_name(Col),
-    Apply = fun(St) ->
-                Action(Id, Op, St),
-                wings_wm:psend(geom,need_save)
-            end,
-    wings_wm:psend(Name, {apply, false, Apply}),
-    {noreply, State};
 
 handle_event(#wx{event=#wxTree{type=command_tree_sel_changed, item=Indx}},
 	     #state{name=Name, tree=Tree} = State) ->
@@ -665,6 +631,39 @@ handle_cast(_Req, State) ->
     %% io:format("~p:~p Got unexpected cast ~p~n", [?MODULE,?LINE, _Req]),
     {noreply, State}.
 
+%% A click in the object list, sent by gen_event/4 from handle_sync_event/3.
+%% Which is single, folder or all (single with Shift).
+handle_info({list_click, Type, Indx, Col},
+	     #state{lc=LC, name=Name, shown=Shown} = State)
+  when (Col =:= 1) orelse (Indx =:= -1) ->
+    case Type of
+        single -> {noreply, State};
+        all    -> {noreply, State};
+        folder when Indx =:= -1 ->
+            Menus = folder_menu(?NO_FLD),
+            #wxMouseState{x=X,y=Y} = wx_misc:getMouseState(),
+            Cmd = fun(_) -> wings_menu:popup_menu(LC, {X,Y}, objects, Menus) end,
+            wings_wm:psend(Name, {apply, false, Cmd}),
+            {noreply, State};
+        folder ->
+            {shape, Id} = get_id(Indx, Shown),
+            Menus = object_menu(Id),
+            #wxMouseState{x=X,y=Y} = wx_misc:getMouseState(),
+            Cmd = fun(_) -> wings_menu:popup_menu(LC, {X,Y}, objects, Menus) end,
+            wings_wm:psend(Name, {apply, false, Cmd}),
+            {noreply, State}
+    end;
+handle_info({list_click, Op, Indx, Col},
+	     #state{name=Name, shown=Shown} = State) ->
+    {shape, Id} = get_id(Indx, Shown),
+    Action = col_name(Col),
+    Apply = fun(St) ->
+                Action(Id, Op, St),
+                wings_wm:psend(geom,need_save)
+            end,
+    wings_wm:psend(Name, {apply, false, Apply}),
+    {noreply, State};
+
 handle_info(_Msg, State) ->
     %% io:format("~p:~p Got unexpected info ~p~n", [?MODULE,?LINE, _Msg]),
     {noreply, State}.
@@ -758,10 +757,10 @@ update_shapes(Sorted, #{sel:=Sel, wire:=Wire}, _, LC) ->
 		  {J+1, Act}
 	  end,
     {_, Indx} = wx:foldl(Add, {0, none}, Sorted),
-    case Indx of
-        none ->
+    case is_integer(Indx) of
+        false ->
             ignore;
-        _ ->
+        true ->
             wxListCtrl:setItemState(LC, Indx, 16#FFFF, ?wxLIST_STATE_SELECTED),
             wxListCtrl:ensureVisible(LC, Indx)
     end,
@@ -926,13 +925,13 @@ handle_sync_event(#wx{obj=Obj,event=#wxKey{type=char, keyCode=KC}}, EvObj,
 	_ -> wxEvent:skip(EvObj, [{skip, true}])
     end,
     ok;
-handle_sync_event(#wx{obj=LC, event=Event}=Ev, EvObj, #state{lc=LC, tw=TW, self=Pid}) ->
+handle_sync_event(#wx{obj=LC, event=Event}, EvObj, #state{lc=LC, tw=TW, self=Pid}) ->
     try
 	{ok, Which, Pos} = event_info(Event, LC),
 	%% io:format("~p => ~p ~p~n", [Event, Which, Pos]),
 	Where = calc_position(Pos, TW, LC),
 	Shift = wx_misc:getKeyState(?WXK_SHIFT),
-	gen_event(Which, Shift, Where, Pid, Ev),
+	gen_event(Which, Shift, Where, Pid),
 	case Event of
 	    #wxMouse{} -> wxEvent:skip(EvObj);
 	    _ -> ok
@@ -964,11 +963,11 @@ event_info(#wxMouse{type=left_up, x=X,y=Y}, _) ->
 event_info(#wxMouse{type=right_up, x=X,y=Y}, _LC) ->
     {ok, folder, {X,Y}}.
 
-gen_event(_Which, true, {ItemIndex, Col}, Pid, WX) ->
-    Pid ! WX#wx{event=#wxList{type=all, itemIndex=ItemIndex, col=Col}},
+gen_event(_Which, true, {ItemIndex, Col}, Pid) ->
+    Pid ! {list_click, all, ItemIndex, Col},
     ok;
-gen_event(Which, false, {ItemIndex, Col}, Pid, WX) ->
-    Pid ! WX#wx{event=#wxList{type=Which, itemIndex=ItemIndex, col=Col}},
+gen_event(Which, false, {ItemIndex, Col}, Pid) ->
+    Pid ! {list_click, Which, ItemIndex, Col},
     ok.
 
 calc_position(Pos, TW, LC) ->

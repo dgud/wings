@@ -310,7 +310,7 @@ handle_initial_event(#mousebutton{button=1,state=?SDL_RELEASED}, What, #st{shape
 				 St0#st{sel=Sel}
 			 end;
 		     error ->
-			 Sel = orddict:store(gb_sets:singleton(Elem), Id, Sel0),
+			 Sel = orddict:store(Id, gb_sets:singleton(Elem), Sel0),
 			 St0#st{sel=Sel}
 		 end
 	 end,

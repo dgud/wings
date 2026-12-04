@@ -239,7 +239,7 @@ color(St0) ->
                   {We#we{temp=ColorFun},Flags};
              (_, We, _) when ?IS_LIGHT(We) ->
                   wings_u:error_msg(?__(1,"Select only one light."));
-             (_, _, A) -> A
+             (_, We, A) -> {We,A} 
            end, [], St0),
     Units = [{angle,{0.0,359.9999}},
              {percent,{0.0,1.0}},
@@ -536,6 +536,7 @@ update_fun(infinite, SelColor, #we{light=#light{aim=Aim}}=We) ->
     Vec = e3d_vec:norm_sub(Aim, LightPos),
     Data = [e3d_vec:mul(Vec, 0.2),e3d_vec:mul(Vec, 0.6)],
     #{size:=Len, tris:=Tris} = wings_shapes:tri_sphere(#{subd=>3, scale=>0.08}),
+    true = is_list(Tris),  %% no binary option
     D = fun(RS) ->
 		gl:lineWidth(1.5),
 		gl:pushMatrix(),
@@ -561,6 +562,7 @@ update_fun(point, SelColor, We) ->
     N = length(Data0) * 4,
     Data = lines(Data0),
     #{size:=Len, tris:=Tris} = wings_shapes:tri_sphere(#{subd=>3, scale=>0.08}),
+    true = is_list(Tris),  %% no binary option
     D = fun(RS) ->
 		gl:lineWidth(1.0),
 		wings_shaders:set_uloc(light_color, wings_color:srgb_to_linear(LightCol), RS),
@@ -588,6 +590,7 @@ update_fun(spot, SelColor, #we{light=#light{aim=Aim,spot_angle=Angle}}=We) ->
     Translate = e3d_vec:mul(SpotDir, H),
     Rot = e3d_mat:rotate_s_to_t({0.0,0.0,1.0}, e3d_vec:neg(SpotDir)),
     #{size:=Len, tris:=Tris} = wings_shapes:tri_sphere(#{subd=>3, scale=>0.08}),
+    true = is_list(Tris),  %% no binary option
     CylLines = cylinder_lines(R, 0.08, H, 3),
     N = length(CylLines),
     D = fun(RS) ->

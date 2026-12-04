@@ -558,6 +558,7 @@ pack_source(#{accessor:=#{offset:=0, stride:=Stride}, array:=List}=Source) ->
 make_mesh(#{id:=Id, polys:=Polys}=Geom) ->
     %% ?dbg("~p~n",[Geom]),
     {Type,Mesh0} = lists:foldl(fun pick_mesh/2, {undefined, #e3d_mesh{}}, Polys),
+    true = Type =/= undefined,  %% a geometry has at least one polygon list
     Mesh1 = pick_source(Mesh0#e3d_mesh{type=Type}, Geom),
     {Id,Mesh1}.
 
@@ -805,7 +806,7 @@ build_meshes([#{geom:=Gs, matrix:=MatrixInfo}=Node|Ns],
                         Fs = [Translate(F) || F <- Fs0],
                         merge_mesh(Mesh1#e3d_mesh{fs=Fs}, Mesh0)
                 end,
-    Mesh = lists:foldl(AddGeomFs, undefined, Gs),
+    #e3d_mesh{} = Mesh = lists:foldl(AddGeomFs, undefined, Gs),
     Name = maps:get(name, Node, "unknown"),
     Matrix = lists:foldl(fun make_matrix/2, e3d_mat:identity(), MatrixInfo),
     Obj = #e3d_object{name=Name, obj=Mesh#e3d_mesh{matrix=Matrix}},
@@ -907,6 +908,6 @@ atom_name(Name) ->
         Atom -> Atom
     catch
         error:_ ->
-            Name0 = unicode:characters_to_binary(Name),
+            Name0 = wings_util:unicode_binary(Name),
             binary_to_atom(Name0,latin1)
     end.
