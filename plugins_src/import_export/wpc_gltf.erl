@@ -145,7 +145,7 @@ export_1(Filename, Contents0, Attr) ->
 
     case FileType of
         glb -> %% Pack
-            EncGLTF = jsone:encode(GLTF5, [{float_format, [compact]}]),
+            EncGLTF = iolist_to_binary(json:encode(GLTF5)),
             GLTFSz  = byte_size(EncGLTF),
             GLTFAlignSz = (4-GLTFSz rem 4) rem 4,
             GLTFAlign = list_to_binary(lists:duplicate(GLTFAlignSz, $\s)),
@@ -164,9 +164,8 @@ export_1(Filename, Contents0, Attr) ->
             FileBin = filename:rootname(filename:basename(Filename)) ++ ".bin",
             [Buff] = maps:get(buffers, GLTF5),
             GLTF = GLTF5#{buffers:=[Buff#{uri=>unicode:characters_to_binary(FileBin)}]},
-            EncGLTF = jsone:encode(GLTF, [{indent, 2}, {space, 1},
-                                          {float_format, [compact]}]),
-            ok = file:write_file(Filename, unicode:characters_to_binary(EncGLTF)),
+            EncGLTF = json:format(GLTF, #{indent => 2}),
+            ok = file:write_file(Filename, EncGLTF),
             ok = file:write_file(filename:join(Dir, FileBin), VtxData)
     end.
 
@@ -536,7 +535,7 @@ do_import(File) ->
 
 do_import([JSON|Rest], File) ->
     Dir = filename:dirname(File),
-    GLTF = jsone:decode(JSON, [{object_format, map}, {keys, atom}]),
+    GLTF = json_decode(JSON),
     case maps:get(extensionsRequired, GLTF, []) of
         [] ->
             SceneId = maps:get(scene, GLTF, 0),
@@ -551,6 +550,13 @@ do_import([JSON|Rest], File) ->
         [_|_] ->
             {error, "Unsupported extension required"}
     end.
+
+%% The glTF format has a fixed set of keys, so they are decoded as atoms.
+%% Trailing data (the glb padding) is ignored.
+json_decode(JSON) ->
+    Push = fun(Key, Value, Acc) -> [{binary_to_atom(Key), Value}|Acc] end,
+    {GLTF, ok, _Rest} = json:decode(JSON, ok, #{object_push => Push}),
+    GLTF.
 
 fetch_chunks(<<Len:32/little, "JSON", Rest/binary>>) ->
     PadSz = (4-Len rem 4) rem 4,

@@ -1055,7 +1055,13 @@ read_x3djson_content(Bin_0) ->
             read_x3djson_content_1(Bin_0)
     end.
 read_x3djson_content_1(C) ->
-    {ok, x3djson_0(json_data(jsone:decode(C, [{object_format,tuple}])))}.
+    {ok, x3djson_0(json_data(json_decode(C)))}.
+
+%% Objects are decoded as {[{Key,Value}]}, keeping the order of the file.
+json_decode(Bin) ->
+    Finish = fun(Acc, Old) -> {{lists:reverse(Acc)}, Old} end,
+    {Term, ok, _Rest} = json:decode(Bin, ok, #{object_finish => Finish}),
+    Term.
 
 x3djson_0({a,[{o,[{Tag,{o,{a,C}}}]}|_]}) when is_list(C) ->
     x3djson_0_1(Tag, C);
