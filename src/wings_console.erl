@@ -17,8 +17,7 @@
 -export([start_link/1,init/2,get_pid/0,stop/0,stop/1,
 	 setopts/1,getopts/1]).
 
-%% Also duplicates as event_handler/logger_handler for process crashes
--export([init/1, handle_event/2, handle_info/2]).
+%% logger handler for process crashes
 -export([log/2]).
 
 %% Wings window
@@ -36,45 +35,6 @@
 
 %% Internal exports
 -export([do_code_change/3]).
-
-%% Slim Event handler for error logging and forwarding events to wings process.
-init(_Type) ->
-    {ok, #{state=>normal}}.
-
-handle_event({info_report,_,{_,progress,_}}, St) ->
-    {ok, St};
-handle_event(_, #{state:=shutdown}=St) ->
-    {ok, St};
-handle_event({error_report,_GL,{_,supervisor_report,Report}}, #{state:=normal}=St) ->
-    Reason = proplists:get_value(reason, Report),
-    Context = proplists:get_value(errorContext, Report),
-    if Reason =:= shutdown  -> {ok, #{state=>shutdown}};
-       Reason =:= normal    -> {ok, #{state=>shutdown}};
-       Context =:= shutdown -> {ok, #{state=>shutdown}};
-       Context =:= child_terminated -> {ok, #{state=>shutdown}};
-       true ->
-            Off = proplists:get_value(offender, Report),
-            case proplists:get_value(restart_type, Off) of
-                permanent ->
-                    log_error(Off, Reason, St);
-                _Other ->
-                    Pid = proplists:get_value(pid, Off),
-                    wings ! {'EXIT', Pid, Reason},
-                    log_error(Off, Reason, St)
-            end
-    end;
-handle_event({error_report,_GL,{_Pid,crash_report,[Report,[]]}}, #{state:=normal}=St) ->
-    Error = proplists:get_value(error_info, Report),
-    log_error(Report, Error, St);
-handle_event({error_report,_GL,{Pid,crash_report,Report}}, #{state:=normal}=St) ->
-    log_error(Pid, Report, St),
-    {ok, St#{error=>Pid}};
-handle_event({_Type, _GL, _Msg}, State) ->
-    %% io:format("~p:~p:~p ~p ~p~n", [?MODULE, ?LINE, State, _Msg, Type]),
-    {ok, State}.
-
-handle_info(_, State)  ->
-    {ok, State}.
 
 log_error(_Off, _, #{error:=_} = St) ->
     %% Already wrote one crash dump
@@ -97,8 +57,6 @@ log_error(Off, Reason, St) ->
     try wings_wm:psend(geom, {crash_in_other_window,LogName}) catch _:_ -> ok end,
     {ok, St#{error=>Pid}}.
 
-who(Pid) when is_pid(Pid) ->
-    {Pid, Pid};
 who([_|_]=PL) ->
     Pid = proplists:get_value(pid, PL),
     Id  = proplists:get_value(id, PL, undefined),
@@ -151,24 +109,13 @@ start_link(Env) ->
 
 init(Env, GroupLeader) ->
     process_flag(trap_exit, true),
-    {_,_,VsnStr} = lists:keyfind(kernel, 1, application:loaded_applications()),
-    case string:to_float(VsnStr) of
-        {Vsn, _} when Vsn > 6.0 ->  %% Be backwards compatible
-            logger:set_primary_config(level, warning),
-            logger:remove_handler(default),
-            logger:add_handler(wings_logger, ?MODULE, #{}),
-            logger:update_formatter_config(wings_logger, single_line, false),
-            logger:update_formatter_config(wings_logger, depth, 20),
-            logger:update_formatter_config(wings_logger, max_size, 500),
-            logger:set_handler_config(wings_logger, config, #{});
-            %% case logger:get_handler_config(wings_logger) of
-            %%     {error, _} -> ok;
-            %%     {ok,Config} ->
-            %%         logger:set_handler_config(wings_logger, maps:remove(error, Config))
-            %% end;
-        _ ->
-            error_logger:add_report_handler(?MODULE)
-    end,
+    logger:set_primary_config(level, warning),
+    logger:remove_handler(default),
+    logger:add_handler(wings_logger, ?MODULE, #{}),
+    logger:update_formatter_config(wings_logger, single_line, false),
+    logger:update_formatter_config(wings_logger, depth, 20),
+    logger:update_formatter_config(wings_logger, max_size, 500),
+    logger:set_handler_config(wings_logger, config, #{}),
     try register(?SERVER_NAME, self()) of
         true ->
             wx:set_env(Env),
@@ -284,7 +231,6 @@ server_loop(#state{gmon=Gmon, win=Win}=State) ->
 	{wings_console_request,From,ReplyAs,{stop,Reason}} when is_pid(From) ->
 	    Win =:= undefined orelse wxFrame:destroy(Win),
 	    wings_console_reply(From, ReplyAs, State#state.group_leader),
-            error_logger:delete_report_handler(?MODULE),
 	    exit(Reason);
 	{wings_console_request,From,ReplyAs,code_change} when is_pid(From) ->
 	    %% Code change exit point from old module
@@ -295,14 +241,12 @@ server_loop(#state{gmon=Gmon, win=Win}=State) ->
 	    server_loop(NewState);
 	{'DOWN',Gmon,_,_,Reason} ->
 	    %% Group leader is down - die
-            error_logger:delete_report_handler(?MODULE),
 	    exit(Reason);
 	#wx{} = WxEvent ->
 	    NewState = wings_console_event(State, WxEvent),
 	    server_loop(NewState);
 	{'EXIT', _, _} ->
 	    %% Wings main process down die
-            error_logger:delete_report_handler(?MODULE),
 	    exit(shutdown);
 	Unknown ->
 	    io:format(?MODULE_STRING++?STR(server_loop,1,":~w Received unknown: ~p~n"),

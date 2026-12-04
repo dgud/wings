@@ -8,10 +8,6 @@ enabled = false
 [linters.W0042]
 enabled = false
 
-# W0053: error logger is deprecated
-[linters.W0053]
-enabled = false
-
 # W0054: Allow nowarn deprecated function
 [linters.W0054]
 enabled = false
