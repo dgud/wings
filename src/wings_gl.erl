@@ -14,13 +14,11 @@
 -module(wings_gl).
 -export([init/1, window/4, attributes/0,
          setCurrent/2, setCurrent/3,
-         wxGLCanvas_new/3, %% new wx api variants
 	 is_ext/1,is_ext/2,
 	 error_string/1]).
 
 %% GLSL exports
--export([support_shaders/0,
-         use_prog/1,
+-export([use_prog/1,
 	 uloc/2, set_uloc/3,
 	 compile/2, link_prog/1, link_prog/2]).
 
@@ -28,22 +26,13 @@
 -export([have_fbo/0, setup_fbo/2, delete_fbo/1]).
 
 %% GL wrappers
--export([
-	 triangulate/2, deleteTextures/1,
-	 bindFramebuffer/2,
-	 drawElements/4
-	]).
+-export([drawElements/4]).
 
 %% Debugging.
 -export([check_error/2, init_extensions/0]).
 
 -define(NEED_OPENGL, 1).
 -include("wings.hrl").
-
--ifndef(WX_GL_SAMPLE_BUFFERS).     %% New in wxWidgets-3.0
--define(WX_GL_SAMPLE_BUFFERS,17).  %% 1 for multisampling support (antialiasing)
--define(WX_GL_SAMPLES,18).         %% 4 for 2x2 antialiasing supersampling on most graphics cards
--endif.
 
 init(Parent) ->
     check_for_msaa(),
@@ -82,10 +71,10 @@ attributes() ->
 window(Parent, Context0, Connect, Show) ->
     Style = ?wxFULL_REPAINT_ON_RESIZE bor ?wxWANTS_CHARS bor wings_frame:get_border(),
     Flags = [attributes(), {style, Style}],
-    GL = wxGLCanvas_new(Parent, Context0, Flags),
+    GL = wxGLCanvas:new(Parent, Flags),
     case Context0 of
         undefined ->
-            Context = wxGLContext_new(GL),
+            Context = wxGLContext:new(GL),
             %% If top gl window, store context and canvas
             ?SET(gl_canvas, GL),
             ?SET(gl_context, Context);
@@ -135,8 +124,7 @@ connect_events(Canvas, Context) ->
     end,
 
     wxWindow:connect(Canvas, size),
-    try wxWindow:connect(Canvas, mouse_capture_lost)
-    catch _:_ -> ok end, %% Not available in old wx's.
+    wxWindow:connect(Canvas, mouse_capture_lost),
 
     setup_std_events(Canvas),
     wxWindow:setFocus(Canvas), %% Get keyboard focus
@@ -160,17 +148,8 @@ setup_std_events(Canvas) ->
     wxWindow:connect(Canvas, left_dclick),
     wxWindow:connect(Canvas, right_up),
     wxWindow:connect(Canvas, right_down),
-    case code:is_loaded(wxMouseEvent) of
-        false -> code:load_file(wxMouseEvent);
-        _ -> ok
-    end,
-    case erlang:function_exported(wxMouseEvent, getWheelAxis, 1) of
-        true ->
-            wxWindow:connect(Canvas, mousewheel,
-                             [{callback, fun wings_io_wx:scroll_event/2}]);
-        false ->
-            wxWindow:connect(Canvas, mousewheel)
-    end,
+    wxWindow:connect(Canvas, mousewheel,
+                     [{callback, fun wings_io_wx:scroll_event/2}]),
     %% wxWindow:connect(Canvas, char_hook, []),
     wxWindow:connect(Canvas, key_down, [{callback, fun key_callback_win32/2}]),
     wxWindow:connect(Canvas, key_up), %% Normally suppressed
@@ -197,55 +176,27 @@ forward_key(#wxKey{metaDown=true}) -> true;
 forward_key(#wxKey{shiftDown=true, keyCode=?WXK_SHIFT}) -> true;
 forward_key(_) -> false.
 
-new_gl_api() ->
-    wings_u:is_exported(wxGLCanvas, setCurrent, 2).
-
 setCurrent(GL, Context) ->
     setCurrent(GL, Context, false).
 setCurrent(GL, Context0, Recreate0) ->
-    SetCurrent = wings_u:id(setCurrent),
-    CreateSurface = wings_u:id(createSurface),
     Recreate = case os:type() of
                    {unix, darwin} -> false;
                    {unix, _} -> Recreate0;
                    {win32, _} -> false
                end,
-
-    case new_gl_api() of
-        false -> wxGLCanvas:SetCurrent(GL);
-        true when not Recreate ->
-            true = wxGLCanvas:SetCurrent(GL,Context0);
-        true when Recreate ->
+    case Recreate of
+        false ->
+            true = wxGLCanvas:setCurrent(GL,Context0);
+        true ->
             try  %% EGL surface needs to recreated after reparent
-                true = wxGLCanvas:CreateSurface(GL),
+                true = wxGLCanvas:createSurface(GL),
                 Context = wxGLContext:new(GL, [{other, Context0}]),
                 ?SET(gl_context, Context),
-                true = wxGLCanvas:SetCurrent(GL,Context)
+                true = wxGLCanvas:setCurrent(GL,Context)
             catch _:_Reason:_ST ->
                     %% ?dbg("ERROR: ~p in ~p~n", [_Reason, _ST]),
-                    true = wxGLCanvas:SetCurrent(GL,Context0)
+                    true = wxGLCanvas:setCurrent(GL,Context0)
             end
-    end.
-
-wxGLCanvas_new(Parent, undefined, Ps) ->
-    wxGLCanvas:new(Parent, Ps);
-wxGLCanvas_new(Parent, Context, Ps) ->
-    New = wings_u:id(new),
-    case new_gl_api() of
-        false ->
-            wxGLCanvas:New(Parent, Context, Ps);
-        true ->
-            wxGLCanvas:New(Parent, Ps)
-    end.
-
-wxGLContext_new(Canvas) ->
-    Context = wings_u:id(wxGLContext),
-    GetContext = wings_u:id(getContext),
-    case new_gl_api() of
-        false ->
-            wxGLCanvas:GetContext(Canvas);
-        true ->
-            Context:new(Canvas)
     end.
 
 %%%
@@ -334,9 +285,6 @@ check_error(_Mod, _Line) ->
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%% Shader compilation
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-support_shaders() ->
-    true. %% Required in 2.0
 
 use_prog(Prog) when is_integer(Prog) ->
     gl:useProgram(Prog).
@@ -501,15 +449,15 @@ delete_fbo(List) ->
 			     ?GL_COLOR_ATTACHMENT0_EXT,
 			     ?GL_TEXTURE_2D,0,0),
     Textures = [Col || {color, Col} <- List],
-    deleteTextures(Textures),
+    gl:deleteTextures(Textures),
     gl:framebufferRenderbuffer(?GL_FRAMEBUFFER_EXT,
 				?GL_DEPTH_ATTACHMENT_EXT,
 				?GL_RENDERBUFFER_EXT, 0),
     Depth = [D || {depth, D} <- List],
-    deleteRenderbuffers(Depth),
+    gl:deleteRenderbuffers(Depth),
     gl:bindFramebuffer(?GL_FRAMEBUFFER_EXT, 0),
     FB = [F || {framebuffer, F} <- List],
-    deleteFramebuffers(FB).
+    gl:deleteFramebuffers(FB).
 
 check_fbo_status(FB) ->
     case gl:checkFramebufferStatus(?GL_FRAMEBUFFER_EXT) of
@@ -538,23 +486,7 @@ check_fbo_status(FB) ->
 	    false
     end.
 
-%%%%%%%%%%%%% Wrappers for functions that differs between wx and esdl
-
-bindFramebuffer(W, Fbo) ->
-    gl:bindFramebuffer(W,Fbo).
-
-triangulate(Normal, Pos0) ->
-    wings_glu_tess:triangulate(Normal, Pos0).
-
-
-deleteTextures(List) ->
-    gl:deleteTextures(List).
-
-deleteRenderbuffers(List) ->
-    gl:deleteRenderbuffers(List).
-
-deleteFramebuffers(List) ->
-    gl:deleteFramebuffers(List).
+%%%%%%%%%%%%% Wrappers
 
 %% This is a bug in wx it should take a list as argument
 drawElements(O,L,T = ?GL_UNSIGNED_INT,What) when is_list(What) ->

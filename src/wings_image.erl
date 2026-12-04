@@ -304,7 +304,7 @@ handle_call({delete,Id}, _From, #ist{images=Images0}=S) ->
     delete_normal(Id),
     #img{partof=Combs} = gb_trees:get(Id, Images0),
     Ids = [erase(Comb)|| Comb <- [Id|Combs]],
-    wings_gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
+    gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
     Images = gb_trees:delete(Id, Images0),
     {reply, ok, S#ist{images=remove_all_combs(Combs, Images)}};
 handle_call({delete_older,Id}, _From, #ist{images=Images0}=S) ->
@@ -367,7 +367,7 @@ init_texture_0(Image) ->
             [TxId] = gl:genTextures(1),
             case init_texture_1(Image, TxId) of
                 {error,_}=Error ->
-                    wings_gl:deleteTextures([TxId]),
+                    gl:deleteTextures([TxId]),
                     Error;
                 Other ->
                     Other
@@ -420,7 +420,7 @@ do_update(Id, In = #e3d_image{name=NewName}, #ist{images=Images0}=S) ->
     #img{e3d=Im0, partof=Combs} = Image = gb_trees:get(Id, Images0),
     %% Cleanup combined textures and recreate (later) on the fly (can be optimized)
     Ids = [erase(Comb)|| Comb <- Combs],
-    wings_gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
+    gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
     Images1 = remove_all_combs(Combs, Images0),
 
     #e3d_image{filename=File,name=OldName} = Im0,
@@ -689,7 +689,7 @@ delete_older_1([{_,#img{hidden=true}}=Im|T], Limit) ->
 delete_older_1([{Id,#img{partof=Combs}}|T], Limit) when Id < Limit ->
     delete_normal(Id),
     Ids = [erase(Comb)|| Comb <- [Id|Combs]],
-    wings_gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
+    gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
     delete_older_1(T, Limit);
 delete_older_1(Images, _) -> Images.
 
@@ -700,7 +700,7 @@ delete_from_1([{Id,_}=Im|T], Limit, Acc) when Id < Limit ->
 delete_from_1([{Id,#img{partof=Combs}}|T], Limit, Acc) ->
     delete_normal(Id),
     Ids = [erase(Comb)|| Comb <- [Id|Combs]],
-    wings_gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
+    gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
     delete_from_1(T, Limit, Acc);
 delete_from_1([], _, Acc) -> reverse(Acc).
 
@@ -709,7 +709,7 @@ delete_normal(Id) ->
     case erase({Id,normal}) of
 	undefined -> ok;
 	TxId -> ok;
-	Bid ->  wings_gl:deleteTextures([Bid])
+	Bid ->  gl:deleteTextures([Bid])
     end.
 
 make_unique(Name, Images0) ->

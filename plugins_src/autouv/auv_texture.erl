@@ -1715,7 +1715,7 @@ shaders() ->
     end.
 
 have_shaders() ->
-    wings_gl:support_shaders() andalso wings_gl:is_ext('GL_EXT_framebuffer_object').
+    wings_gl:is_ext('GL_EXT_framebuffer_object').
 
 load_shaders_cfg() ->
     Path  = filename:dirname(code:which(?MODULE)),
