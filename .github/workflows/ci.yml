@@ -181,7 +181,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: OpenCL
-          key: opencl-win-arm64-${{ env.OPENCL_SDK_TAG }}
+          # l2: lib/OpenCL.lib is kept next to the lib/x64 copy
+          key: opencl-win-arm64-l2-${{ env.OPENCL_SDK_TAG }}
 
       - name: Build OpenCL SDK
         if: steps.opencl-cache.outputs.cache-hit != 'true'
@@ -199,10 +200,12 @@ jobs:
             -DOPENCL_SDK_BUILD_UTILITY_LIBRARIES=OFF -DOPENCL_SDK_BUILD_CLINFO=OFF || exit /b 1
           cmake --build ocl-build || exit /b 1
           cmake --install ocl-build --prefix "%CD%\OpenCL" || exit /b 1
-          rem cl's c_src/Makefile links $(OPENCL_DIR)/lib/x64/OpenCL.lib for any
-          rem 64-bit Windows; its WIN_X64 define (64-bit size_t) also holds on ARM64.
+          rem cl's c_src/Makefile links lib/OpenCL.lib on ARM64. Older cl
+          rem versions link $(OPENCL_DIR)/lib/x64/OpenCL.lib for any 64-bit
+          rem Windows, so keep a copy there until cl master has the fix.
+          rem Its WIN_X64 define (64-bit size_t) also holds on ARM64.
           mkdir OpenCL\lib\x64
-          move OpenCL\lib\OpenCL.lib OpenCL\lib\x64\OpenCL.lib || exit /b 1
+          copy OpenCL\lib\OpenCL.lib OpenCL\lib\x64\OpenCL.lib || exit /b 1
           dumpbin /headers OpenCL\lib\x64\OpenCL.lib | findstr /C:"machine (ARM64)" || exit /b 1
 
       - uses: actions/upload-artifact@v7
@@ -210,6 +213,7 @@ jobs:
           name: opencl_win_arm64
           path: |
             OpenCL/include
+            OpenCL/lib/OpenCL.lib
             OpenCL/lib/x64/OpenCL.lib
           if-no-files-found: error
 
