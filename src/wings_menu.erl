@@ -255,15 +255,16 @@ do_setup_dialog(TopParent, Entries0, Magnet, ScreenPos) ->
     #{overlay=>Overlay, frame=>Frame, panel=>Panel, entries=>Entries, colors=>Cols}.
 
 get_toplevel(Win) ->
-    Parent = try wxWindow:isTopLevel(Win) of
-                 true  -> wx:null();
-                 false -> wxWindow:getParent(Win)
-             catch _:_ ->
-                     no_exists
-             end,
-    case wx:is_null(Parent) of
+    try wxWindow:isTopLevel(Win) of
         true -> Win;
-        false -> get_toplevel(Parent)
+        false ->
+            Parent = wxWindow:getParent(Win),
+            case wx:is_null(Parent) of
+                true -> Win;
+                false -> get_toplevel(Parent)
+            end
+    catch _:_ ->  %% The window no longer exists
+            Win
     end.
 
 show_menu_frame(none, Frame, _Focus) ->
@@ -344,7 +345,6 @@ make_overlay(Parent, ScreenPos) ->
                      {_, linux} -> ?wxSTAY_ON_TOP;  %% Hmm needed for some reason
                      _ -> ?wxFRAME_FLOAT_ON_PARENT
                  end,
-    Flags = ?wxFRAME_TOOL_WINDOW bor FrameFlags bor ?wxFRAME_NO_TASKBAR,
     Frame = wxFrame:new(OL, -1, "", [{style, FrameFlags}]),
 
     {OL, Frame, fun() -> wxWindow:setFocus(Panel) end}.
@@ -484,7 +484,7 @@ mouse_button(#wxMouse{type=What, controlDown = Ctrl, altDown = Alt, metaDown = M
                 _ -> What
             end;
         2 ->
-            case {What,(Ctrl or Meta)} of
+            case {What,(Ctrl orelse Meta)} of
                 {right_up,true} -> middle_up;
                 _ -> What
             end;
@@ -970,11 +970,9 @@ setup_hotkey(MI, Cmd) ->
 	false ->
 	    try wxMenuItem:getText(MI) of
 		Old ->
-		    case string:chr(Old, $\t) of
-			0 -> Cmd; %% Old string have no hotkey
-			Idx ->
-			    HotKeyStr = string:substr(Old, Idx),
-			    string:concat(Cmd, HotKeyStr)
+		    case string:find(Old, "\t") of
+			nomatch -> Cmd; %% Old string have no hotkey
+			HotKeyStr -> Cmd ++ HotKeyStr  %% HotKeyStr starts with the tab
 		    end
 	    catch _:Reason ->
 		    io:format("~p:~p GetTextFailed ~p ~p~n",[?MODULE,?LINE, MI, Reason]),

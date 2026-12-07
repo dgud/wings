@@ -50,7 +50,7 @@ do_spawn(Env, Flags0) ->
     Flags = [{fullsweep_after,16384},{min_heap_size,32*1204}|Flags1],
     {ok, proc_lib:start_link(?MODULE, init, [Env], infinity, Flags)}.
 
--spec init(term()) -> no_return().
+-spec init(wx:wx_env()) -> no_return().
 init(Env) ->
     process_flag(trap_exit, true),
     register(wings, self()),
@@ -173,7 +173,7 @@ have_fbo() ->
 		  "object extension.")
     end.
 
--spec fatal(any(),any()) -> no_return().
+-spec fatal(io:format(),list()) -> no_return().
 fatal(Format, Args) ->
     fatal(io_lib:format(Format, Args)).
 
@@ -1188,7 +1188,7 @@ crash_dialog(LogName) ->
                    Dialog
 	   end,
     try
-        true = is_process_alive(whereis(wings_frame)),
+        true = is_pid(whereis(wings_frame)),
         Parent = ?GET(top_frame),
         Dialog = Show(Parent),
         wxDialog:destroy(Dialog)

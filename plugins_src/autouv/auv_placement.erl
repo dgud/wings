@@ -160,7 +160,7 @@ rotate_area(Vs, #we{vp=Orig}=We) ->
     Fs = wings_we:visible(We),
     [{_,Eds3}|_] = group_edge_loops(Fs,We),
     Eds4 = make_convex(reverse(Eds3), [], VTab),
-    [#be{vs=LV1,ve=LV2,dist=_Dist}|_] = lists:reverse(lists:keysort(5, Eds4)),
+    #be{vs=LV1,ve=LV2,dist=_Dist} = lists:last(lists:keysort(5, Eds4)),
     LV1P = array:get(LV1, VTab),
     LV2P = array:get(LV2, VTab),
     O1 = array:get(LV1, Orig),

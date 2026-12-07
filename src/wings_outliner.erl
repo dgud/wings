@@ -26,7 +26,6 @@
 -include_lib("wings/e3d/e3d_image.hrl").
 -import(lists, [keydelete/3,reverse/1]).
 
--dialyzer({nowarn_function, fake_enter_window/2}).
 
 %%%
 %%% Outliner window.
@@ -538,10 +537,10 @@ handle_event(#wx{event=#wxMouse{type=motion, x=X,y=Y}} = _Ev,
        0 < Y, Y < MaxY -> {noreply, State#state{drag={Obj,0}}};
        true -> {noreply, State#state{drag=scroll_window(Y, TC, Drag)}}
     end;
-handle_event(#wx{event=#wxFocus{}}=Ev, #state{top=Obj} = State) ->
-    %% Windows sets focus to the tree each time it is updated
-    %% fake a enter_window event
-    wings_frame ! fake_enter_window(Ev, Obj),
+handle_event(#wx{event=#wxFocus{}}, #state{top=Obj} = State) ->
+    %% Windows sets focus to the tree each time it is updated:
+    %% make wings_frame treat it as an enter_window event
+    wings_frame ! {enter_window, Obj},
     {noreply, State};
 handle_event(#wx{event=#wxDropFiles{}}=Ev, State) ->
     %% Let wings deal with this
@@ -601,13 +600,10 @@ terminate(_Reason, #state{}) ->
     normal.
 
 %%%%%%%%%%%%%%%%%%%%%%
-fake_enter_window(Ev, Obj) ->
-    Ev#wx{event=#wxMouse{type=enter_window}, userData={win, Obj}}.
-
 make_tree(Parent, #{bg:=BG, text:=FG}, IL) ->
     TreeStyle = ?wxTR_EDIT_LABELS bor ?wxTR_HIDE_ROOT bor ?wxTR_HAS_BUTTONS
 	bor ?wxTR_LINES_AT_ROOT bor ?wxTR_NO_LINES bor wings_frame:get_border(),
-    TC = set_pid(wxTreeCtrl:new(Parent, [{style, TreeStyle}]), self()),
+    TC = wx_object:set_pid(wxTreeCtrl:new(Parent, [{style, TreeStyle}]), self()),
     wxTreeCtrl:setBackgroundColour(TC, BG),
     wxTreeCtrl:setForegroundColour(TC, FG),
     wxTreeCtrl:setImageList(TC, IL),
@@ -830,10 +826,6 @@ mat_bitmap_masked(<<R:8,_G:8,_B:8,RGB/binary>>, {Rc,Gc,Bc}=Col, Acc) ->
     B0 = min(trunc(Mul*Bc*16), 255),
     mat_bitmap_masked(RGB, Col, <<Acc/binary,R0:8,G0:8,B0:8>>);
 mat_bitmap_masked(<<>>, _, Acc) -> Acc.
-
-%% missing wx_object function
-set_pid({wx_ref, Ref, Type, []}, Pid) when is_pid(Pid) ->
-    {wx_ref, Ref, Type, Pid}.
 
 %%%%%%%%%%%
 make_menus(0, Pos, #state{tc=TC}) ->

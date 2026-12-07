@@ -15,7 +15,7 @@
 
 -module(wings_util).
 -export([share/1,share/3,make_vector/1,
-	 rel2fam/1,
+	 rel2fam/1,unicode_binary/1,unicode_list/1,unicode_nfc_binary/1,
 	 format/2,
 	 key_format/2,
 	 cap/1,upper/1,stringify/1,quote/1,
@@ -25,7 +25,7 @@
 	 array_keys/1,array_smallest_key/1,array_greatest_key/1,
 	 array_is_empty/1,array_entries/1,
 	 mapsfind/3,
-	 wxequal/2, wxset_pid/2, min_wx/1,
+	 min_wx/1,
 	 nice_float/1,nice_vector/1,nice_abs_vector/1,
 	 nonzero/1,
 	 string_to_float/1,
@@ -38,9 +38,8 @@
 -define(NEED_OPENGL, 1).
 -define(NEED_ESDL, 1).
 -include("wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
--import(lists, [foldl/3,reverse/1,member/2,last/1]).
+-import(lists, [foldl/3,reverse/1,member/2]).
 
 share(X, X, X) -> {X,X,X};
 share(X, X, Z) -> {X,X,Z};
@@ -98,6 +97,37 @@ key_format(Key, Msg) ->
 format(Format, Args) ->
     format_1(Format, Args, []).
 
+-doc """
+Same as `unicode:characters_to_binary/1`, but crashes on invalid or
+incomplete input instead of returning an error tuple.
+""".
+-spec unicode_binary(unicode:chardata()) -> unicode:unicode_binary().
+unicode_binary(Chars) ->
+    case unicode:characters_to_binary(Chars) of
+        Bin when is_binary(Bin) -> Bin
+    end.
+
+-doc """
+Same as `unicode:characters_to_list/1`, but crashes on invalid or
+incomplete input instead of returning an error tuple.
+""".
+-spec unicode_list(unicode:chardata()) -> string().
+unicode_list(Chars) ->
+    case unicode:characters_to_list(Chars) of
+        Str when is_list(Str) -> Str
+    end.
+
+-doc """
+Same as `unicode:characters_to_nfc_binary/1`, but crashes on invalid
+input instead of returning an error tuple.
+""".
+-spec unicode_nfc_binary(unicode:chardata()) -> unicode:unicode_binary().
+unicode_nfc_binary(Chars) ->
+    case unicode:characters_to_nfc_binary(Chars) of
+        Bin when is_binary(Bin) -> Bin
+    end.
+
+-spec rel2fam([{K, V}]) -> [{K, [V]}].
 rel2fam(Rel) ->
     sofs:to_external(sofs:relation_to_family(sofs:relation(Rel))).
 
@@ -251,7 +281,7 @@ make_float4(Str) ->
     WithDot = case string:tokens(Str, "eE") of
 		  [Pre,Post] -> Pre ++ ".0e" ++ Post;
 		  [Other] -> Other ++ ".0";
-		  Other -> Other
+		  _ -> Str  %% no or several exponents: list_to_float/1 fails
 	      end,
     list_to_float(WithDot).
 
@@ -266,12 +296,6 @@ mapsfind(Value, Key, [H|T]) ->
     end;
 mapsfind(_, _, []) -> false.
 
-
-%% Missing wx funcs
--record(wx_ref, {ref, type, state}).
-wxequal(#wx_ref{ref=Ref1}, #wx_ref{ref=Ref2}) -> Ref1 =:= Ref2.
-wxset_pid(#wx_ref{}=R, Pid) when is_pid(Pid) ->
-    R#wx_ref{state=Pid}.
 
 min_wx({_,_}=Ver) ->
     case get(wx_version) of
@@ -300,10 +324,11 @@ unique_name(Name, Names) ->
 
 unique_name_1([C|Cs], Names) when $0 =< C, C =< $9, Cs /= [] ->
     unique_name_1(Cs, Names);
-unique_name_1(Name, Names0) ->
-    Base0 = [First|_] = reverse(Name),
+unique_name_1(RevName, Names0) ->
+    Base0 = reverse(RevName),
+    [First|_] = Base0,
     Names = [N || N <- Names0, hd(N) =:= First],
-    Base = case member($\s, Base0) andalso last(Base0) =/= $\s of
+    Base = case member($\s, Base0) andalso hd(RevName) =/= $\s of
 	       true -> Base0 ++ " ";
 	       false -> Base0
 	   end,
@@ -328,7 +353,8 @@ profile_start(fprof) ->
     ok;
 profile_start(eprof) ->
     eprof:start(),
-    profiling = eprof:start_profiling([whereis(wings), self(), whereis(wings_image)]),
+    %% eprof looks up registered names itself and skips unregistered ones
+    profiling = eprof:start_profiling([wings, self(), wings_image]),
     ok.
 
 profile_stop(fprof) ->
@@ -386,7 +412,7 @@ is_name_masked_0(Name,Mask,[H|[]]=_MaskPos) ->  % *text with only one wildcard
         Mask1=string:sub_string(Mask,H+1),
         MPos=string:rstr(Name,Mask1),
         Mlen0=string:len(Mask1),
-        (string:str(Name,Mask0)=:=1) and ((string:len(Name)-MPos)=:=(Mlen0-1))
+        (string:str(Name,Mask0)=:=1) andalso ((string:len(Name)-MPos)=:=(Mlen0-1))
     end;
 is_name_masked_0(Name,Mask,[H|[H0|_T0]=_T]=_MaskPos) ->  % *text with more than one wildcard
     case H of
@@ -420,7 +446,7 @@ format_1("~s"++F, [S0|Args], Acc) ->
 	    is_list(S0) -> S0;
 	    true -> 
 		io:format("Bad string formatter for ~p in ~p~n", 
-			  [S0, lists:flatten(reverse(Acc) ++ F)]),
+			  [S0, lists:flatten(lists:reverse(Acc, F))]),
 		error(badarg)
 	end,
     format_1(F, Args, [S|Acc]);

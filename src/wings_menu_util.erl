@@ -189,7 +189,7 @@ magnet_scale_rot_fun(Vec, Point) ->
                 x ->  {{1.0,0.0,0.0},{0.0,0.0,0.0}};
                 y ->  {{0.0,1.0,0.0},{0.0,0.0,0.0}};
                 z ->  {{0.0,0.0,1.0},{0.0,0.0,0.0}};
-                _Other -> {_Other,{0.0,0.0,0.0}}
+                Other -> {Other,{0.0,0.0,0.0}}
             end,
             MagFlags = magnet_props(Vec1, Ns),
             wings_menu:build_command({'ASK',{[],[Point1,Vec1],MagFlags}}, Ns);

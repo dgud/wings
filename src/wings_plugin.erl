@@ -362,6 +362,7 @@ install_beam(Name) ->
     end.
 
 erl_tar() -> %% Fool dialyzer the spec is wrong for erl_tar:table() in 20.0-20.2
+    %% elp:ignore W0055 (on purpose, to fool dialyzer)
     list_to_atom("erl_tar"). 
 
 install_tar(Name) ->
@@ -655,20 +656,20 @@ plugin_menu_info_1(Cmds0) ->
     case Cmds of
 	[{Root,SubCmds0}] ->
 	    SubCmds = [wings_util:stringify(C) || C <- SubCmds0],
-	    Str = string:join(SubCmds, ", "),
+	    Str = lists:flatten(lists:join(", ", SubCmds)),
 	    {label,plugin_root_menu(Root)++Str};
 	_ ->
 	    plugin_menu_info_2(Cmds0)
     end.
 
 plugin_menu_info_2(Cmds) ->
-    R0 = sofs:from_external(Cmds, [{root,command}]),
+    R0 = sofs:relation(Cmds, [{root,command}]),
     R1 = sofs:converse(R0),
     R2 = sofs:relation_to_family(R1),
     R = sofs:to_external(R2),
     case R of
 	[{Cmd,Modes}] ->
-	    {label,string:join([atom_to_list(M) || M <- Modes], ", ") ++ ": " ++
+	    {label,lists:flatten(lists:join(", ", [atom_to_list(M) || M <- Modes])) ++ ": " ++
 	     wings_util:stringify(Cmd)};
 	_ ->
 	    plugin_menu_info_3(Cmds)
@@ -679,7 +680,7 @@ plugin_menu_info_3(Cmds0) ->
 	       {Mode,C} <- Cmds0],
     Str = case Cmds of
 	      [] -> ?__(1,"(The Plug-In Manager was unable to find more information)");
-	      _ -> string:join(Cmds, "; ")
+	      _ -> lists:flatten(lists:join("; ", Cmds))
 	  end,
     {label,Str}.
 

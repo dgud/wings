@@ -53,7 +53,6 @@ connect(Ctrl, What, Opts) ->
 -record(state,
 	{this, bitmap, brush, static,
 	 current, def, dialog, id=1,
-	 bg,
 	 handlers=[]  %% Listeners or callbacks
 	}).
 
@@ -111,8 +110,8 @@ handle_info({color_changed, RGB}, #state{id=Id} = State) ->
     [apply_callback(H, Col, Id, true) || H <- Handlers],
     {noreply, Updated};
 
-handle_info(_Msg, State) ->
-    io:format("~p:~p: Unexpected message: ~p~n", [?MODULE, ?LINE, _Msg]),
+handle_info(Msg, State) ->
+    io:format("~p:~p: Unexpected message: ~p~n", [?MODULE, ?LINE, Msg]),
     {noreply, State}.
 
 terminate(_Reason, #state{this=_This, brush=Brush}) ->

@@ -104,9 +104,7 @@ untriangulate_objs(Options, St) ->
     %%
     %%  Dissolve the edges
     %%
-    Result = wings_sel:map(fun(Es, We) ->
-                         wings_edge:dissolve_edges(Es, We)
-                       end, Targets),
+    Result = wings_sel:map(fun wings_edge:dissolve_edges/2, Targets),
     wings_sel:clear(Result).
 
 get_ask_list() ->
@@ -240,9 +238,7 @@ remove_edge(Edge, ETree) ->
     NbList = gb_sets:to_list(NbSet),
     ET0 = unreference_edges(Edge, NbList, NbSet, ETree),
     ET1 = gb_trees:delete(Edge, ET0),
-    ET2 = foldl(fun(Nb, ET) ->
-                  gb_trees:delete(Nb, ET)
-                end, ET1, NbList),
+    ET2 = foldl(fun gb_trees:delete/2, ET1, NbList),
     ET2.
 
 unreference_edges(OrigEdge, NbList, NbSet, ETree) ->

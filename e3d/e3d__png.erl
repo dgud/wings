@@ -29,8 +29,6 @@
 -define(GREYSCALE_A, 4).
 -define(TRUECOLOUR_A,6).
 
--define(MAX_WBITS,15).
-
 -record(png, {w,h,bpc,type,palette,
 	      interlace=0,trns,bkgd=[0,0,0,0],
 	      restype,chunks=[]}).
@@ -63,8 +61,8 @@ format_error({unsupported_compression,Comp}) ->
 
 load(FileName) ->
     load(FileName, []).
-load(FileName, _Opts) ->
-    try load1(FileName,_Opts)
+load(FileName, Opts) ->
+    try load1(FileName,Opts)
     catch
 	throw:Reason:ST ->
 	    io:format("~n~p: Bad File: ~p ~P~n",[?MODULE,Reason,ST,30]),
@@ -120,7 +118,7 @@ get_chunk(Pos,Chunks) ->
 	    throw(unsupported_format)
     end.
 
-decode_chunks(Pos,Chunks,_PNG) when Pos >= size(Chunks) ->
+decode_chunks(Pos,Chunks,_PNG) when Pos >= byte_size(Chunks) ->
     throw(unsupported_format);
 decode_chunks(Pos,Chunks,PNG0) ->
     {NewPos,Chunk} = get_chunk(Pos,Chunks),
@@ -646,11 +644,11 @@ pget(_,_) -> none.
 pixelsz(#png{type=Type,bpc=Bpc}) ->
     PixelBitSz
 	= case Type of
-	      ?GREYSCALE    -> 1*Bpc;
+	      ?GREYSCALE    -> Bpc;
 	      ?GREYSCALE_A  -> 2*Bpc;
 	      ?TRUECOLOUR   -> 3*Bpc;
 	      ?TRUECOLOUR_A -> 4*Bpc;
-	      ?INDEXED      -> 1*Bpc
+	      ?INDEXED      -> Bpc
 	  end,
     PixelBitSz / 8.
     
@@ -840,7 +838,7 @@ compress_image(I,RowLen, Bin, Acc) ->
 	<<_:Pos/binary,Row:RowLen/binary,_/binary>> ->
 	    Filtered = filter_row(Row,RowLen),
 	    compress_image(I+1,RowLen,Bin,[Filtered|Acc]);
-	_ when Pos == size(Bin) ->
+	_ when Pos == byte_size(Bin) ->
 	    Filtered = list_to_binary(lists:reverse(Acc)),
 	    Compressed = zlib:compress(Filtered),
 	    Compressed
@@ -861,7 +859,7 @@ rgb_order(#e3d_image{type=Type}) -> Type.
 create_chunk(Bin) when is_list(Bin) ->
     create_chunk(list_to_binary(Bin));
 create_chunk(Bin) when is_binary(Bin) ->
-    Sz = size(Bin)-4,
+    Sz = byte_size(Bin)-4,
     Crc = erlang:crc32(Bin),
     <<Sz:32,Bin/binary,Crc:32>>.
 
@@ -882,13 +880,13 @@ test2([File|Rest]) ->
 		    io:format("~n Good Fail with ~p ~p ~n~n",[File,Else]),
 		    test2(Rest);
 		Img = #e3d_image{width=W,height=H,bytes_pp=Bpp,image=Image} 
-		when W*H*Bpp==size(Image) ->
+		when W*H*Bpp==byte_size(Image) ->
 		    io:format("~n Loaded ~p ~n~n",[File]),
-		    ok = e3d_image:save(Img, lists:reverse(F)++".tga"),
+		    ok = e3d_image:save(Img, lists:reverse(F,".tga")),
 		    test2(Rest);
 		#e3d_image{width=W,height=H,bytes_pp=Bpp,image=Image} ->
 		    io:format("~n~p Failed: Size differ W*H*Bpp=~p*~p*~p=~p Isz=~p~n",
-			      [File,W,H,Bpp, W*H*Bpp,size(Image)])
+			      [File,W,H,Bpp, W*H*Bpp,byte_size(Image)])
             catch
                 _:not_implemented ->
 		    io:format("~nNot implemented skipped ~p ~n~n",[File]),

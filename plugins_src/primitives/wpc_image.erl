@@ -23,7 +23,6 @@
 -import(lists, [reverse/1]).
 
 -define(DEF_NAME, "image").
--define(IP_HELPER_SIZE, 128).
 
 init() ->
     true.

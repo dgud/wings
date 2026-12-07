@@ -19,17 +19,26 @@
 	 pretty_filename/1,relative_path_name/2,caption/1,version/0,
          basedir/1, win32_special_folder/2, is_exported/3, id/1]).
 
+%% Set by src/Makefile with -D; the defaults are for tools such as ELP,
+%% which can only define macros as atoms.
+-ifndef(wings_version).
+-define(wings_version, "dev").
+-endif.
+-ifndef(wings_branch).
+-define(wings_branch, "dev").
+-endif.
+
 -define(NEED_OPENGL, 1).
 -include("wings.hrl").
 -import(lists, [member/2,foreach/2,all/2]).
 
--spec error_msg([any()]) -> no_return().
+-spec error_msg(unicode:charlist()) -> no_return().
 
 error_msg(Message) when is_list(Message) ->
     wings_pb:cancel(),
     throw({command_error,Message}).
 
--spec error_msg([any()], [any()]) -> no_return().
+-spec error_msg(io:format(), [any()]) -> no_return().
 
 error_msg(Format, Arg) ->
     error_msg(lists:flatten(io_lib:format(Format, Arg))).
@@ -94,7 +103,7 @@ crash_log(WinName, Reason, StackTrace) ->
     LogName = filename:absname("wings_crash.dump", LogFileDir),
     F = open_log_file(LogName),
     io:format("Internal Error~n",[]),
-    [io:format(Fd, "Version: ~s\n", [?wings_version]) || Fd <- [F, group_leader()]],
+    [io:format(Fd, "Version: ~s\n", [wings()]) || Fd <- [F, group_leader()]],
     [io:format(Fd, "Window: ~p\n", [WinName])  || Fd <- [F, group_leader()]],
     [io:format(Fd, "Reason: ~P\n\n", [Reason,20]) || Fd <- [F, group_leader()]],
     report_stacktrace(F, StackTrace),
@@ -131,7 +140,8 @@ report_stacktrace(_, []) ->
 
 format(To,F,A) ->
     %% Format in this process to avoid sending 'St' to another process
-    io:put_chars(To, unicode:characters_to_binary(io_lib:format(F,A))).
+    Utf8Bin = wings_util:unicode_binary(io_lib:format(F,A)),
+    io:put_chars(To, Utf8Bin).
 
 caption(#st{file=undefined}=St) ->
     Caption = wings(),
@@ -206,7 +216,7 @@ get_rel_path_0([_|T], Acc) ->
 wings() ->
     case wings_branch() of
 	"" -> debug("Wings3D");
-	_ -> "Wings3D " ++ ?wings_version ++ " (" ++ ?wings_branch ++ ")"
+	_ -> "Wings3D " ++ version() ++ " (" ++ ?wings_branch ++ ")"
     end.
 
 wings_branch() ->

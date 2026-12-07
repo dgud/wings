@@ -13,13 +13,15 @@
 
 -module(wings_shapes_uv).
 -export([create_uv_dlg/0,layout/3,unfold/2,azimuthal/2,island/2,pack/2,fan/2,
-         lengths/4,ring_len/3,split_strip/3,cap_radius/2,cap_face/3,cross_scale/1,cross/4]).
--export_type([face/0, island/0, grid_pos/0]).
+         lengths/4,cum/2,ring_len/3,split_strip/3,cap_radius/2,cap_face/3,cross_scale/1,cross/4]).
+-export_type([face/0, island/0, grid_pos/0, cum/0]).
 
 -include("wings.hrl").
 
 %% A face as a list of vertex indexes (0-based).
 -type face() :: [non_neg_integer()].
+%% Cumulative distances of the levels, see lengths/4; read with cum/2.
+-type cum() :: tuple().
 %% Faces with their UVs, and the width and height of the island.
 -type island() :: {[face()], [[wings_va:uv_coords()]], float(), float()}.
 %% Pos(K, N): the position of the grid point of column K and level N.
@@ -279,7 +281,8 @@ project(Fs, Vt) ->
 %%  Places the islands {Fs,Uvs,W,H} in rows, the tallest first, choosing the
 %%  width of the rows that gives the squarest result, scaled to fit in 0..1,
 %%  and returns the faces Fs with their UVs.
--spec pack([face()], [island(), ...]) -> [wings_we_build:face()].
+-spec pack([face()], [island(), ...]) ->
+          [{default, face(), [wings_va:uv_coords()], none, none}].
 pack(Fs, Islands0) ->
     Islands = lists:reverse(lists:keysort(4, Islands0)),
     Ws = [W || {_,_,W,_} <- Islands],
@@ -559,7 +562,7 @@ bb_2d([[{U0,V0}|_]|_]=Uvs) ->
 %%  (L+1 entries when the levels are a closed loop, L when they are not) and
 %%  RingLen is the average length of the rings.
 -spec lengths(grid_pos(), M::pos_integer(), L::pos_integer(), Closed::boolean()) ->
-          {Cum::tuple(), RingLen::float()}.
+          {Cum::cum(), RingLen::float()}.
 lengths(Pos, M, L, Closed) ->
     NSegs = case Closed of
                 true -> L;
@@ -574,23 +577,31 @@ lengths(Pos, M, L, Closed) ->
     RingSum = lists:sum(Rings),
     {list_to_tuple(Starts ++ [Total]), RingSum / L}.
 
+%% cum(N, Cum) -> Distance
+%%  The cumulative distance from the first level to the level N (0-based).
+-spec cum(non_neg_integer(), cum()) -> float().
+cum(N, Cum) ->
+    D = element(N+1, Cum),
+    true = is_float(D),
+    D.
+
 %% split_strip(Cum, RingLen, {VBase, VHeight}) -> {Rect, Scale}
 %%  Lays out a tube (a grid closed around, see lengths/4) as two strips:
 %%  it is cut at the level nearest the middle of its length and the two
 %%  halves are stacked in the band VBase..VBase+VHeight, keeping the real
 %%  proportions. Rect(I, T0, T1) gives {U0, U1, V0, V1} of the segment I
 %%  between the fractions T0 and T1 (0..1) around the tube.
--spec split_strip(Cum::tuple(), RingLen::float(), {float(), float()}) ->
+-spec split_strip(Cum::cum(), RingLen::float(), {float(), float()}) ->
           {Rect::fun((non_neg_integer(), float(), float()) ->
                             {float(), float(), float(), float()}),
            Scale::float()}.
 split_strip(Cum, Lv, {VBase, VHeight}) ->
     NSegs = tuple_size(Cum) - 1,
-    Total = element(NSegs+1, Cum),
+    Total = cum(NSegs, Cum),
     Mid = Total / 2,
-    Cuts = [{abs(element(I+1, Cum) - Mid), I} || I <- lists:seq(1, NSegs-1)],
+    Cuts = [{abs(cum(I, Cum) - Mid), I} || I <- lists:seq(1, NSegs-1)],
     {_, Half} = lists:min(Cuts),
-    LenA = element(Half+1, Cum),
+    LenA = cum(Half, Cum),
     LenB = Total - LenA,
     Gap = 0.01,
     Scale = min(1.0 / max(LenA, LenB), (VHeight - Gap) / (2*Lv)),
@@ -601,8 +612,8 @@ split_strip(Cum, Lv, {VBase, VHeight}) ->
                     true -> {0.0, LenA, VBase};
                     false -> {LenA, LenB, VBase + Lv*Scale + Gap}
                 end,
-            U0 = (Len - (element(I+1, Cum) - Start)) * Scale,
-            U1 = (Len - (element(I+2, Cum) - Start)) * Scale,
+            U0 = (Len - (cum(I, Cum) - Start)) * Scale,
+            U1 = (Len - (cum(I+1, Cum) - Start)) * Scale,
             V0 = Base + T0 * Lv * Scale,
             V1 = Base + T1 * Lv * Scale,
             {U0, U1, V0, V1}
@@ -668,7 +679,7 @@ ring(Pos, M, N) ->
 %%  The length of the closed ring of the level N of a grid of M columns.
 -spec ring_len(grid_pos(), M::pos_integer(), N::integer()) -> float().
 ring_len(Pos, M, N) ->
-    lists:sum(ring_dists(Pos, M, N)).
+    lists:foldl(fun(D, Acc) -> D + Acc end, 0.0, ring_dists(Pos, M, N)).
 
 ring_dists(Pos, M, N) ->
     [e3d_vec:dist(Pos(I, N), Pos(I+1, N)) || I <- lists:seq(0, M-1)].

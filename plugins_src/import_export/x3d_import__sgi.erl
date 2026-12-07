@@ -250,6 +250,7 @@ read_rle_line_fill(FH, XSize, O) ->
     
 read_byte_list(FH, N) ->
     {ok, Bytes} = file:read(FH, N),
+    true = is_binary(Bytes),  %% opened in binary mode
     {ok, binary_to_list(Bytes)}.
 
 read_short_list(FH, N) ->

@@ -25,10 +25,9 @@
 -define(NEED_OPENGL, 1).
 -define(NEED_ESDL, 1).
 -include("wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
 -import(lists, [foreach/2,reverse/1,reverse/2,member/2,
-		foldl/3,sort/1,keysort/2]).
+		foldl/3,sort/1,usort/1,keysort/2]).
 
 -record(split,
 	{static_vs :: [{wings_vertex:vertex_num(),e3d_vec:point()}],
@@ -70,9 +69,7 @@ invalidate_dlists(#st{selmode=Mode,sel=Sel}=St) ->
     update_needed(St).
 
 prepare_dlists(#st{shapes=Shs}) ->
-    wings_dl:update(fun(D, A) ->
-			    prepare_fun(D, A)
-		    end, gb_trees:values(Shs)).
+    wings_dl:update(fun prepare_fun/2, gb_trees:values(Shs)).
 
 prepare_fun(eol, [#we{perm=Perm}|Wes]) when ?IS_NOT_VISIBLE(Perm) ->
     prepare_fun(eol, Wes);
@@ -205,7 +202,7 @@ face_ns_data([A,B,C,D]=Ps) ->
     end;
 face_ns_data(Ps0) ->
     N = e3d_vec:normal(Ps0),
-    {Fs0,Ps} = wings_gl:triangulate(N, Ps0),
+    {Fs0,Ps} = wings_glu_tess:triangulate(N, Ps0),
     Fs = face_ns_data_1(Fs0, []),
     {N,Fs,Ps}.
 
@@ -606,7 +603,7 @@ split_1(D, Vs, St) ->
 split_2(#dlo{mirror=M,src_sel=Sel,src_we=#we{fs=Ftab}=We,
 	     proxy=UsesProxy,needed=Needed,open=Open}=D,
 	Vs0, St) ->
-    Vs = sort(Vs0),
+    Vs = usort(Vs0),
     Faces = wings_we:visible(wings_face:from_vs(Vs, We), We),
     StaticVs = static_vs(Faces, Vs, We),
 

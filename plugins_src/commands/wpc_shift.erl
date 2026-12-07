@@ -18,7 +18,6 @@
 -import(lists, [foldl/3]).
 -include_lib("wings/src/wings.hrl").
 
--define(HUGE, 1.0E307).
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%
@@ -126,7 +125,7 @@ shift_verts_2(ShiftFun, Data, Vs, We) ->
 
 -spec convert_sel(SelMode, Items, #we{}) -> Vertices when
       SelMode :: wings_sel:mode(),
-      Items :: [wings_sel:item_id()],
+      Items :: wings_sel:item_set(),
       Vertices :: [wings_vertex:vertex_num()].
 
 convert_sel(vertex, Vs, _We) ->

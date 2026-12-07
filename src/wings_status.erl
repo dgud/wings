@@ -33,8 +33,10 @@
 -define(GRIP_ROWS, 3).
 
 start_link() ->
-    Status = wx_object:start_link({local,?MODULE}, ?MODULE, [wings_frame:get_top_frame()], []),
-    {ok, wx_object:get_pid(Status)}.
+    case wx_object:start_link({local,?MODULE}, ?MODULE, [wings_frame:get_top_frame()], []) of
+        {error, _} = Error -> Error;
+        Status -> {ok, wx_object:get_pid(Status)}
+    end.
 
 message(Win, Str) ->
     try wx_object:cast(?MODULE, {message, Win, Str, undefined}) catch _:_ -> ok end.

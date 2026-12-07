@@ -14,6 +14,11 @@
 -module(auv_texture).
 -export([get_texture/2,draw_options/1,delete_preview_vbo/0]).
 
+%% These functions take apart the improper lists [Vertex|UV] and
+%% [Vertex|Color] from wings_va; eqWAlizer does not support improper lists.
+-eqwalizer({nowarn_function, create_faces/5}).
+-eqwalizer({nowarn_function, fix_vc/4}).
+
 -define(NEED_OPENGL, 1).
 -define(NEED_ESDL, 1).
 -define(ERROR, error_msg(?LINE)).
@@ -73,8 +78,7 @@
 	{id,        % Chart ID
 	 fs,        % Faces see [{Face,#fs{}}]
 	 oes=[],    % Outer vertices [[va,vb,face],[vc,vb,face]..],
-	 bb_uv,     % Uv Bounding Box {{minX,minY,0},{maxX,maxY,0}}
-	 mode       % Previous mode material/vertex-colored
+	 bb_uv      % Uv Bounding Box {{minX,minY,0},{maxX,maxY,0}}
 	}).
 
 -record(fs,
@@ -183,7 +187,7 @@ validate_prefs([Val|Prefs], Sh, Acc) ->
 valid_opt([], _, Acc) -> Acc;
 valid_opt([{uniform,{image,_},_,_,_}|As], [{_,Id}|Opts], Acc) ->
     ValidImg = wings_image:txid(Id) /= none,
-    valid_opt(As,Opts,Acc and ValidImg);
+    valid_opt(As,Opts,Acc andalso ValidImg);
 valid_opt([{uniform,_,_,_,_}|As], [_|Opts], Acc) ->
     valid_opt(As,Opts,Acc);
 valid_opt([_|As], Opts, Acc) ->
@@ -460,7 +464,7 @@ shader_menu([{uniform,{image,_},_,_Def,Label}|As],OptDef,[Def|Vs],Acc) ->
     Menu = {hframe,[{label,Label},image_selector(Image,OptDef)]},
     shader_menu(As,OptDef,Vs,[Menu|Acc]);
 shader_menu([{uniform,menu,_,_,Labels}|As],OptDef,[Def|Vs],Acc) ->
-    Menu = {menu,Labels,Def,[]++OptDef},
+    Menu = {menu,Labels,Def,OptDef},
     shader_menu(As,OptDef,Vs,[Menu|Acc]);
 shader_menu([{auv,{auv_send_texture,Label,Def0}}|As],OptDef,Vs0,Acc) ->
     case Vs0 of
@@ -573,11 +577,12 @@ render_image_preview(Geom0, Passes, #opt{texsz={TexW,TexH}}, Reqs) ->
         Dl = fun() -> foreach(Do, Passes) end,
         ImageBins = get_texture(0, Wd, 0, Hd, {W,H}, Dl, UsingFbo,[]),
         ImageBin = merge_texture(ImageBins, Wd, Hd, W*3, H, []),
-        if not UsingFbo ->
-            #e3d_image{image=ImageBin,width=TexW,height=TexH};
-        true ->
-            #e3d_image{image=ImageBin,width=TexW,height=TexH,
-                       type=r8g8b8a8,bytes_pp=4}
+        case UsingFbo of
+            false ->
+                #e3d_image{image=ImageBin,width=TexW,height=TexH};
+            _ -> %% A #sh_conf{}
+                #e3d_image{image=ImageBin,width=TexW,height=TexH,
+                           type=r8g8b8a8,bytes_pp=4}
         end
     catch _:What:Where ->
         exit({What,Where})
@@ -595,12 +600,13 @@ render_image_preview(Geom0, Passes, #opt{texsz={TexW,TexH}}, Reqs) ->
     end.
 
 create_sphere_data() ->
-    {We, SphereData} = setup_sphere_mesh(),
-    Shs = gb_trees:enter(We#we.id, We, gb_trees:empty()),
+    {#we{id=Id}=We, SphereData} = setup_sphere_mesh(),
+    true = is_integer(Id),  %% set to 1 by setup_sphere_mesh/0
+    Shs = gb_trees:enter(Id, We, gb_trees:empty()),
     Maps =
         case wings_pref:get_value(?SHADER_PRW_NAME) of
             undefined -> [];
-            {TxId,_} -> {maps,[{diffuse,TxId}]}
+            {TxId,_} -> [{maps,[{diffuse,TxId}]}]
         end,
     Mat = [{opengl,[{diffuse, {1.0,1.0,1.0,1.0}},
                     {emission,{0.0,0.0,0.0,1.0}},
@@ -760,6 +766,7 @@ setup_sphere_mesh() ->
     #{size:=Len, tris:= Tris, ns:=Normals, uvs:=UVs, tgs:=Tgs} =
         wings_shapes:tri_sphere(#{subd=>4, ccw=>false, normals=>true, tgs=>true,
                                   uvs=>true, scale=>0.45}),
+    true = is_list(Tris),  %% no binary option
     Idx = length(Tris) div 3,
     Fs = [#e3d_face{vs=[I*3,I*3+1,I*3+2],
                     tx=[I*3,I*3+1,I*3+2],
@@ -804,8 +811,8 @@ apply_material({{tex, Type}=TexType, TexId}, Rs0) ->
 apply_material({Type, Value}, Rs0)
     when Type =:= diffuse; Type =:= emission; Type =:= metallic; Type =:= roughness ->
     wings_shaders:set_uloc(Type, Value, Rs0);
-apply_material({_Type,_}, Rs0) ->
-    io:format("~p:~p: unsupported type ~p~n",[?MODULE,?LINE,_Type]),
+apply_material({Type,_}, Rs0) ->
+    io:format("~p:~p: unsupported type ~p~n",[?MODULE,?LINE,Type]),
     Rs0.
 
 enable(true)  -> 1;
@@ -922,12 +929,13 @@ render_image(Geom0, Passes, #opt{texsz={TexW,TexH}}, Reqs) ->
         Dl = fun() -> foreach(Do, Passes) end,
 	ImageBins = get_texture(0, Wd, 0, Hd, {W,H}, Dl, UsingFbo,[]),
 	ImageBin = merge_texture(ImageBins, Wd, Hd, W*3, H, []),
-	if not UsingFbo ->
-		#e3d_image{image=ImageBin,width=TexW,height=TexH};
-	   true ->
-		#e3d_image{image=ImageBin,width=TexW,height=TexH,
-			   type=r8g8b8a8,bytes_pp=4}
-	end
+        case UsingFbo of
+            false ->
+                #e3d_image{image=ImageBin,width=TexW,height=TexH};
+            _ -> %% A #sh_conf{}
+                #e3d_image{image=ImageBin,width=TexW,height=TexH,
+                           type=r8g8b8a8,bytes_pp=4}
+        end
     catch _:What:Where ->
 	    exit({What,Where})
     after
@@ -1326,8 +1334,8 @@ add_tangents1([V|Vs], Ts, H0, N, Prev, Bin0) ->
 	    add_tangents1(Vs, Ts, H0, N, Tan, Bin);
 	{Tan = {X,Y,Z}, BiT} ->
 	    H = case e3d_vec:dot(e3d_vec:cross(N, Tan), BiT) < 0.0 of
-		    true  -> 1;
-		    false -> -1
+		    true  -> 1.0;
+		    false -> -1.0
 		end,
 	    Bin = <<Bin0/binary, X:?F32,Y:?F32,Z:?F32, H:?F32>>,
 	    add_tangents1(Vs, Ts, H, N, Tan, Bin)
@@ -1530,9 +1538,9 @@ pass({auv_faces, _},Sh) ->
 pass({{shader,Id}, Opts},{Sh,Compiled}) ->
     shader_pass(lists:keysearch(Id,#sh.id,Sh),
 		lists:keysearch(Id,1,Compiled),Opts);
-pass({_R, _O},_) ->
+pass({R, O},_) ->
     io:format("AUV: ~p:~p: Unknown Render Pass (~p) or options (~p) ~n",
-	      [?MODULE,?LINE,_R,_O]),
+	      [?MODULE,?LINE,R,O]),
     ignore.
 
 shader_pass(Shader={value,#sh{id=Id, def=Def}},Prog,[]) when Def /= [] ->
@@ -1714,10 +1722,12 @@ shaders() ->
     end.
 
 have_shaders() ->
-    wings_gl:support_shaders() andalso wings_gl:is_ext('GL_EXT_framebuffer_object').
+    wings_gl:is_ext('GL_EXT_framebuffer_object').
 
 load_shaders_cfg() ->
-    Path  = filename:dirname(code:which(?MODULE)),
+    Where = code:which(?MODULE),
+    true = is_list(Where),
+    Path  = filename:dirname(Where),
     Files = filelib:wildcard("wpc_*.auv", Path),
     lists:keysort(#sh.name, load_configs(Files,Path, [])).
 
@@ -1790,9 +1800,9 @@ parse_sh_info([What={uniform,menu,_,DefKey,List}|Opts],Sh,NI,Acc) ->
 		      [Sh#sh.file,What]),
 	    parse_sh_info(Opts,Sh,NI,Acc)
     end;
-parse_sh_info([_Error|Opts],Sh,NI,Acc) ->
+parse_sh_info([Error|Opts],Sh,NI,Acc) ->
     io:format("AUV: In ~p Unknown shader opt ignored ~p",
-	      [Sh#sh.file,_Error]),
+	      [Sh#sh.file,Error]),
     parse_sh_info(Opts,Sh,NI,Acc);
 parse_sh_info([],Sh,NI,Acc) ->
     %% Verify shader here
@@ -1832,7 +1842,9 @@ compile_shader(Id, false, Acc) ->
     Acc.
 
 read_file(Name) ->
-    Path = filename:dirname(code:which(?MODULE)),
+    Where = code:which(?MODULE),
+    true = is_list(Where),
+    Path = filename:dirname(Where),
     File = filename:join(Path,Name),
     case file:read_file(File) of
 	{ok, Bin} -> Bin;

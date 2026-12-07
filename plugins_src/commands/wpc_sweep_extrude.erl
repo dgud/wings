@@ -339,19 +339,19 @@ flag(_xyz) -> [].                           %%    from resetting on view_changed
 %%%% Modes changed by number keys
 modes() ->
     fun(help, State) -> sweep_help(State);
-      ({key,$1},{_lock,_axis,_warp,region,_base})   -> {_lock,_axis,_warp,common,_base};
-      ({key,$1},{_lock,_axis,_warp,common,_base})   -> {_lock,_axis,_warp,region,_base};
+      ({key,$1},{Lock,Axis,Warp,region,Base})   -> {Lock,Axis,Warp,common,Base};
+      ({key,$1},{Lock,Axis,Warp,common,Base})   -> {Lock,Axis,Warp,region,Base};
 
-      ({key,$2},{_lock,_axis,unwarped,_cntr,_base}) -> {_lock,_axis,warped,_cntr,_base};
-      ({key,$2},{_lock,_axis,warped,_cntr,_base})   -> {_lock,_axis,unwarped,_cntr,_base};
+      ({key,$2},{Lock,Axis,unwarped,Cntr,Base}) -> {Lock,Axis,warped,Cntr,Base};
+      ({key,$2},{Lock,Axis,warped,Cntr,Base})   -> {Lock,Axis,unwarped,Cntr,Base};
 
-      ({key,$3},{unlocked,_axis,_warp,_cntr,_base}) -> {locked,_axis,_warp,_cntr,_base};
-      ({key,$3},{locked,_axis,_warp,_cntr,_base})   -> {unlocked,_axis,_warp,_cntr,_base};
+      ({key,$3},{unlocked,Axis,Warp,Cntr,Base}) -> {locked,Axis,Warp,Cntr,Base};
+      ({key,$3},{locked,Axis,Warp,Cntr,Base})   -> {unlocked,Axis,Warp,Cntr,Base};
 
-      ({key,$4},{_lock,_axis,_warp,_cntr,free_base})   -> {_lock,_axis,_warp,_cntr,freeze_base};
-      ({key,$4},{_lock,_axis,_warp,_cntr,freeze_base}) -> {_lock,_axis,_warp,_cntr,free_base};
+      ({key,$4},{Lock,Axis,Warp,Cntr,free_base})   -> {Lock,Axis,Warp,Cntr,freeze_base};
+      ({key,$4},{Lock,Axis,Warp,Cntr,freeze_base}) -> {Lock,Axis,Warp,Cntr,free_base};
 
-      (done,{Lock,_axis,Warp,Cntr,Base}) -> wings_pref:set_value(sweep,{Lock,Warp,Cntr,Base});
+      (done,{Lock,_Axis,Warp,Cntr,Base}) -> wings_pref:set_value(sweep,{Lock,Warp,Cntr,Base});
       (_,_) -> none
     end.
 

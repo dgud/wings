@@ -14,12 +14,32 @@
 -module(wings_vbo).
 -export([draw/2,draw/3,new/2,new/3, delete/1]).
 
+-export_type([vbo/0, layout/0, data/0]).
+
 -define(NEED_OPENGL, 1).
 -include("wings.hrl").
 
+%% One attribute in a vertex buffer.
+-type buf_type() :: vertex | vertex2d | normal | tangent | color | uv
+                  | {tex, Unit::non_neg_integer(), Size::pos_integer()}.
+%% The attributes per vertex, interleaved in this order, or (with a
+%% 'dynamic' draw function) precomputed {Type, Stride, Offset} buffers.
+-type layout() :: [buf_type()]
+                | {predefined, [{buf_type(), non_neg_integer(), non_neg_integer()}]}.
+%% Vertex data: 32-bit floats, or tuples converted according to the layout.
+-type data() :: binary()
+              | [{number(),number()} | {number(),number(),number()}
+                 | {number(),number(),number(),number()}].
+%% Called with the render state when the buffer is drawn.
+-type draw_fun() :: fun((RS::map()) -> term()).
+%% A created buffer: a display list entry for wings_dl.
+-type vbo() :: {call, fun(), {vbo, non_neg_integer()}}.
+
+-spec new(draw_fun(), data()) -> vbo().
 new(Draw, Data) ->
     new(Draw, Data, [vertex]).
 
+-spec new(draw_fun() | dynamic, data(), layout()) -> vbo().
 new(Draw, Data0, Layout) when is_list(Data0) ->
     Data = make_bin(Data0, Layout),
     new(Draw, Data, Layout);
@@ -31,9 +51,12 @@ new(Draw, Data, Layout) when is_binary(Data) ->
     D = parse_layout(Layout, Vbo, Draw),
     {call,D,{vbo,Vbo}}.
 
+%% Draw the data once, with a temporary buffer.
+-spec draw(draw_fun(), data()) -> ok.
 draw(Draw, Data) ->
     draw(Draw, Data, [vertex]).
 
+-spec draw(draw_fun(), data(), layout()) -> ok.
 draw(Draw0, Data0, Layout) when is_list(Data0) ->
     Data = make_bin(Data0, Layout),
     draw(Draw0, Data, Layout);
@@ -46,6 +69,7 @@ draw(Draw0, Data, Layout) ->
     gl:deleteBuffers(Buffers),
     ok.
 
+-spec delete({vbo, non_neg_integer()} | vbo()) -> ok.
 delete({vbo, Vbo}) ->
     gl:deleteBuffers([Vbo]);
 delete({call,_D,{vbo,Vbo}}) ->

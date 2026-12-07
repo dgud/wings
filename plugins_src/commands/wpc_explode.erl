@@ -165,9 +165,7 @@ command({body,{explode_radial,Axis}}, St) ->
     explode_radial({Axis,Center}, St);
 %% Explode Uniform commands
 command({body,{explode_uniform,{'ASK',Ask}}}, St) ->
-    wings:ask({Ask,[]}, St, fun (Point,St0) ->
-      explode_uniform(Point, St0)
-    end);
+    wings:ask({Ask,[]}, St, fun explode_uniform/2);
 command({body,{explode_uniform,Point}}, St) ->
     explode_uniform(Point, St);
 command({body,explode_uniform}, St) ->

@@ -17,7 +17,6 @@
 
 -include("wings.hrl").
 -import(lists, [foldl/3]).
--define(HUGE, 9.9E307).
 
 setup({magnet,Type,Route,Point}, VsSel, We) ->
     {VsDist0,R} = case Route of

@@ -124,7 +124,7 @@ flatten(Plane0, Center, St) ->
 %%%
 
 extrude(Type, St0) ->
-    MF = fun(Vs, We0) -> extrude_vertices(Vs, We0) end,
+    MF = fun extrude_vertices/2,
     St = wings_sel:map(MF, St0),
     DF = fun(_, #we{temp=PlusMinus}) -> PlusMinus end,
     wings_move:plus_minus(Type, DF, St).
@@ -177,9 +177,7 @@ ex_connect([], _, We) ->
 
 bevel(St0) ->
     St = wings_sel:map_update_sel(
-           fun(VsSet, We) ->
-                   bevel_1(VsSet, We)
-           end, face, St0),
+           fun bevel_1/2, face, St0),
     Limit = bevel_limit(St),
     DF = fun(_, #we{temp={_,Tv}}) -> Tv end,
     wings_drag:fold(DF, [{distance,{0.0,Limit}}], St).

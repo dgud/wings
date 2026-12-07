@@ -21,7 +21,6 @@
 
 -define(HUGE, 1.0E307).
 -define(WIN_NAME, {plugin,snap}).
--define(LOCAL_MODULE, ?MODULE).
 
 -export([init/0,menu/2,command/2,active/0,win_data/1,win_name/0]).
 -export([window/1,window/5]).
@@ -726,7 +725,7 @@ handle_event(#wx{event=#wxMouse{type=motion, x=X, y=Y}, obj=LBox}, State) ->
 	    2 -> fit;
 	    _ -> -1
 	end,
-    if (Sel >= 0) and (Sel =/= Sel0) ->
+    if (Sel >= 0) andalso (Sel =/= Sel0) ->
             wxListBox:setToolTip(LBox, snap_tooltip(MKind)),
             wings_status:message(wings_wm:this(),snap_tooltip(MKind));
        true -> ok

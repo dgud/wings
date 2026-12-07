@@ -23,27 +23,37 @@
 -export([face_areas/1,face_areas/2]).
 
 -include("e3d.hrl").
+
+-export_type([e3d_mesh/0,e3d_face/0]).
+
+-type e3d_mesh() :: #e3d_mesh{}.
+-type e3d_face() :: #e3d_face{}.
+
 -import(lists, [foreach/2,sort/1,reverse/1,reverse/2,seq/2,
 		foldl/3,filter/2,mapfoldl/3,mapfoldr/3,last/1,zip/2]).
 
 %% orient_normals(Mesh0) -> Mesh
 %%  Orient the face normals consistently.
+-spec orient_normals(e3d_mesh()) -> e3d_mesh().
 orient_normals(Mesh) ->
     e3d__meshclean:orient_normals(Mesh).
 
 %% clean_faces(Mesh0) -> Mesh
 %%  Remove duplicate vertices and faces with fewer than three edges.
+-spec clean_faces(e3d_mesh()) -> e3d_mesh().
 clean_faces(Mesh) ->
     e3d__meshclean:clean_faces(Mesh).
 
 %% transform(Mesh0) -> Mesh
 %%  Transform all vertices in the mesh by the matrix in the e3d_mesh
 %%  record.
+-spec transform(e3d_mesh()) -> e3d_mesh().
 transform(#e3d_mesh{matrix=Matrix}=Mesh) ->
     transform(Mesh#e3d_mesh{matrix=identity}, Matrix).
     
 %% transform(Mesh0, Matrix) -> Mesh
 %%  Transform all vertices in the mesh by the matrix.
+-spec transform(e3d_mesh(), e3d_mat:matrix()) -> e3d_mesh().
 transform(#e3d_mesh{vs=Vs0,matrix=ObjMatrix}=Mesh, Matrix0) ->
     Matrix = e3d_mat:mul(Matrix0, ObjMatrix),
     case e3d_mat:is_identity(Matrix) of
@@ -62,6 +72,7 @@ transform(#e3d_mesh{vs=Vs0,matrix=ObjMatrix}=Mesh, Matrix0) ->
 %%  will never be combined to avoid isolating vertices and/or
 %%  creating concave polygons.
 
+-spec make_quads(e3d_mesh()) -> e3d_mesh().
 make_quads(#e3d_mesh{type=triangle,fs=Fs0}=Mesh) ->
     Fs = filter_hidden_edges(Fs0),
     make_polygons(Mesh#e3d_mesh{fs=Fs});
@@ -72,6 +83,7 @@ make_quads(Mesh) -> Mesh.
 %%  taken to eliminate isolated vertices and not to create holes.
 %%  XXX There are knowns problems in this function.
 
+-spec make_polygons(e3d_mesh()) -> e3d_mesh().
 make_polygons(#e3d_mesh{type=triangle,fs=Fs0}=Mesh0) ->
     Ftab0 = number_faces(Fs0),
     Es = rhe_collect_edges(Ftab0),
@@ -89,6 +101,7 @@ make_polygons(Mesh) -> Mesh.
 %% merge_vertices(Mesh0) -> Mesh
 %%  Combine vertices that have exactly the same position,
 %%  then renumber the mesh.
+-spec merge_vertices(e3d_mesh()) -> e3d_mesh().
 merge_vertices(#e3d_mesh{fs=Fs0,vs=Vs0, he=He0}=Mesh) ->
     R = sofs:relation(append_index(Vs0), [{pos,old_vertex}]),
     S = sofs:range(sofs:relation_to_family(R)),
@@ -109,6 +122,7 @@ merge_vertices(#e3d_mesh{fs=Fs0,vs=Vs0, he=He0}=Mesh) ->
 %% hard_edges_from_normals(Mesh0) -> Mesh
 %%  Estimates restrictivly hard edges from normals if no hard_edges are available
 %%  and vertex normals are available.
+-spec hard_edges_from_normals(e3d_mesh()) -> e3d_mesh().
 hard_edges_from_normals(#e3d_mesh{fs=Ftab,vs=Vtab,he=[],ns=[_|_]=Ntab0}=Mesh) ->
     FN = face_normals(Ftab, list_to_tuple(Vtab)),
     Ntab = array:from_list([e3d_vec:norm(N) || N <- Ntab0]),
@@ -164,15 +178,19 @@ is_equal_v(N1,N2) -> e3d_vec:dist_sqr(N1,N2) < ?EPSILON.
 %%% Mesh triangulation.
 %%%
 
+-spec triangulate(e3d_mesh()) -> e3d_mesh().
 triangulate(#e3d_mesh{}=Mesh) ->
     e3d__tri_quad:triangulate(Mesh).
 
+-spec triangulate_face(e3d_face(), [e3d_vec:point()]) -> [e3d_face()].
 triangulate_face(Face, Vcoords) ->
     e3d__tri_quad:triangulate_face(Face, Vcoords).
 
+-spec triangulate_face(e3d_face(), e3d_vec:vector(), [e3d_vec:point()]) -> [e3d_face()].
 triangulate_face(Face, Normal, Vcoords) ->
     e3d__tri_quad:triangulate_face(Face, Normal, Vcoords).
 
+-spec triangulate_face_with_holes(e3d_face(), [e3d_face()], [e3d_vec:point()]) -> [e3d_face()].
 triangulate_face_with_holes(Face, Holes, Vcoords) ->
     e3d__tri_quad:triangulate_face_with_holes(Face, Holes, Vcoords).
 
@@ -180,17 +198,21 @@ triangulate_face_with_holes(Face, Holes, Vcoords) ->
 %%% Mesh quadrangulation.
 %%%
 
+-spec quadrangulate(e3d_mesh()) -> e3d_mesh().
 quadrangulate(#e3d_mesh{}=Mesh) ->
     e3d__tri_quad:quadrangulate(Mesh).
 
+-spec quadrangulate_face(e3d_face(), [e3d_vec:point()]) -> [e3d_face()].
 quadrangulate_face(Face, Vcoords) ->
     e3d__tri_quad:quadrangulate_face(Face, Vcoords).
 
+-spec quadrangulate_face_with_holes(e3d_face(), [e3d_face()], [e3d_vec:point()]) -> [e3d_face()].
 quadrangulate_face_with_holes(Face, Holes, Vcoords) ->
     e3d__tri_quad:quadrangulate_face_with_holes(Face, Holes, Vcoords).
 
 %% vertex_normals(Mesh0) -> Mesh
 %%  Calculate vertex normals for each face.
+-spec vertex_normals(e3d_mesh()) -> e3d_mesh().
 vertex_normals(#e3d_mesh{fs=Ftab,vs=Vtab0,he=He}=Mesh) ->
     Vtab = list_to_tuple(Vtab0),
     FaceNormals = face_normals(Ftab, Vtab),
@@ -223,6 +245,7 @@ vertex_normals(#e3d_mesh{fs=Ftab,vs=Vtab0,he=He}=Mesh) ->
 %%  vertices and attributes to remove the gaps.
 %%  XXX Vertex colors are not renumbered yet, meaning that there can
 %%  remain unused vertex colors.
+-spec renumber(e3d_mesh()) -> e3d_mesh().
 renumber(#e3d_mesh{tx=Tx,vs=Vtab,ns=Ns}=Mesh) ->
     {UsedVs,UsedUv,UsedNs} = rn_used_vs(Mesh),
     if
@@ -235,6 +258,7 @@ renumber(#e3d_mesh{tx=Tx,vs=Vtab,ns=Ns}=Mesh) ->
 
 %% partition(Mesh0) -> [Mesh]
 %%  Partitions a mesh in disjoint sub-meshes.
+-spec partition(e3d_mesh()) -> [e3d_mesh()].
 partition(#e3d_mesh{fs=Faces0,he=He0}=Template) ->
     Faces1 = number_faces(Faces0),
     Faces = sofs:relation(Faces1, [{face,data}]),
@@ -249,6 +273,7 @@ partition(#e3d_mesh{fs=Faces0,he=He0}=Template) ->
 %% split_by_material(Mesh0) -> [Mesh]
 %%  Split a mesh into separate meshes where all faces in each
 %%  mesh have the same material.
+-spec split_by_material(e3d_mesh()) -> [e3d_mesh()].
 split_by_material(#e3d_mesh{fs=Fs}=Mesh) ->
     R0 = foldl(fun(#e3d_face{mat=Mat}=Face, A) ->
 		       [{Mat,Face}|A]
@@ -260,6 +285,7 @@ split_by_material(#e3d_mesh{fs=Fs}=Mesh) ->
 
 %% used_materials(Mesh) -> [MaterialName]
 %%  Returns a sorted list of all materials used in the given mesh.
+-spec used_materials(e3d_mesh()) -> ordsets:ordset(atom()).
 used_materials(#e3d_mesh{fs=Fs0}) ->
     used_materials_1(Fs0, []).
 
@@ -286,8 +312,10 @@ used_materials(#e3d_mesh{fs=Fs0}) ->
 %% 'slit_end_vertices' is used which will simply duplicate both end vertices
 %% as for a longer hard edge chain.
 %%
+-spec slit_hard_edges(e3d_mesh()) -> e3d_mesh().
 slit_hard_edges(Mesh) -> slit_hard_edges(Mesh, []).
 %%
+-spec slit_hard_edges(e3d_mesh(), proplists:proplist()) -> e3d_mesh().
 slit_hard_edges(Mesh0=#e3d_mesh{he=[]}, Options) when is_list(Options) -> Mesh0;
 slit_hard_edges(Mesh0=#e3d_mesh{vs=Vs0,vc=Vc0,tx=Tx0,ns=Ns0,fs=Fs0,he=He0},
 		Options) when is_list(Options) ->
@@ -298,8 +326,8 @@ slit_hard_edges(Mesh0=#e3d_mesh{vs=Vs0,vc=Vc0,tx=Tx0,ns=Ns0,fs=Fs0,he=He0},
     TxT = list_to_tuple(Tx0),
     NsT = list_to_tuple(Ns0),
     Old = Mesh0#e3d_mesh{vs=VsT,vc=VcT,tx=TxT,ns=NsT},
-    New = #e3d_mesh{vs={size(VsT),[]},vc={size(VcT),[]},
-		    tx={size(TxT),[]},ns={size(NsT),[]}},
+    New = #e3d_mesh{vs={tuple_size(VsT),[]},vc={tuple_size(VcT),[]},
+		    tx={tuple_size(TxT),[]},ns={tuple_size(NsT),[]}},
     VsGt = 
 	case proplists:get_bool(slit_end_vertices, Options) of
 	    false ->%% Altered - PM (11/8/2004)
@@ -329,8 +357,10 @@ slit_hard_edges(Mesh0=#e3d_mesh{vs=Vs0,vc=Vc0,tx=Tx0,ns=Ns0,fs=Fs0,he=He0},
 %% The areas are for one possible triangulation. This is only
 %% important if the faces are not flat.
 
+-spec face_areas(e3d_mesh()) -> [float()].
 face_areas(#e3d_mesh{vs=Vs,fs=Fs}) -> face_areas(Fs, Vs).
 
+-spec face_areas([e3d_face()], [e3d_vec:point()]) -> [float()].
 face_areas(Fs, Vs) when is_list(Fs), is_list(Vs) -> 
     face_areas_1(Fs, Vs, list_to_tuple(Vs)).
 
@@ -1051,7 +1081,7 @@ face_areas_1([#e3d_face{vs=[V1,V2,V3]}|T], Vs, VsT) ->
     [A | face_areas_1(T, Vs, VsT)];
 face_areas_1([#e3d_face{}=F|T], Vs, VsT) ->
     Fs = triangulate_face(F, Vs),
-    [foldl(fun (A, Acc) -> A + Acc end, 0, face_areas_1(Fs, Vs, VsT))
+    [foldl(fun (A, Acc) -> A + Acc end, 0.0, face_areas_1(Fs, Vs, VsT))
      |face_areas_1(T, Vs, VsT)].
 		  
 %%%

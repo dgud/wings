@@ -296,12 +296,6 @@ pick_next_1([{Fun0,Desc}|More], Done, Ss, St) when is_function(Fun0) ->
     get_event(Ss#ss{f=Fun,is_axis=false,vec=none,info=""}, reset(Ss,St));
 pick_next_1([{Type,Desc}|More], Done, Ss, St0) ->
     MagnetPossible = magnet_possible_now(More, Ss),
-    Check = case Type of
-		magnet -> magnet;
-		point -> fun check_point/1;
-		axis -> fun check_vector/1;
-		axis_point -> fun check_vector/1
-	    end,
     Fun = case Type of
 	      magnet ->
 		  fun(check, S) ->
@@ -312,11 +306,15 @@ pick_next_1([{Type,Desc}|More], Done, Ss, St0) ->
 			  magnet_message(Desc, Right)
 		  end;
 	      _ ->
+                  Check = case Type of
+                              point -> fun check_point/1;
+                              axis -> fun check_vector/1;
+                              axis_point -> fun check_vector/1
+                          end,
 		  fun(check, S) ->
 			  Check(S);
-		     (exit, {Mod,Vec,S}) ->
-			  common_exit(Type, Vec, Mod, More, Done,
-				      MagnetPossible, S);
+		     (exit, {Mod,Vec,_S}) ->
+			  common_exit(Type, Vec, Mod, More, Done, MagnetPossible);
 		     (message, Right) ->
 			  common_message(Desc, More, MagnetPossible, Right)
 		  end
@@ -379,9 +377,9 @@ exit_menu(X, Y, Mod, #ss{f=Exit,vec=Vec}=Ss, St) ->
 	    pick_next(Do, Done, Ss, St)
     end.
 
-common_exit(_, none, _, _, _, _, _) ->
+common_exit(_, none, _, _, _, _) ->
     error;
-common_exit(Type, Vec, Mod, More, Acc, inactive, _St) ->
+common_exit(Type, Vec, Mod, More, Acc, inactive) ->
     RmbMod = wings_msg:free_rmb_modifier(),
     if
 	Mod band RmbMod =:= 0 ->
@@ -394,7 +392,7 @@ common_exit(Type, Vec, Mod, More, Acc, inactive, _St) ->
 		_  -> common_exit_1(Type, Vec, add_magnet(More), Acc)
 	    end
     end;
-common_exit(Type, Vec, _, More, Acc, _, _) ->
+common_exit(Type, Vec, _, More, Acc, _) ->
     common_exit_1(Type, Vec, More, Acc).
 
 common_exit_1(axis, {_,Vec}, PickList, Acc) ->

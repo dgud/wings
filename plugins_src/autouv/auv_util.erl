@@ -20,7 +20,6 @@
 -export([mark_segments/4,make_mat/1,seg_materials/0, uv_mode/1]).
 
 -include_lib("wings/src/wings.hrl").
--include("auv.hrl").
 
 -import(lists, [foldl/3,reverse/1,sort/1]).
 
@@ -128,7 +127,7 @@ assign_materials([Faces|T], We0, Template, I0, #st{mat=Mat0}=St0) ->
 	true ->
 	    assign_materials(T, We, Template, I, St0);
 	false ->
-	    MatDef = element(I0 rem size(Template) + 1, Template),
+	    MatDef = element(I0 rem tuple_size(Template) + 1, Template),
 	    {St,[]} = wings_material:add_materials([{MatName,MatDef}], St0),
 	    assign_materials(T, We, Template, I, St)
     end;

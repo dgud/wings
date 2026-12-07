@@ -55,9 +55,12 @@
 %% API  %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 start_link() ->
-    Frame = wx_object:start_link({local, ?MODULE}, ?MODULE, [args], []),
-    ?SET(top_frame, Frame),
-    {ok, wx_object:get_pid(Frame)}.
+    case wx_object:start_link({local, ?MODULE}, ?MODULE, [args], []) of
+        {error, _} = Error -> Error;
+        Frame ->
+            ?SET(top_frame, Frame),
+            {ok, wx_object:get_pid(Frame)}
+    end.
 
 top_menus(WorkAround) ->
     Tail0 = [{?__(7,"Help"),help,wings_help:menu()}],
@@ -303,7 +306,7 @@ forward_event(_Ev) ->
 %% Window in new (frame) process %%
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
--record(state, {toolbar, windows, overlay, images, active, wip=[]}).
+-record(state, {toolbar, windows, overlay, images, active}).
 -record(split, {obj, mode, w1, w2}).
 -record(win, {frame, win, name, title, bar, ps}).
 
@@ -366,7 +369,7 @@ handle_event(#wx{obj=Obj, event=#wxMove{}}, #state{windows=#{loose:=Loose}} = St
     MS = wx_misc:getMouseState(),
     {X,Y} = wx_misc:getMousePosition(),
     Find = fun(#win{frame=Frame, name=Name}) ->
-                   wings_util:wxequal(Frame, Obj) andalso save_window(Name)
+                   wx:equal(Frame, Obj) andalso save_window(Name)
            end,
     case lists:any(Find, maps:values(Loose)) of
         true ->
@@ -396,27 +399,8 @@ handle_event(#wx{id=Id, event=#wxCommand{type=command_menu_selected}}, State) ->
     wings ! ME,
     {noreply, State};
 
-handle_event(#wx{event=#wxMouse{type=enter_window}, userData={win, Obj}},
-	     #state{windows=#{ch:=Root, loose:=Loose}, active=Active} = State) ->
-    case find_win(Obj, Root) of
-	false ->
-	    case [Win || Win <- maps:values(Loose), wings_util:wxequal(Win#win.win, Obj)] of
-		[#win{name=Name}] when not ?IS_GEOM(Name) ->
-		    wings ! {wm, {active, Name}},
-		    wings_status:active(Name);
-		_ ->
-		    ignore
-	    end,
-	    {noreply, update_active(undefined, State)};
-	#win{name=Active} -> %% Already active
-	    {noreply, State};
-	#win{name=Name} when ?IS_GEOM(Name) ->
-	    {noreply, State}; % handled by wings_wm
-	#win{name=Name} ->
-	    wings ! {wm, {active, Name}},
-	    wings_status:active(Name),
-	    {noreply, update_active(Name, State)}
-    end;
+handle_event(#wx{event=#wxMouse{type=enter_window}, userData={win, Obj}}, State) ->
+    enter_window(Obj, State);
 
 handle_event(#wx{event=#wxActivate{active=Active}}=Ev, State) ->
     %% io:format("Active ~p~n",[Active]),
@@ -587,9 +571,36 @@ handle_info({close_window, Obj}, #state{windows=#{ch:=Root}} = State0) ->
 		    end
 	    end,
     {noreply, State};
+%% Sent by windows that get focus without a mouse enter_window event
+%% (wings_outliner on Windows).
+handle_info({enter_window, Obj}, State) ->
+    enter_window(Obj, State);
 handle_info(Msg, State) ->
     io:format("~p:~p Got unexpected info ~p~n", [?MODULE,?LINE, Msg]),
     {noreply, State}.
+
+%% The mouse entered the window Obj (or it got focus, see handle_info/2):
+%% make it the active window.
+enter_window(Obj, #state{windows=#{ch:=Root, loose:=Loose}, active=Active} = State) ->
+    case find_win(Obj, Root) of
+	false ->
+	    case [Win || Win <- maps:values(Loose), wx:equal(Win#win.win, Obj)] of
+		[#win{name=Name}] when not ?IS_GEOM(Name) ->
+		    wings ! {wm, {active, Name}},
+		    wings_status:active(Name);
+		_ ->
+		    ignore
+	    end,
+	    {noreply, update_active(undefined, State)};
+	#win{name=Active} -> %% Already active
+	    {noreply, State};
+	#win{name=Name} when ?IS_GEOM(Name) ->
+	    {noreply, State}; % handled by wings_wm
+	#win{name=Name} ->
+	    wings ! {wm, {active, Name}},
+	    wings_status:active(Name),
+	    {noreply, update_active(Name, State)}
+    end.
 
 %%%%%%%%%%%%%%%%%%%%%%
 
@@ -949,8 +960,8 @@ find_win(Frame, #split{w1=W1,w2=W2}, Acc) ->
 find_win(Name, #win{name=Name} = Win, Path)  -> {Win, Path};
 find_win(Frame, #win{frame=F, win=W}=Win, Path) ->
     IsRef = is_tuple(Frame) andalso element(1, Frame) =:= wx_ref,
-    case IsRef andalso (wings_util:wxequal(Frame,F) orelse
-			wings_util:wxequal(Frame,W)) of
+    case IsRef andalso (wx:equal(Frame,F) orelse
+			wx:equal(Frame,W)) of
 	true -> {Win, Path};
 	false -> false
     end.
@@ -1423,7 +1434,9 @@ tree_consistent(#win{}) -> true.
 
 %%%%%%%%%%%%%%%%%%%%%%
 set_icon(Frame) ->
-    Ebin = filename:dirname(code:which(?MODULE)),
+    Where = code:which(?MODULE),
+    true = is_list(Where),
+    Ebin = filename:dirname(Where),
     IconFile = filename:join(Ebin, "wings_icon_379x379"),
     wings_io:set_icon(Frame, IconFile).
 
@@ -1450,6 +1463,7 @@ init_menubar(Frame) ->
             {_, darwin} ->
                 try
                     %% Fool dialyzer
+                    %% elp:ignore W0055 (on purpose, to fool dialyzer)
                     WxMB = list_to_atom("wxMenuBar"),
                     WxMB:setAutoWindowMenu(false),
                     false

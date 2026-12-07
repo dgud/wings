@@ -370,8 +370,8 @@ sphere_uv_faces(true, Fs, Ns, Nl, Vs) ->
     W = lists:max([wings_shapes_uv:ring_len(Pos, Ns, N) || N <- seq(0, Rings-1)]),
     DTop = PoleDist(element(Topi+1, Vt), 0),
     DBot = PoleDist(element(Topi+2, Vt), Rings-1),
-    H = DTop + element(Rings, Cum) + DBot,
-    Pt = fun(K, N) -> {W*K/Ns, H - DTop - element(N+1, Cum)} end,
+    H = DTop + wings_shapes_uv:cum(Rings-1, Cum) + DBot,
+    Pt = fun(K, N) -> {W*K/Ns, H - DTop - wings_shapes_uv:cum(N, Cum)} end,
     UVs = [sphere_face_uv(F, Ns, Topi, Pt, H) || F <- Fs],
     wings_shapes_uv:pack(Fs, [wings_shapes_uv:island(Fs, UVs)]).
 
@@ -674,24 +674,28 @@ convert(true, Tris, CCW, Scale, Normal, UV, Tg) ->
             Scale =:= 1 -> [BinTris];
             true -> [list_to_bin(Tris, CCW, 1)]
          end,
-    UVs = if not UV -> <<>>;
-             true -> list_to_bin(prepare_uvs(Tris), CCW, 1)
+    UVs = case UV of
+              false -> <<>>;
+              true -> list_to_bin(prepare_uvs(Tris), CCW, 1)
           end,
-    Tgs = if not Tg -> <<>>;
-             true -> list_to_bin(prepare_tgs(Tris), CCW, 1)
+    Tgs = case Tg of
+              false -> <<>>;
+              true -> list_to_bin(prepare_tgs(Tris), CCW, 1)
           end,
-    #{size => size(BinTris) div (9*4), tris => BinTris, ns => Ns, uvs => UVs, tgs => Tgs};
+    #{size => byte_size(BinTris) div (9*4), tris => BinTris, ns => Ns, uvs => UVs, tgs => Tgs};
 convert(false, Tris, CCW, Scale, Normal, UV, Tg) ->
     Scaled = convert_list(Tris, CCW, Scale),
     Ns = if not Normal -> [];
             Scale =:= 1 -> Scaled;
             true -> convert_list(Tris, CCW, 1)
          end,
-    UVs = if not UV -> [];
-             true -> convert_list(prepare_uvs(Tris), CCW, 1)
+    UVs = case UV of
+              false -> [];
+              true -> convert_list(prepare_uvs(Tris), CCW, 1)
           end,
-    Tgs = if not Tg -> [];
-             true -> convert_list(prepare_tgs(Tris), CCW, 1)
+    Tgs = case Tg of
+              false -> [];
+              true -> convert_list(prepare_tgs(Tris), CCW, 1)
           end,
     #{size => length(Tris), tris => Scaled, ns => Ns, uvs => UVs, tgs => Tgs}.
 

@@ -189,13 +189,14 @@ rot_target_lmb({Axis0,Center,A,B},St) ->
     RotAxis0 = e3d_vec:norm(e3d_vec:cross(Vec,Axis)),
     Valid = valid_vec(RotAxis0),
     RotAxis =
-        if not Valid ->
-            if (Axis0=:=x) or (Axis0=:=z) ->
-                wings_util:make_vector(y);
-            true ->
-                wings_util:make_vector(z)
-            end;
-        true -> RotAxis0
+        case Valid of
+            false ->
+                if (Axis0=:=x) orelse (Axis0=:=z) ->
+                    wings_util:make_vector(y);
+                true ->
+                    wings_util:make_vector(z)
+                end;
+            true -> RotAxis0
         end,
     Deg = e3d_vec:degrees(Axis,Vec),
     Mr = e3d_mat:rotate(Deg, RotAxis),
@@ -304,12 +305,13 @@ rot_axis({Axis0,Center,A},St) ->
     RotAxis0 = e3d_vec:norm(e3d_vec:cross(Vec,Axis)),
     Valid = valid_vec(RotAxis0),
     RotAxis =
-        if not Valid ->
-            if (Axis0=:=x) or (Axis0=:=z) ->
-                wings_util:make_vector(y);
+        case Valid of
+            false ->
+                if (Axis0=:=x) orelse (Axis0=:=z) ->
+                    wings_util:make_vector(y);
                 true ->
                     wings_util:make_vector(z)
-            end;
+                end;
             true -> RotAxis0
         end,
     Deg = e3d_vec:degrees(Axis,Vec),

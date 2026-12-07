@@ -375,9 +375,7 @@ collapse_vertex_1(Vremove, We0, Sel0) ->
 
 	    %% Connect vertices.
 	    Pairs = make_pairs(VsEs),
-	    We1 = foldl(fun(Pair, W) ->
-				collapse_connect(Pair, W)
-			end, We0, Pairs),
+	    We1 = foldl(fun collapse_connect/2, We0, Pairs),
 
 	    %% Remove all original edges.
 	    Edges = [E || {_,E} <- VsEs],

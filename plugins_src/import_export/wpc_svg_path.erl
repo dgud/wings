@@ -77,7 +77,7 @@
 -record(style_colors,
     {
     scol :: none | inherit | opaque, %% Line color (either none, inherit or opaque)
-    fcol :: rgb() | inherit , %% Fill color (rgba tuple)
+    fcol :: rgb() | none | inherit , %% Fill color (rgba tuple)
     fopa :: float() | inherit %% Opacity
     }).
 
@@ -165,7 +165,7 @@ more_info() ->
 
 info_button() ->
     Title = ?__(1,"SVG Import Information"),
-    TextFun = fun () -> more_info() end,
+    TextFun = fun more_info/0,
     {help,Title,TextFun}.
     
 -record(svg_importer_params, {
@@ -611,6 +611,7 @@ parse_chars([], #pstate{objects=[]}) ->
     wings_u:error_msg(?__(1,"No closed paths."));
 parse_chars([], #pstate{objects=Objs,objects_tex=OTex}) ->
     lists:zip(Objs, OTex);
+%% elp:ignore W0027 (a command tuple tagged path, not the #path{} record)
 parse_chars([{path, #path_tag_r{d=Path_0,id=_Id,style=Style,
             texture=Texture,ta=TA,ut=T}=_, _Unused} | Rest],
             #pstate{objects=Objs,objects_tex=OTex_0}) ->
@@ -820,7 +821,7 @@ svg_change_prolog(<<"<!", B/binary>>, SoFar) ->
     svg_change_prolog(After, SoFar);
 svg_change_prolog(<<"<svg", _/binary>> = SVGStart, SoFar) ->
     %% Beginning of SVG
-    {ok, iolist_to_binary(lists:reverse(SoFar) ++ [SVGStart])};
+    {ok, iolist_to_binary(lists:reverse(SoFar, [SVGStart]))};
 svg_change_prolog(<<A, B/binary>>, SoFar) ->
     svg_change_prolog(B, [A | SoFar]).
 
@@ -1270,7 +1271,9 @@ svg_tok_attr_pair_ellipse("transform", Val) ->
 svg_tok_attr_pair_ellipse(_AttrLName, _Val) ->
     unused.
 
--spec style_to_tuple([{string(),any()}]) -> {ok, #style_colors{}}.
+%% A style value is a list of tokens: strings, numbers and atoms such as
+%% open and close for the parentheses of rgb(...).
+-spec style_to_tuple([{string(),[string() | number() | atom()]}]) -> {ok, #style_colors{}}.
 style_to_tuple(Styles) ->
     DCol = 220 / 255.0,
     case orddict:find("stroke", Styles) of
@@ -1286,9 +1289,11 @@ style_to_tuple(Styles) ->
     case orddict:find("fill", Styles) of
         {ok, [InhFCol]} when InhFCol =:= "inherit"; InhFCol =:= "initial"; InhFCol =:= "unset" ->
             FillColor = inherit;
-        {ok, ["rgb", open, R_0, G_0, B_0, close]} ->
+        {ok, ["rgb", open, R_0, G_0, B_0, close]}
+          when is_number(R_0), is_number(G_0), is_number(B_0) ->
             FillColor = {float(R_0) / 255.0, float(G_0) / 255.0, float(B_0) / 255.0};
-        {ok, ["rgba", open, R_0, G_0, B_0, _, close]} ->
+        {ok, ["rgba", open, R_0, G_0, B_0, _, close]}
+          when is_number(R_0), is_number(G_0), is_number(B_0) ->
             FillColor = {float(R_0) / 255.0, float(G_0) / 255.0, float(B_0) / 255.0};
         {ok, [FillColor_0]} when is_list(FillColor_0) ->
             FillColor_1 = string:trim(string:lowercase(FillColor_0)),
@@ -1456,7 +1461,7 @@ parse_image_href_scheme(A) ->
 parse_image_href_scheme([$: | R], List) ->
     {ok, string:to_lower(lists:reverse(List)), R};
 parse_image_href_scheme([C | _]=R, List) when C =:= $/ orelse C =:= $\\ orelse C =:= $. ->
-    {ok, local, lists:reverse(List) ++ R};
+    {ok, local, lists:reverse(List, R)};
 parse_image_href_scheme([A | R], List) ->
     parse_image_href_scheme(R, [A | List]);
 parse_image_href_scheme([], List) ->
@@ -1597,7 +1602,7 @@ m3x2_combine_1(L,none) when is_list(L) -> L;
 m3x2_combine_1(L,Mat2) -> L ++ [Mat2].
 
 m3x2_concat(L) ->
-    lists:foldl(fun (M1, A) -> m3x2_mul(M1, A) end, m3x2_mat(), L).
+    lists:foldl(fun m3x2_mul/2, m3x2_mat(), L).
 m3x2_mul({A11,A21,A12,A22,A13,A23}=_MA,{B11,B21,B12,B22,B13,B23}=_MB) ->
     B31=B32=0.0,
     B33=1.0,
@@ -1692,7 +1697,7 @@ tok_svg_attr_number_or_kw_1([A0 | _] = Num_S) when (A0 >= $0 andalso A0 =< $9) o
     case string:split(Num_S, "e") of
         [LExpNum_S, RExpNum_S] ->
             LExpNum = case string:to_float(LExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(LExpNum_S) of
                         {error, _} -> none;
                         {Num_1, ""} -> Num_1;
@@ -1701,7 +1706,7 @@ tok_svg_attr_number_or_kw_1([A0 | _] = Num_S) when (A0 >= $0 andalso A0 =< $9) o
                 {Num_1, _} -> Num_1
             end,
             {RExpNum, Unit} = case string:to_float(RExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(RExpNum_S) of
                         {error, _}      -> {none, none};
                         {Num_2, Unit_S} -> {Num_2, Unit_S}
@@ -1716,7 +1721,7 @@ tok_svg_attr_number_or_kw_1([A0 | _] = Num_S) when (A0 >= $0 andalso A0 =< $9) o
             end;
         [_NoExponent] ->
             case string:to_float(Num_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(Num_S) of
                         {error, _} -> Num_S;
                         {Num_1, Unit_S} ->
@@ -2256,6 +2261,7 @@ assign_transforms([Cmd|CmdLst], TrnList, OCmdLst) ->
                 [] ->
                     assign_transforms(CmdLst, TrnList, OCmdLst)
             end;
+        %% elp:ignore W0027 (a command tuple tagged path, not the #path{} record)
         {path, #path_tag_r{ut=List,ta=STrn_0}=PathTagR, B} ->
             case TrnList of
                 [_ |_] ->
@@ -2388,9 +2394,10 @@ retr_d_svg_paths(Definitions, [Cmd|CmdLst], ShortFilename, OCmdLst) ->
             %% A clipped image, get the corresponding paths.
             {_, PathCmds} = orddict:fetch(ClipPath, Definitions),
             Atom = list_to_atom("svg_tex_" ++ integer_to_list(abs(erlang:unique_integer()))),
+            %% elp:ignore W0027 (a command tuple tagged path, not the #path{} record)
             Cmds_1 = [ {path, A#path_tag_r{texture={tex, Atom}}, B} || {path, A, B} <- PathCmds],
             %% Attach information about the texture, with Atom as its texture name
-            OCmdLst_1 = lists:reverse(Cmds_1) ++ [{new_tex, Atom, ImageInfo}|OCmdLst],
+            OCmdLst_1 = lists:reverse(Cmds_1, [{new_tex, Atom, ImageInfo}|OCmdLst]),
             retr_d_svg_paths(Definitions, CmdLst, ShortFilename, OCmdLst_1);
         {image,#image_tag_r{clip_path=none}=_ImageInfo,_ImageSubCmds} ->
             %% A loose image was found without a mask or a clip path, ignore
@@ -2401,6 +2408,7 @@ retr_d_svg_paths(Definitions, [Cmd|CmdLst], ShortFilename, OCmdLst) ->
             retr_d_svg_paths(Definitions, CmdLst, ShortFilename, OCmdLst);
          
         %% Add to output list
+        %% elp:ignore W0027 (a command tuple tagged path, not the #path{} record)
         {path, _, _} ->
             retr_d_svg_paths(Definitions, CmdLst, ShortFilename, [Cmd|OCmdLst]);
         {layer_s, _, _, _} ->
@@ -2904,7 +2912,7 @@ layerdir_3(Name_S, Num) ->
     end.
 layerdir_2(Name_S, Val_S) ->
     case string:to_float(Val_S) of
-        {error, no_float} -> 
+        {error, _} ->
             case string:to_integer(Val_S) of
                 {error, _} -> none;
                 {Num_1, ""} -> layerdir_3(Name_S, float(Num_1));
@@ -2931,7 +2939,7 @@ layerdir_1([A | R], O, OW) ->
 layerdir_1([], O, OW) ->
     %% Provide both the list of transforms and the layer name.
     { lists:reverse(O),
-      string:join(lists:reverse(OW), " ") }.
+      lists:flatten(lists:join(" ", lists:reverse(OW))) }.
 
 
 
@@ -2969,40 +2977,40 @@ substitute_commands_check(_) -> false.
 
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "H" ->
     {ok, NewLineTos, Rest_1, CurrPos_1} = substitute_linehorz_abs(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewLineTos) ++ ["L"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewLineTos, ["L"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "h" ->
     {ok, NewLineTos, Rest_1, CurrPos_1} = substitute_linehorz_rel(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewLineTos) ++ ["l"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewLineTos, ["l"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "V" ->
     {ok, NewLineTos, Rest_1, CurrPos_1} = substitute_linevert_abs(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewLineTos) ++ ["L"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewLineTos, ["L"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "v" ->
     {ok, NewLineTos, Rest_1, CurrPos_1} = substitute_linevert_rel(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewLineTos) ++ ["l"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewLineTos, ["l"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "S" ->
     {ok, NewCurves, Rest_1, CurrPos_1} = substitute_cubicshort_abs(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewCurves) ++ ["C"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewCurves, ["C"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "s" ->
     {ok, NewCurves, Rest_1, CurrPos_1} = substitute_cubicshort_rel(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewCurves) ++ ["c"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewCurves, ["c"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "Q" ->
     {ok, NewCurves, Rest_1, CurrPos_1} = substitute_quadratic_abs(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewCurves) ++ ["C"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewCurves, ["C"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "q" ->
     {ok, NewCurves, Rest_1, CurrPos_1} = substitute_quadratic_rel(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewCurves) ++ ["c"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewCurves, ["c"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "T" ->
     {ok, NewCurves, Rest_1, CurrPos_1} = substitute_quadshort_abs(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewCurves) ++ ["C"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewCurves, ["C"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "t" ->
     {ok, NewCurves, Rest_1, CurrPos_1} = substitute_quadshort_rel(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewCurves) ++ ["c"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewCurves, ["c"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "A" ->
     {ok, NewLineTos, Rest_1, CurrPos_1} = substitute_arcs_to_lineto_abs(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewLineTos) ++ ["L"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewLineTos, ["L"|O]), CurrPos_1);
 substitute_commands([Op | Rest], O, CurrPos) when Op =:= "a" ->
     {ok, NewLineTos, Rest_1, CurrPos_1} = substitute_arcs_to_lineto_rel(Rest, CurrPos),
-    substitute_commands(Rest_1, lists:reverse(NewLineTos) ++ ["L"] ++ O, CurrPos_1);
+    substitute_commands(Rest_1, lists:reverse(NewLineTos, ["L"|O]), CurrPos_1);
 
 %% Keep track of current drawing position by also keeping track of
 %% M, m, L, l, C, c  SVG path commands. The current position is needed
@@ -3123,7 +3131,7 @@ substitute_linehorz_abs([[NumDigit|_]=X | Rest], O,
     CurrPos_1 = CurrPos#subst_curv_pos{
         x_abs = subst_str_to_flt(X)
     },
-    substitute_linehorz_abs(Rest, lists:reverse(NewLineTos) ++ O, CurrPos_1);
+    substitute_linehorz_abs(Rest, lists:reverse(NewLineTos, O), CurrPos_1);
 substitute_linehorz_abs(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3137,7 +3145,7 @@ substitute_linehorz_rel([[NumDigit|_]=DX | Rest], O,
     CurrPos_1 = CurrPos#subst_curv_pos{
         x_abs = XAbs + subst_str_to_flt(DX)
     },
-    substitute_linehorz_rel(Rest, lists:reverse(NewLineTos) ++ O, CurrPos_1);
+    substitute_linehorz_rel(Rest, lists:reverse(NewLineTos, O), CurrPos_1);
 substitute_linehorz_rel(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3154,7 +3162,7 @@ substitute_linevert_abs([[NumDigit|_]=Y | Rest], O,
     CurrPos_1 = CurrPos#subst_curv_pos{
         y_abs = subst_str_to_flt(Y)
     },
-    substitute_linevert_abs(Rest, lists:reverse(NewLineTos) ++ O, CurrPos_1);
+    substitute_linevert_abs(Rest, lists:reverse(NewLineTos, O), CurrPos_1);
 substitute_linevert_abs(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3168,7 +3176,7 @@ substitute_linevert_rel([[NumDigit|_]=DY | Rest], O,
     CurrPos_1 = CurrPos#subst_curv_pos{
         y_abs = YAbs + subst_str_to_flt(DY)
     },
-    substitute_linevert_rel(Rest, lists:reverse(NewLineTos) ++ O, CurrPos_1);
+    substitute_linevert_rel(Rest, lists:reverse(NewLineTos, O), CurrPos_1);
 substitute_linevert_rel(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3190,7 +3198,7 @@ substitute_cubicshort_abs([[NumDigit|_]=X2, Y2, X, Y | Rest], O,
         y_abs = subst_str_to_flt(Y),
         cp2 = { subst_str_to_flt(X2), subst_str_to_flt(Y2) }
     },
-    substitute_cubicshort_abs(Rest, lists:reverse(NewCurve) ++ O, CurrPos_1);
+    substitute_cubicshort_abs(Rest, lists:reverse(NewCurve, O), CurrPos_1);
 substitute_cubicshort_abs(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3210,7 +3218,7 @@ substitute_cubicshort_rel([[NumDigit|_]=DX2, DY2, DX, DY | Rest], O,
         cp2 = { XAbs + subst_str_to_flt(DX2),
                 YAbs + subst_str_to_flt(DY2) }
     },
-    substitute_cubicshort_rel(Rest, lists:reverse(NewCurve) ++ O, CurrPos_1);
+    substitute_cubicshort_rel(Rest, lists:reverse(NewCurve, O), CurrPos_1);
 substitute_cubicshort_rel(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3254,7 +3262,7 @@ substitute_quadratic_abs([[NumDigit|_]=X1, Y1, X, Y | Rest], O,
         y_abs = subst_str_to_flt(Y),
         cp2 = { subst_str_to_flt(X1), subst_str_to_flt(Y1) }
     },
-    substitute_quadratic_abs(Rest, lists:reverse(NewCurve) ++ O, CurrPos_1);
+    substitute_quadratic_abs(Rest, lists:reverse(NewCurve, O), CurrPos_1);
 substitute_quadratic_abs(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3282,7 +3290,7 @@ substitute_quadratic_rel([[NumDigit|_]=DX1, DY1, DX, DY | Rest], O,
         cp2 = { O_X + subst_str_to_flt(DX1),
                 O_Y + subst_str_to_flt(DY1) }
     },
-    substitute_quadratic_rel(Rest, lists:reverse(NewCurve) ++ O, CurrPos_1);
+    substitute_quadratic_rel(Rest, lists:reverse(NewCurve, O), CurrPos_1);
 substitute_quadratic_rel(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3314,7 +3322,7 @@ substitute_quadshort_abs([[NumDigit|_]=X, Y | Rest], O,
         y_abs = subst_str_to_flt(Y),
         cp2 = {CX2, CY2}
     },
-    substitute_quadshort_abs(Rest, lists:reverse(NewCurve) ++ O, CurrPos_1);
+    substitute_quadshort_abs(Rest, lists:reverse(NewCurve, O), CurrPos_1);
 substitute_quadshort_abs(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3345,7 +3353,7 @@ substitute_quadshort_rel([[NumDigit|_]=DX, DY | Rest], O,
         cp2 = { O_X + DCX2,
                 O_Y + DCY2}
     },
-    substitute_quadshort_rel(Rest, lists:reverse(NewCurve) ++ O, CurrPos_1);
+    substitute_quadshort_rel(Rest, lists:reverse(NewCurve, O), CurrPos_1);
 substitute_quadshort_rel(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3389,7 +3397,7 @@ substitute_arcs_to_lineto_abs([[NumDigit|_]=RX, RY, XAxisRotation,
         x_abs = subst_str_to_flt(X),
         y_abs = subst_str_to_flt(Y)
     },
-    substitute_arcs_to_lineto_abs(Rest, lists:reverse(NewLineTos) ++ O, CurrPos_1);
+    substitute_arcs_to_lineto_abs(Rest, lists:reverse(NewLineTos, O), CurrPos_1);
 substitute_arcs_to_lineto_abs(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3415,7 +3423,7 @@ substitute_arcs_to_lineto_rel([[NumDigit|_]=RX, RY, XAxisRotation,
         x_abs = CurrX + subst_str_to_flt(DX),
         y_abs = CurrY + subst_str_to_flt(DY)
     },
-    substitute_arcs_to_lineto_rel(Rest, lists:reverse(NewLineTos) ++ O, CurrPos_1);
+    substitute_arcs_to_lineto_rel(Rest, lists:reverse(NewLineTos, O), CurrPos_1);
 substitute_arcs_to_lineto_rel(Rest, O, CurrPos) ->
     {ok, lists:reverse(O), Rest, CurrPos}.
 
@@ -3611,7 +3619,7 @@ angle_of_line({A1_X,A1_Y}, {A2_X,A2_Y}) ->
             true ->
                 Ang2 = math:pi();
             false ->
-                Ang2 = 0
+                Ang2 = 0.0
             end;
         false ->
             Ang = math:atan(R0),
@@ -3702,7 +3710,7 @@ extract_styles_attr_2([C|Str], {1, AtName}, OL)
 extract_styles_attr_2([C|Str], {1, AtName}, OL)
   when C =:= $= ->
     AtName_1 = string:lowercase(string:strip(lists:reverse(AtName))),
-    [AtName_2|_] = lists:reverse(string:tokens(AtName_1, " \t")),
+    AtName_2 = lists:last(string:tokens(AtName_1, " \t")),
     extract_styles_attr_2(Str, {2, AtName_2}, OL);
 extract_styles_attr_2([C|Str], {2, AtName}, OL)
   when C =:= $'; C =:= 34 ->
@@ -4440,7 +4448,7 @@ css_paren(<<C1,C2, R/binary>>, OL)
 css_paren(<<C, R/binary>>, OL)
   when C =:= $( ->
     {Cont, R_1} = css_paren(R, []),
-    css_paren(R_1, [ $) ] ++ lists:reverse(Cont) ++ [C|OL]);
+    css_paren(R_1, [ $) ] ++ lists:reverse(Cont, [C|OL]));
 css_paren(<<C, R/binary>>, OL)
   when C =:= $) ->
     {lists:reverse(OL), R};
@@ -4611,7 +4619,9 @@ load_css_import_local_1(File, CurDir) ->
 %%
 remove_double_paths(PathsList) ->
     remove_double_paths(PathsList, []).
+%% elp:ignore W0027 (a command tuple tagged path, not the #path{} record)
 remove_double_paths([{path, #path_tag_r{d=Path_1,id=Id_1,style=Style_1,texture=Texture_1}=PathTagR1, M_1},
+    %% elp:ignore W0027 (a command tuple tagged path, not the #path{} record)
     {path, #path_tag_r{d=Path_2,id=Id_2,style=Style_2,texture=Texture_2}=_, _M_2}|R], O) when Path_1 =:= Path_2 ->
     remove_double_paths(R, [
         {path, PathTagR1#path_tag_r{d=Path_1,
@@ -4845,5 +4855,5 @@ t_sty() ->
     {SVG_1, StyleList} = extract_styles(A),
     {SVG_1, StyleList}.
 
--endif().
+-endif.
 

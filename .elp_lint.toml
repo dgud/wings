@@ -1,0 +1,36 @@
+# ELP lint configuration (read by `elp lint` and the language server)
+
+# W0023: risk of atom exhaustion
+[linters.W0023]
+enabled = false
+
+# W0042: =:= is ok
+[linters.W0042]
+enabled = false
+
+# W0054: Allow nowarn deprecated function
+[linters.W0054]
+enabled = false
+
+# W0066: lists:map/2 could be a list comprehension
+[linters.W0066]
+enabled = false
+
+# W0083: Type definitions should live in modules, not header files.
+[linters.W0083]
+enabled = false
+
+# W0088: argument is ignored by every clause and could be removed.
+# Many are deliberate (shared shapes between plugins, handlers).
+[linters.W0088]
+enabled = false
+
+# W0097: integer range check could use is_integer/3, which needs
+# OTP 29.0; Wings still supports OTP 28.
+[linters.W0097]
+enabled = false
+
+# W0092: exported type not used anywhere; more types are being added
+# and exported for use by other modules and plugins.
+[linters.W0092]
+enabled = false

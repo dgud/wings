@@ -30,7 +30,6 @@
 -define(R_ALT, 308).
 
 -include("wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
 -import(lists,[member/2,foldl/3]).
 
@@ -311,7 +310,7 @@ handle_initial_event(#mousebutton{button=1,state=?SDL_RELEASED}, What, #st{shape
 				 St0#st{sel=Sel}
 			 end;
 		     error ->
-			 Sel = orddict:store(gb_sets:singleton(Elem), Id, Sel0),
+			 Sel = orddict:store(Id, gb_sets:singleton(Elem), Sel0),
 			 St0#st{sel=Sel}
 		 end
 	 end,
@@ -1960,8 +1959,8 @@ command(Mode, St) when Mode =:= move; Mode =:= move_normal; Mode =:= scale;
     set_tweak_pref(Mode, 1, {false, false, false}),
     wings_wm:send({tweak,tweak_palette},update_palette),
     St;
-command(_What,_) ->
-    io:format("Skipping ~p~n",[_What]),
+command(What,_) ->
+    io:format("Skipping ~p~n",[What]),
     next.
 
 %%%

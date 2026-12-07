@@ -9,15 +9,6 @@
 %%  of this file, and for a DISCLAIMER OF ALL WARRANTIES.
 %%
 
-%%% @doc kd-tree from wikipedia 1 Jul 2009
-%%%      Builds and traverses kd-tree of dimension 3 i.e. keys are {X,Y,Z}
-%%%
-%%%      Each object is a 2-tuple, {point(), value} where point is a tuple
-%%%      of size 3 and value is any term.
-%%%
-%%%      Currently without any balencing or optimizations
-%%%
-%%% @end
 
 %% Implementation:
 %%  I have placed the data in the leafs and build a slightly larger
@@ -26,6 +17,15 @@
 %%  Since take_nearest is probably the most used function in the api.
 
 -module(e3d_kd3).
+-moduledoc """
+kd-tree from wikipedia 1 Jul 2009
+Builds and traverses kd-tree of dimension 3 i.e. keys are {X,Y,Z}
+
+Each object is a 2-tuple, {point(), value} where point is a tuple
+of size 3 and value is any term.
+
+Currently without any balencing or optimizations
+""".
 
 -export([from_list/1, to_list/1,
  	 empty/0,is_empty/1,is_kd3/1,size/1,
@@ -36,9 +36,7 @@
 %% 	 map/2
 	]).
 
--include("e3d.hrl").  %% For types
-
--define(REBALANCE, 0.7). %% Rebalance after % deletions
+%% -define(REBALANCE, 0.7). %% Rebalance after % deletions
 -define(NODE(Point,Axis,Left,Right), {Point,Axis,Left,Right}).
 
 -type kd3_object()  :: {term(), e3d_vec:point()}.
@@ -55,11 +53,15 @@
 
 -export_type([e3d_kd3/0]).
 
-%%% @doc Returns an empty Tree.
+-doc """
+Returns an empty Tree.
+""".
 -spec empty() -> e3d_kd3().
 empty() -> #e3d_kd3{tree=[]}.
 
-%%% @doc Returns true if Tree is an empty tree.
+-doc """
+Returns true if Tree is an empty tree.
+""".
 -spec is_empty(e3d_kd3()) -> boolean().
 is_empty(#e3d_kd3{tree=[]}) -> true;
 is_empty(#e3d_kd3{}) -> false.
@@ -68,8 +70,10 @@ is_empty(#e3d_kd3{}) -> false.
 is_kd3(#e3d_kd3{}) -> true;
 is_kd3(_) -> false.
 
-%%% @doc Returns the number of objects in the Tree.
-%%% Note: This function currently traverses the tree.
+-doc """
+Returns the number of objects in the Tree.
+Note: This function currently traverses the tree.
+""".
 -spec size(e3d_kd3()) -> integer().
 size(#e3d_kd3{tree=Tree}) ->
     size_1(Tree, 0).
@@ -79,8 +83,10 @@ size_1({_, _, L0, R0}, Sz) ->
 size_1(List, Sz) ->
     Sz + length(List).
 
-%%% @doc Removes all the node(s) with key Point from Tree1 and returns the new Tree2
-%%% assumes the Key is present otherwise it crashes.
+-doc """
+Removes all the node(s) with key Point from Tree1 and returns the new Tree2
+assumes the Key is present otherwise it crashes.
+""".
 -spec delete(e3d_vec:point(), e3d_kd3()) -> e3d_kd3().
 delete({_,_,_} = Point, #e3d_kd3{tree=Tree}) ->
     #e3d_kd3{tree=delete_1(Point, Tree)}.
@@ -100,8 +106,10 @@ delete_2(_, _, [], R)    -> R;
 delete_2(_, _, L, [])    -> L;
 delete_2(Med, Axis, L, R) -> ?NODE(Med,Axis,L,R).
 
-%%% @doc Removes the Object from Tree1 and returns the new Tree2
-%%% crashes if object is not present.
+-doc """
+Removes the Object from Tree1 and returns the new Tree2
+crashes if object is not present.
+""".
 -spec delete_object(kd3_object(), e3d_kd3()) -> e3d_kd3().
 delete_object({_,{_,_,_}} = Object, _T=#e3d_kd3{tree=Tree}) ->
     #e3d_kd3{tree=delete_object_1(Object, Tree)}.
@@ -130,7 +138,9 @@ delete_object_3(Object, [H|T], Acc) ->
 %%     from_list(to_list(Tree));
 %%rebalence(T) -> T.
 
-%%% @doc Builds a kd-tree from a list of objects.
+-doc """
+Builds a kd-tree from a list of objects.
+""".
 -spec from_list([kd3_object()]) -> e3d_kd3().
 from_list([]) ->
     #e3d_kd3{tree=[]};
@@ -152,14 +162,18 @@ from_list(List = [_|_], BB) ->
     end;
 from_list(Data, _) -> Data.
 
-%%% @doc  Add node to the tree.
+-doc """
+Add node to the tree.
+""".
 -spec enter(e3d_vec:point(), term(), e3d_kd3()) -> e3d_kd3().
 enter(Point, Data, #e3d_kd3{tree=Tree0}) ->
     Tree = add_1({Data, Point}, Tree0),
     #e3d_kd3{tree=Tree}.
 
-%%% @doc Updates the Object with Term from Tree1 and returns the new Tree2
-%%% crashes if object is not present.
+-doc """
+Updates the Object with Term from Tree1 and returns the new Tree2
+crashes if object is not present.
+""".
 -spec update(kd3_object(), term(), e3d_kd3()) -> e3d_kd3().
 update({_,{_,_,_}} = Object, Val, _T=#e3d_kd3{tree=Tree}) ->
     #e3d_kd3{tree=update_1(Object, Val, Tree)}.
@@ -180,7 +194,9 @@ update_3({_,Pos}=Object, [Object|R], Val, Acc) -> Acc ++ [{Val,Pos}|R];
 update_3(Object, [H|T], Val, Acc) ->
     update_3(Object, T, Val, [H|Acc]).
 
-%%% @doc  Return all nodes in the tree.
+-doc """
+Return all nodes in the tree.
+""".
 -spec to_list(e3d_kd3()) -> [kd3_object()].
 to_list(#e3d_kd3{tree=Tree}) ->
     to_list(Tree, []).
@@ -190,21 +206,24 @@ to_list({_,_, L,R}, Acc0) ->
 to_list([], Acc) -> Acc;
 to_list(Data, Acc) -> Data++Acc.
 
-%%% @spec (Point::tuple(), Tree::e3d_kd3()) -> {kd3_object(), e3d_kd3()} | undefined
-%%% @doc Returns the Object nearest the Point and a Tree with the Object deleted,
-%%% or undefined
+-doc """
+Returns the Object nearest the Point and a Tree with the Object deleted,
+or undefined
+""".
 -spec take_nearest(e3d_vec:point(), Tree::e3d_kd3()) -> {kd3_object(), e3d_kd3()} | undefined.
 take_nearest({_,_,_}, #e3d_kd3{tree=[]}) -> undefined;
 take_nearest({_,_,_} = Point, Orig = #e3d_kd3{tree=Tree}) ->
-    [_|[Node|_]=_Closest] = nearest_1(Point, Tree, [undefined|undefined]),
+    [_|[Node|_]=_Closest] = nearest_1(Point, Tree, [undefined|[undefined]]),
     %%Foo = [P1|| {P1,_} <- _Closest],
     %io:format("Pick: ~p ~p~n=> ~p~n", [Point, Point =:= hd(Foo), Closest]),
     {Node, delete_object(Node,Orig)}.
 
-%%% @doc Returns the object nearest the Key, or undefined if table is empty.
+-doc """
+Returns the object nearest the Key, or undefined if table is empty.
+""".
 -spec nearest(Key::e3d_vec:point(), Tree::e3d_kd3()) -> kd3_object() | undefined.
 nearest({_,_,_} = Point, #e3d_kd3{tree=Tree}) ->
-    [_|[Node|_]] = nearest_1(Point, Tree, [undefined|undefined]),
+    [_|[Node|_]] = nearest_1(Point, Tree, [undefined|[undefined]]),
     Node.
 
 nearest_1(Point, {SplitPos,Axis,L,R}, Closest) ->
@@ -227,8 +246,10 @@ nearest_2(Point, ThisSide, OtherSide, Border, Closest0) ->
 	    nearest_1(Point, OtherSide, Closest)
     end.
 
-%%% @doc Traverse all Objects within Dist distance from point, notice that the order
-%%% is not specified.
+-doc """
+Traverse all Objects within Dist distance from point, notice that the order
+is not specified.
+""".
 -spec fold(fun((kd3_object(),Acc::term()) -> term()), term(),
                e3d_vec:point(), float(), e3d_kd3()) -> term().
 fold(Fun, Acc, {_,_,_} = Point, Dist, #e3d_kd3{tree=Tree}) ->

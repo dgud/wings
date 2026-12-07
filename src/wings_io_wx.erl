@@ -386,7 +386,7 @@ wx_translate_1(#wx{event=#wxKey{}}=Ev) ->
     R = sdl_key(Ev),
     %% erlang:display({sdlkey, R}),
     R;
-wx_translate_1(#wx{event={wxMouseCaptureLost, _}}) ->
+wx_translate_1(#wx{event=#wxMouseCaptureLost{}}) ->
     reset_grab(false),
     grab_lost;
 wx_translate_1(Ev) ->

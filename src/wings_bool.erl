@@ -323,7 +323,7 @@ invert_normals(_, We) -> We.
 build_parts_0(#{el:=EFLs, we:=We, vmap:=Vmap0}, OBvh, PaL) ->
     ?D("Build Graph: ~w loop ~w~n",[We#we.id, length(EFLs)]),
     Vmap1 = lists:sort([{B,A} || {A,B} <- array:to_orddict(Vmap0), is_integer(B)]),
-    Vmap1 = ordsets:from_list(Vmap1), %% Assert duplicates
+    true = Vmap1 =:= ordsets:from_list(Vmap1), %% Assert duplicates
     Vmap  = array:from_orddict(Vmap1),
 
     Es = gb_sets:from_list([E || Es <- EFLs, E <- Es]),
@@ -418,7 +418,7 @@ pick_ps(_, _, _, _, _, Acc) ->
     Acc.
 
 dissolve_ps([PId0|Ids], false, {Lookup, Parts0, LMap0}, Acc) ->
-    PId = pick_part(PId0, false, Parts0, LMap0),
+    PId = pick_part(PId0, false, Parts0),
     #{we:=Id, fs:=IsectFs} = array:get(PId, Parts0),
     We0 = maps:get({we,Id}, Lookup),
     Vmap = maps:get({vmap,Id}, Lookup),
@@ -427,7 +427,7 @@ dissolve_ps([PId0|Ids], false, {Lookup, Parts0, LMap0}, Acc) ->
     {Parts, LMap,_} = update_loops(Fs, PId, Parts0, LMap0, Vmap, We, []),
     dissolve_ps(Ids, false, {Lookup#{{we,Id}:=We}, Parts, LMap}, Acc);
 dissolve_ps([PId0|Ids], true, {Lookup, Parts0, LMap0}, Acc) ->
-    PId = pick_part(PId0, true, Parts0, LMap0),
+    PId = pick_part(PId0, true, Parts0),
     case PId of
         ignore ->
             dissolve_ps(Ids, true, {Lookup, Parts0, LMap0}, Acc);
@@ -464,9 +464,9 @@ merge_wes({Wes, {Lookup, Parts0, LMap}}) ->
     TEs = [Edge || {edge,Es,temp} <- Rs, Edge <- Es],
     {Lookup#{{we,Id}:=We, {temp_es,Id}:=lists:sort(TEs)}, Parts, LMap}.
 
-pick_part(PId, false, _Parts, _LMap) ->
+pick_part(PId, false, _Parts) ->
     PId;
-pick_part(PId, true, Parts, _LMap) ->
+pick_part(PId, true, Parts) ->
     case array:get(PId, Parts) of
         #{intsect:=false} -> PId;
         #{intsect:=true} -> PId;
@@ -511,7 +511,9 @@ weld({Fs01,TEs01,#we{temp={?MODULE,Es01}}=We01}, {Fs02,TEs02,#we{temp={?MODULE, 
     %% We really need to keep track of edges (and its vertices) for the second
     %% pass if temp edges is left and bordering faces get quadrangalute it leaves
     %% new edges..
-    CFS1 = ordsets:intersection(CFs0, gb_trees:keys(We2#we.fs)),
+    #we{fs=Ftab2} = We2,
+    true = Ftab2 =/= undefined,
+    CFS1 = ordsets:intersection(CFs0, gb_trees:keys(Ftab2)),
     CFS2 = [Face || Face <- CFS1, wings_face:vertices(Face, We2) > 5],
     We3 = wings_tesselation:quadrangulate(CFS2, We2),
     {_, We4} = cleanup_temp_edges(TempEs, We3),
@@ -538,7 +540,7 @@ do_weld(Fa, Fb, {We0, Acc}) ->
     %% Bridge and collapse new edges
     We1 = wings_face_cmd:force_bridge(Fa, Va, Fb, Vb, We0),
     Es = wings_we:new_items_as_ordset(edge, We0, We1),
-    We = lists:foldl(fun(E, W) -> wings_collapse:collapse_edge(E, W) end, We1, Es),
+    We = lists:foldl(fun wings_collapse:collapse_edge/2, We1, Es),
     %% Find selection
     BorderEdges = wings_face:to_edges([Fa,Fb], We0),
     {We, BorderEdges ++ Acc}.
@@ -818,7 +820,7 @@ half_inset_face(#{v:=EV1,o_n:=ON, fs:=CFs}=R0, #{v:=EV2}=R1, [#{v:=NV}=R2|FSs],
 order_vertex_list(First, Last, FVs0) ->
     {VL1,[First|VL2]} = lists:splitwith(fun(V) when V =:= First -> false; (_) -> true end, FVs0),
     if hd(VL2) =:= Last ->
-            [First|lists:reverse(VL1)++lists:reverse(VL2)];
+            [First|lists:reverse(VL1, lists:reverse(VL2))];
        VL2 =:= [], hd(VL1) =:= Last ->
             [First|lists:reverse(VL1)];
        VL1 =:= [] ->
@@ -1165,7 +1167,7 @@ make_directed(_, Start, Start, All, _G, Es) ->
     if First =:= Last -> ok;
        true -> ?D("~n ~w~n ~w~n",[hd(Es),hd(_EL)]), error(no_loop)
     end,
-    First = Last, %% Assert loop
+    true = First =:= Last, %% Assert loop
     {All, Es};
 make_directed([], _End, _Start, _, _, _Es) ->
     %% When this fails, check filter_tess_edges or triangulation functions
@@ -1278,6 +1280,7 @@ make_vmap(ReEI0, #we{id=Id1, vp=Vtab1}, #we{id=Id2, vp=Vtab2}) ->
 add_vtab(Vtab, I0, Id, Tree) ->
     Add = fun(N, Pos, {I,Acc}) ->
                   {{IF,V1},P1} = Obj = e3d_kd3:nearest(Pos, Acc),
+                  true = is_list(V1),
                   New = {Id,N},
                   case e3d_vec:dist_sqr(Pos, P1) < ?EPS2 of
                       true  -> {I, e3d_kd3:update(Obj, {IF,[New|V1]}, Acc)};
@@ -1291,7 +1294,8 @@ make_vmap([#{p1:=P10, p2:=P20}=E|R], T0, N0, Acc) ->
     {P2, N2, T2} = vmap(P20, N1, T1),
     make_vmap(R, T2, N2, [E#{p1:=P1,p2:=P2}|Acc]);
 make_vmap([], T, _, Acc) ->
-    OrdD = [{N,{Where,Pos}} || {{N, Where}, Pos} <- lists:sort(e3d_kd3:to_list(T))],
+    OrdD = [{N,{Where,Pos}} || {{N, Where}, Pos} <- lists:sort(e3d_kd3:to_list(T)),
+                               is_integer(N)],
     {array:from_orddict(OrdD), Acc};
 make_vmap([{coplanar, {O1,F1},{O2,F2}}=_CP|_R], _T0, _N0, _Acc) ->
     ?dbg("object:~w face: ~w  object:~w face:~w~n",[O1,F1,O2,F2]),

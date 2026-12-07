@@ -315,9 +315,7 @@ extract({faces, Axis}, St0) ->
 
 %% extract_faces/1 and extract_region/1 takes St0 and returns NewSt.
 extract_faces(St0) ->
-    St1 = wings_sel:map(fun(Faces, We) ->
-				wings_extrude_face:faces(Faces, We)
-			end, St0),
+    St1 = wings_sel:map(fun wings_extrude_face:faces/2, St0),
     extract_region(St1).
 
 extract_region(St) ->
@@ -739,7 +737,7 @@ smooth_connect_3(Va, Vb, Face, Hide, We0) ->
 %%%
 
 bridge(St) ->
-    CF = fun(Faces, We) -> bridge_combine(Faces, We) end,
+    CF = fun bridge_combine/2,
     wings_sel:combine(CF, St).
 
 bridge_combine(Faces0, We0) ->
@@ -992,8 +990,9 @@ do_bridge(0, _Va, FaceA, _IterA, _Vb, FaceB, _IterB, _, _,
 	  #we{fs=Ftab0,holes=Holes0}=We) ->
     Ftab1 = gb_trees:delete(FaceA, Ftab0),
     Ftab = gb_trees:delete(FaceB, Ftab1),
-    Holes = ordsets:subtract(Holes0, ordsets:from_list([FaceA,FaceB])),
-    wings_facemat:delete_faces([FaceA,FaceB], We#we{fs=Ftab,holes=Holes});
+    OrdFaces =ordsets:from_list([FaceA,FaceB]),
+    Holes = ordsets:subtract(Holes0, OrdFaces),
+    wings_facemat:delete_faces(OrdFaces, We#we{fs=Ftab,holes=Holes});
 do_bridge(N, Va0, FaceA, IterA0, Vb0, FaceB, IterB0, Ids0, OrigWe, We0) ->
     #we{es=Etab0,fs=Ftab0} = We0,
     NewEdge = wings_we:id(2, Ids0),
@@ -1063,7 +1062,7 @@ bridge_error_neighbors() ->
 bridge_error() ->
     bridge_error(?__(2,"Exactly two face regions must be selected.")).
 
--spec bridge_error(any()) -> no_return().
+-spec bridge_error(unicode:charlist()) -> no_return().
 bridge_error(Error) ->
     wings_u:error_msg(Error).
 

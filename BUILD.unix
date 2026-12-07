@@ -17,7 +17,7 @@ run all plug-ins and to build an installation package.
 
 - The Wings source files. http://www.wings3d.com
 
-- Erlang/OTP 25.3.1 or later. http://www.erlang.org
+- Erlang/OTP 28.0 or later. http://www.erlang.org
 -- Compiled against wxWidgets-3.2 or later.
 
 - git or CL library at http://github.com/tonyrog/cl

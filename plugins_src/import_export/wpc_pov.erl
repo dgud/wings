@@ -29,14 +29,12 @@
 -define(DEF_LINUX_RENDERER, "povray").
 -define(DEF_DIALOGS, auto).
 -define(DEF_RENDER_FORMAT, png).
--define(DEF_SUBDIVISIONS, 0).
 -define(DEF_RENDERARGS, "/NR /EXIT").
 -define(DEF_LINUX_RENDERARGS, " ").
 
 -define(MAX_VERTEX, 10).
 
 %% Environment light
--define(DEF_AMBIENT_TYPE, none).
 -define(DEF_BACKGROUND_AMBIENT, undefined).
 -define(DEF_HORIZON_COLOR, {1.0,1.0,1.0}).
 -define(DEF_HORIZON_ELEVATION, 30.0).
@@ -247,8 +245,8 @@ dialog({light_editor_result, Name, Ps}, Res) ->
         false -> {Ps, Res};
         _ -> light_result(Name, Ps, Res)
     end;
-dialog(_X, Dialog) ->
-    io:format("~p\n", [{_X, Dialog}]),
+dialog(X, Dialog) ->
+    io:format("~p\n", [{X, Dialog}]),
     Dialog.
 
 
@@ -1697,13 +1695,13 @@ export_dialog(Op) ->
             photons ->
                 wings_dialog:enable(pnl_photons, Value =:= true, Store),
                 wings_dialog:enable(media_photons, Value =:= true, Store),
-                wings_dialog:enable(pnl_media_photons, Value and (wings_dialog:get_value(media_photons, Store) =:= true), Store);
+                wings_dialog:enable(pnl_media_photons, Value andalso (wings_dialog:get_value(media_photons, Store) =:= true), Store);
             media_photons ->
                 wings_dialog:enable(pnl_media_photons, Value =:= true, Store);
             fog ->
                 wings_dialog:enable(pnl_fog_type, Value =:= true, Store),
                 wings_dialog:enable(pnl_fog_params, Value =:= true, Store),
-                wings_dialog:enable(pnl_fog, Value and (wings_dialog:get_value(fog_type, Store) =:= 2), Store);
+                wings_dialog:enable(pnl_fog, Value andalso (wings_dialog:get_value(fog_type, Store) =:= 2), Store);
             fog_type ->
                 wings_dialog:enable(pnl_fog, Value =:= 2, Store);
             media ->
@@ -3172,10 +3170,7 @@ set_var(Name, Value) ->
     ets:insert(?LOCAL_MODULE, {Name,Value}).
 
 get_var(Name) ->
-    case ets:lookup(?LOCAL_MODULE, Name) of
-        [] -> undefined;
-        [{Name,Val}] -> Val
-    end.
+    ets:lookup_element(?LOCAL_MODULE, Name, 2, undefined).
 
 erase_var(Name) ->
     ets:delete(?LOCAL_MODULE, Name).

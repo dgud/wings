@@ -154,7 +154,7 @@ more_info() ->
 
 info_button() ->
     Title = ?__(1,"AMF Export Information"),
-    {help, Title, fun () -> more_info() end}.
+    {help, Title, fun more_info/0}.
 
 do_export(Ask, Op, _Exporter, _St) when is_atom(Ask) ->
     ModelUnit  = wpa:pref_get(?MODULE, model_units, cm),
@@ -412,12 +412,12 @@ combine_objs_v_m(Vs, CombF, Obj, [Obj2|OL], O2) ->
         false ->
             combine_objs_v_m(Vs, CombF, Obj, OL, [Obj2|O2]);
         true ->
-            O2_1 = lists:reverse(O2) ++ [combine_objs_v_m_1(Obj, Obj2)],
+            O2_1 = lists:reverse(O2, [combine_objs_v_m_1(Obj, Obj2)]),
             O2_1 ++ OL
     end;
 combine_objs_v_m(Vs, _CombF, #e3d_object{name=ObjName}=Obj, [], O2) ->
     Obj_2 = combine_objs_v_m_2(Obj, #amfwrobj{name=name_o(ObjName)}),
-    lists:reverse(O2) ++ [{Vs, Obj_2}].
+    lists:reverse(O2, [{Vs, Obj_2}]).
 
 combine_objs_v_m_1(#e3d_object{obj=#e3d_mesh{vs=Vs}}=Obj, {VsD, Obj_1}) ->
     Obj_2 = combine_objs_v_m_2(Obj, Obj_1),
@@ -770,7 +770,6 @@ open_amf_get_files(_ZH, [], XmlList) ->
     
     obj_id = 0,
 
-    mesh = [],
     verts = [],
     vt,
     volumes = [],
@@ -778,7 +777,6 @@ open_amf_get_files(_ZH, [], XmlList) ->
     tri_at,
     
     col_at = none,
-    mtl_at = [],
     
     mtl_mtl_id = none,
     
@@ -1495,5 +1493,5 @@ t_enc_8u4(<<>>, OR, OG, OB, OA) ->
 -ifdef(TEST).
 t() ->
     open_amf_file(mm, "test.amf").
--endif().
+-endif.
 

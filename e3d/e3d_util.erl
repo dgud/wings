@@ -16,6 +16,8 @@
 
 -import(lists, [reverse/1,sort/1,sublist/2,sublist/3,all/2]).
 
+-spec make_uniq([atom()], pos_integer()) -> [{atom(), atom()}];
+               ([string()], pos_integer()) -> [{string(), string()}].
 make_uniq([Name|_]=Ns0, Max) when is_atom(Name) ->
     Ns1 = [atom_to_list(N) || N <- Ns0],
     Ns = make_uniq(Ns1, Max),
@@ -65,24 +67,24 @@ remove_chars([], Max, Acc) ->
 %
 % Functions for meshes stored in indexed format (verts/faces lists)
 %
+-spec indexed_to_raw([term()], [[non_neg_integer()]]) -> [[term()]].
 indexed_to_raw(Verts, Faces) -> % replace indices with values
-    VertexArray = array:from_list(Verts),
-    Make_Raw_Face = fun(Face) ->
-			[array:get(Index, VertexArray) || Index <- Face]
-		    end,
-    lists:map(Make_Raw_Face, Faces).
+    %% A tuple instead of an array: eqWAlizer times out on array:get/2.
+    VertexTab = list_to_tuple(Verts),
+    [[element(Index+1, VertexTab) || Index <- Face] || Face <- Faces].
 
+-spec raw_to_indexed([[V]]) -> {[V], [[non_neg_integer()]]}.
 raw_to_indexed(RawTriangles) -> % replace values with indices
     VertsWithDups = lists:append(RawTriangles),
     Verts = remove_dups(VertsWithDups),
-    IndexedVerts = dict:from_list(add_indices(Verts)),
-    Get_Index = fun(Vertex) -> dict:fetch(Vertex, IndexedVerts) end,
+    IndexedVerts = maps:from_list(add_indices(Verts)),
+    Get_Index = fun(Vertex) -> maps:get(Vertex, IndexedVerts) end,
     Process_Face = fun(Face) -> lists:map(Get_Index, Face) end,
     Faces = lists:map(Process_Face, RawTriangles),  % re-indexes the Faces list
     {Verts, Faces}.
 
-remove_dups(List) -> % remove duplicates (uses Zero tolerance)
-    lists:usort(List).
+remove_dups(List) -> % remove duplicates (exact match, as the index lookup)
+    lists:uniq(lists:sort(List)).
 
 add_indices(List) ->
     ListLen = length(List),

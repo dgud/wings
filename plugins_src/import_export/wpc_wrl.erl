@@ -117,7 +117,7 @@ export(WhichExt, File_name, Export, ExportN, Dir) ->
         x3d ->
             BaseName = filename:basename(File_name),
             ExportedFrom = io_lib:format("Exported from ~s", [Creator]),
-            BaseName_1 = unicode:characters_to_nfc_binary(BaseName),
+            BaseName_1 = wings_util:unicode_nfc_binary(BaseName),
             io:format(F, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n", []),
             io:format(F, "<!DOCTYPE X3D PUBLIC \"ISO//Web3D//DTD X3D 3.0//EN\"\n", []),
             io:format(F, "  \"http://www.web3d.org/specifications/x3d-3.0.dtd\">\n", []),
@@ -130,7 +130,7 @@ export(WhichExt, File_name, Export, ExportN, Dir) ->
         x3dj ->
             BaseName = filename:basename(File_name),
             ExportedFrom = io_lib:format("Exported from ~s", [Creator]),
-            BaseName_1 = unicode:characters_to_nfc_binary(BaseName),
+            BaseName_1 = wings_util:unicode_nfc_binary(BaseName),
             io:format(F, "{ \"X3D\": {\n", []),
             io:format(F, "  \"encoding\":\"UTF-8\",\n", []),
             io:format(F, "  \"@profile\":\"Interchange\",\n", []),
@@ -146,10 +146,10 @@ export(WhichExt, File_name, Export, ExportN, Dir) ->
             io:format(F, "  \"Scene\": {\n", []),
             io:format(F, "    \"-children\":[\n", [])
     end,
-    [#e3d_object{name=LastObjName}|_] = lists:reverse(Objs),
+    #e3d_object{name=LastObjName} = lists:last(Objs),
     
     try foldl(fun(#e3d_object{name = Name, obj=Obj}, Used_mats0) ->
-              Name_1 = unicode:characters_to_nfc_binary(clean_id(Name)),
+              Name_1 = wings_util:unicode_nfc_binary(clean_id(Name)),
               case WhichExt of
                 wrl ->
                   io:format(F, "DEF ~s Transform {\n",[Name_1]),
@@ -436,10 +436,10 @@ clean_id_rest([H|T]) ->
     end.
 
 is_not_allowed_first_char(C) ->
-    (is_not_allowed_char(C) or ((C >= 16#30) and (C =< 16#39))).
+    (is_not_allowed_char(C) orelse ((C >= 16#30) andalso (C =< 16#39))).
 
 is_not_allowed_char(C) ->
-    (C =< 16#20) or lists:member(C, [16#22,16#23,16#27,16#2b,16#2c,
+    (C =< 16#20) orelse lists:member(C, [16#22,16#23,16#27,16#2b,16#2c,
                                      16#2d,16#2e,16#5b,16#5c,16#5d,
                                      16#7b,16#7d,16#7f]).
 fix_char($ ) ->
@@ -469,10 +469,10 @@ to_io(wrl, F, Indent, Data) ->
         {raw, Str} ->
             io:format(F, "~s",[Str]);
         {attr_use, OntoAttr, _Tag, Id} ->
-            Id_1 = unicode:characters_to_nfc_binary(Id),
+            Id_1 = wings_util:unicode_nfc_binary(Id),
             io:format(F, "~s~s USE ~s\n",[ ?INDENTSPC(Indent), OntoAttr, Id_1]);
         {start_tag_defined, OntoAttr, Tag, Id} ->
-            Id_1 = unicode:characters_to_nfc_binary(Id),
+            Id_1 = wings_util:unicode_nfc_binary(Id),
             io:format(F, "~s~s DEF ~s ~s {\n",[ ?INDENTSPC(Indent), OntoAttr, Id_1, Tag]);
         {close_tag, _Tag, _} ->
             io:format(F, "~s}\n", [ ?INDENTSPC(Indent) ]);
@@ -490,8 +490,7 @@ to_io(wrl, F, Indent, Data) ->
         {tag_attr_float, AttrName, AttrValue, _} ->
             io:format(F, "~s~s ~p\n", [ ?INDENTSPC(Indent), AttrName, AttrValue]);
         {tag_attr_string, AttrName, AttrValue, _} ->
-            AttrValue_1 = binary_to_list(unicode:characters_to_nfc_binary(AttrValue)),
-            io:format(F, "~s~s ~p\n", [ ?INDENTSPC(Indent), AttrName, AttrValue_1]);
+            io:format(F, "~s~s ~s\n", [ ?INDENTSPC(Indent), AttrName, vrml_string(AttrValue)]);
         {tag_attr_array, AttrName, {WF, List}, _} ->
             io:format(F, "~s~s [\n", [ ?INDENTSPC(Indent), AttrName]),
             all(WF,F,List),
@@ -514,10 +513,10 @@ to_io(x3d, F, Indent, Data) ->
         {raw, Str} ->
             io:format(F, "~s",[Str]);
         {attr_use, _OntoAttr, Tag, Id} ->
-            Id_1 = unicode:characters_to_nfc_binary(Id),
+            Id_1 = wings_util:unicode_nfc_binary(Id),
             io:format(F, "~s<~s USE=\"~s\"/>\n",[ ?INDENTSPC(Indent), Tag, Id_1]);
         {start_tag_defined, _OntoAttr, Tag, Id} ->
-            Id_1 = unicode:characters_to_nfc_binary(Id),
+            Id_1 = wings_util:unicode_nfc_binary(Id),
             io:format(F, "~s<~s DEF=\"~s\" \n",[ ?INDENTSPC(Indent), Tag, Id_1]);
         {close_tag, Tag, _} ->
             io:format(F, "~s</~s>\n", [ ?INDENTSPC(Indent), Tag ]);
@@ -535,7 +534,7 @@ to_io(x3d, F, Indent, Data) ->
         {tag_attr_float, AttrName, AttrValue, _} ->
             io:format(F, "~s~s=\"~p\"\n", [ ?INDENTSPC(Indent), AttrName, AttrValue]);
         {tag_attr_string, AttrName, AttrValue, _} ->
-            Str_1 = unicode:characters_to_nfc_binary(AttrValue),
+            Str_1 = wings_util:unicode_nfc_binary(AttrValue),
             io:format(F, "~s~s=\"~s\"\n", [ ?INDENTSPC(Indent), AttrName, Str_1]);
         {tag_attr_array, AttrName, {WF, List}, _} ->
             io:format(F, "~s~s=\"\n", [ ?INDENTSPC(Indent), AttrName]),
@@ -559,10 +558,10 @@ to_io(x3dj, F, Indent, Data) ->
         {raw, Str} ->
             io:format(F, "~s",[Str]);
         {attr_use, OntoAttr, Tag, Id} ->
-            Id_1 = unicode:characters_to_nfc_binary(Id),
+            Id_1 = wings_util:unicode_nfc_binary(Id),
             io:format(F, "~s\"-~s\":{\"~s\": {\"@USE\":\"~s\"}}\n",[ ?INDENTSPC(Indent), OntoAttr, Tag, Id_1]);
         {start_tag_defined, OntoAttr, Tag, Id} ->
-            Id_1 = unicode:characters_to_nfc_binary(Id),
+            Id_1 = wings_util:unicode_nfc_binary(Id),
             io:format(F, "~s\"-~s\":{\"~s\": {\"@DEF\":\"~s\", \n",[ ?INDENTSPC(Indent), OntoAttr, Tag, Id_1]);
         {close_tag, _Tag, AddComma} ->
             io:format(F, "~s} }~s\n", [ ?INDENTSPC(Indent),cma(AddComma) ]);
@@ -583,9 +582,8 @@ to_io(x3dj, F, Indent, Data) ->
             io:format(F, "~s\"@~s\": ~p~s\n", [
                 ?INDENTSPC(Indent), AttrName, AttrValue, cma(AddComma)]);
         {tag_attr_string, AttrName, AttrValue, AddComma} ->
-            AttrValue_1 = binary_to_list(unicode:characters_to_nfc_binary(AttrValue)),
-            io:format(F, "~s\"@~s\": ~p~s\n", [
-                ?INDENTSPC(Indent), AttrName, AttrValue_1, cma(AddComma)]);
+            io:format(F, "~s\"@~s\": ~s~s\n", [
+                ?INDENTSPC(Indent), AttrName, json:encode(wings_util:unicode_nfc_binary(AttrValue)), cma(AddComma)]);
         {tag_attr_array, AttrName, {WF, List}, AddComma} ->
             io:format(F, "~s\"@~s\":[\n", [ ?INDENTSPC(Indent), AttrName]),
             all(WF,F,List),
@@ -598,4 +596,9 @@ cma(true) ->
 cma(false) ->
     "".
 
-
+%% A quoted VRML string (SFString) as UTF-8: only " and \ are escaped.
+vrml_string(Chars) ->
+    Bin0 = wings_util:unicode_nfc_binary(Chars),
+    Bin1 = binary:replace(Bin0, <<"\\">>, <<"\\\\">>, [global]),
+    Bin = binary:replace(Bin1, <<"\"">>, <<"\\\"">>, [global]),
+    [$", Bin, $"].

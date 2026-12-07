@@ -12,7 +12,6 @@
 
 -module(wpc_stl).
 -export([init/0, menu/2, command/2]).
--include_lib("wx/include/wx.hrl").
 -include_lib("wings/e3d/e3d.hrl").
 -include_lib("wings/intl_tools/wings_intl.hrl").
 
@@ -195,7 +194,7 @@ raw_triangles_to_bin(RawTriangles) ->
 	{X,Y,Z} = Vertex,
 	<<X:32/float-little, -Z:32/float-little, Y:32/float-little>> end,
     TriToBinary = fun(Triangle) ->
-	FaceNorm = <<0:32/float-little, 0:32/float-little, 0:32/float-little>>,
+	FaceNorm = <<0.0:32/float-little, 0.0:32/float-little, 0.0:32/float-little>>,
 	FaceVerts = lists:map(VertToBinary, Triangle),
 	FacePad = <<0:16>>, % can be used for 16-bit RGB color extension
 	[FaceNorm, FaceVerts, FacePad] end,
@@ -254,7 +253,7 @@ read_stl(Data) ->
     print_header(Header),
     Raw_Triangles = read_raw_triangles(Rest),
     {Vs,Fs} = e3d_util:raw_to_indexed(Raw_Triangles),
-    NumFs = length(Fs), % Assertion.
+    true = NumFs =:= length(Fs), % Assertion.
     {Vs,Fs}.
 
 print_header(Header) ->

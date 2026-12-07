@@ -33,7 +33,7 @@
 %%-compile(export_all).
 
 -record(in, {key, type, def, wx, wx_ext=[], validator, data, hook, output=true}).
--record(eh, {fs, apply, prev_parent, owner, type, pid, dialog, timer}).
+-record(eh, {fs, apply, owner, type, pid, dialog, timer}).
 
 %%
 %% Syntax of Qs.
@@ -828,8 +828,8 @@ setup_hook(#in{wx=Canvas, type=custom_gl, hook=CustomRedraw}, Fields) ->
         wxWindow:connect(Canvas, erase_background, [{callback, fun(_,_) -> ok end}]),
     ok;
 
-setup_hook(_What, _) ->
-    io:format("Unknown hook for ~p~n",[_What]),
+setup_hook(What, _) ->
+    io:format("Unknown hook for ~p~n",[What]),
     ok.
 
 return_result(Fun, Values, Owner) ->
@@ -1228,8 +1228,7 @@ build(Ask, {button, {text, Def, Flags}}, Parent, Sizer, In) ->
             Create = fun() ->
 		            What = case DlgType of
 		                       open_dialog -> ?wxFLP_OPEN;
-		                       save_dialog -> ?wxFLP_SAVE;
-		                       _ -> undefined
+		                       save_dialog -> ?wxFLP_SAVE
 		                   end,
 		            Filter = wings_file:file_filters(Props),
 		            Ctrl = wxFilePickerCtrl:new(Parent, ?wxID_ANY,
@@ -1411,10 +1410,9 @@ build(Ask, {help, Title, Fun}, Parent, Sizer, In) ->
 build(Ask, {custom_gl, CW, CH, Fun}, Parent, Sizer, In) ->
     build(Ask, {custom_gl, CW, CH, Fun, []}, Parent, Sizer, In);
 build(Ask, {custom_gl, CW, CH, Fun, Flags}, Parent, Sizer, In) ->
-    Context = ?GET(gl_context),
     Create = fun() ->
 		     Ps = [wings_gl:attributes(),{style, ?wxFULL_REPAINT_ON_RESIZE}],
-		     Canvas = wings_gl:wxGLCanvas_new(Parent, Context, Ps),
+		     Canvas = wxGLCanvas:new(Parent, Ps),
                      wxGLCanvas:setMinSize(Canvas, {CW,CH}),
 		     add_sizer(custom, Sizer, Canvas, Flags),
 		     Canvas
@@ -1958,10 +1956,7 @@ add_history(Type, [_|_]=Val)
 
 read_hist(Type, Step, Ctrl) ->
     [{_, Next}] = ets:lookup(wings_history, {Type,next}),
-    Curr0 = case ets:lookup(wings_history, {Type,pos}) of
-		[] ->  Next;
-		[{_,Key}] ->  Key
-	    end,
+    Curr0 = ets:lookup_element(wings_history, {Type,pos}, 2, Next),
     Curr1 = Curr0 + Step,
     if Curr1 < 0 ->
 	    ets:insert(wings_history, {{Type,pos}, 0}),
@@ -2062,7 +2057,7 @@ fix_expr([H|T],Acc) ->
     fix_expr(T, [H|Acc]).
 
 constraint_factor(#wxMouse{altDown=A,shiftDown=S,metaDown=M,controlDown=R}) ->
-    C = M or R,
+    C = M orelse R,
     if
 	C,S,A -> wings_pref:get_value(con_dist_ctrl_shift_alt);
 	S,A -> wings_pref:get_value(con_dist_shift_alt);

@@ -307,7 +307,7 @@ subdivide_triangle_by_frequency(V1, V2, V3, Frequency) ->
 % ==================
 make_faces(NumCuts) ->
     NumVerts = lists:sum(lists:seq(1, NumCuts+1)),
-    DnRange = lists:seq(0, NumVerts-1*NumCuts-2),
+    DnRange = lists:seq(0, NumVerts-NumCuts-2),
     UpRange = lists:seq(0, NumVerts-2*NumCuts-2),
     DnFaces = make_faces_dn(DnRange),
     UpFaces = make_faces_up(UpRange),
@@ -362,7 +362,7 @@ edge_cut(V1, V2, NumCuts) ->
     edge_cut(V1, V2, NumCuts, E, [], N).
 
 edge_cut(V1, V2, _, _, Seq, 0) ->
-    [V1] ++ lists:reverse(Seq) ++ [V2];
+    [V1|lists:reverse(Seq, [V2])];
 edge_cut(V1, V2, NumCuts, E, Seq, N) ->
     A = e3d_vec:mul(E, N/NumCuts),
     B = e3d_vec:add(V1, A),

@@ -248,7 +248,7 @@ per_face([V|Vs], OrigVs, We, Acc) ->
 	   end, [], V, We),
     per_face(Vs, OrigVs, We, [Fs|Acc]);
 per_face([], OrigVs, We, Acc) ->
-    R = sofs:from_term(Acc, [[face]]),
+    R = sofs:set(Acc, [[face]]),
     case sofs:to_external(sofs:intersection(R)) of
 	[Face] -> Face;
 	Faces -> choose_face(Faces, OrigVs, We)

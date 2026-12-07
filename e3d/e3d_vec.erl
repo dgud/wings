@@ -53,6 +53,8 @@ is_zero(_) -> false.
 add({V10,V11,V12}, {V20,V21,V22}) when is_float(V10), is_float(V11), is_float(V12) ->
     {V10+V20,V11+V21,V12+V22}.
 
+-spec add_prod(vector(), vector(), float()) -> vector().
+
 add_prod({V10,V11,V12}, {V20,V21,V22}, S) when is_float(S) ->
     {S*V20+V10,S*V21+V11,S*V22+V12}.
 

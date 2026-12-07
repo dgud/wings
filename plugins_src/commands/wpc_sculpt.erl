@@ -311,7 +311,7 @@ draw_magnet(X, Y, #sculpt{rad=Rad,str=Str,st=#st{shapes=Shs}=St}) ->
 				 Mnorm = wings_face:normal(Mir, We),
 				 PointOnPlane = wings_face:center(Mir, We),
 				 Dist = dist_along_vector(Point, PointOnPlane, Mnorm),
-				 e3d_vec:add_prod(Point, Mnorm, Dist * -2);
+				 e3d_vec:add_prod(Point, Mnorm, Dist * -2.0);
 			     original -> Point
 			 end;
 		     none ->
@@ -896,7 +896,7 @@ prefs(#sculpt{str=Str}) ->
           ShowInfluence,[{key,sculpt_magnet_influence}]}],
     PrefQs = [{Lbl, make_query(Ps)} || {Lbl, Ps} <- Menu] ++ C,
     wings_dialog:dialog(?__(10,"Sculpt Preferences"), PrefQs,
-			fun(Result) -> set_values(Result) end).
+			fun set_values/1).
 
 make_query([_|_]=List) ->
     [make_query(El) || El <- List];

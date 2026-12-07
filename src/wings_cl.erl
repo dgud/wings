@@ -37,7 +37,9 @@
 %% Add path to be used during development if cl is downloaded as a dependency
 %%
 init_develop() ->
-    Top = filename:dirname(filename:dirname(code:which(?MODULE))),
+    Where = code:which(?MODULE),
+    true = is_list(Where),
+    Top = filename:dirname(filename:dirname(Where)),
     _ = code:add_patha(filename:join(Top, "_deps/cl/ebin")),
     ok.
 
@@ -216,9 +218,13 @@ have_image_support(#cli{device=Dev}) ->
     Bool.
 
 get_vendor(#cli{device=ClDev}) ->
-    {ok, ClPlat} = cl:get_device_info(ClDev, platform),
-    {ok, Vendor} = cl:get_platform_info(ClPlat, vendor),
-    Vendor.
+    %% eqWLaizer workarounf, get_device_info/2 returns {ok, term()}:
+    %% check the platform id shape
+    case cl:get_device_info(ClDev, platform) of
+        {ok, {platform_t, 1, N} = ClPlat}  when is_integer(N) ->
+            {ok, Vendor} = cl:get_platform_info(ClPlat, vendor),
+            Vendor
+    end.
 
 set_args(Name, Args, #cli{kernels=Ks}) ->
     #kernel{id=K} = maps:get(Name, Ks),

@@ -112,9 +112,7 @@ command({vertex,{deform,{shear,{GlidePlane0,{mmb,{'ASK',Ask}}}}}},St) ->
     end);
 
 command({vertex,{deform,{shear,{'ASK',Ask}}}}, St) ->
-    wings:ask(selection_ask(Ask), St, fun (Data, St0) ->
-        check_selection(Data,St0)
-    end);
+    wings:ask(selection_ask(Ask), St, fun check_selection/2);
 
 %%%% commands to match 'Repeat Drag' arguments from 'ASK' selections follow
 command({vertex,{deform,{shear,{GlidePlane0,{Radial0,{rmb,{Origin,GlidePoint}}}}}}},St) ->
@@ -196,7 +194,7 @@ check_selection(AskResult,St) ->
 
 check_radial_glide_plane({GlidePlane,Radial,Origin,GlidePoint},St) ->
     Deg = e3d_vec:degrees(GlidePlane,Radial),
-    case ((Deg == 0.0) or (Deg == 180.0)) of
+    case ((Deg == 0.0) orelse (Deg == 180.0)) of
       true ->
         wings:ask(selection_ask([re_radial]), St, fun (Radial2, St0) ->
           check_selection({GlidePlane,Radial2,Origin,GlidePoint},St0)
@@ -239,9 +237,7 @@ shear_callback({GlidePlane,Radial,Origin,GlidePoint},St) ->
 shear_callback(_,St) ->
     Ask = [radial,glide_plane,origin,glide_point],
     wings:ask(selection_ask(Ask),
-    St, fun (Data, St0) ->
-        check_selection(Data,St0)
-    end).
+    St, fun check_selection/2).
 
 shear_units(absolute) ->
     [distance,skip,{curve,{1.0,infinity}}];

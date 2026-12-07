@@ -49,7 +49,7 @@ cylinder_dialog() ->
     Hook = fun(Var, Val, Sto) ->
 	case Var of
 	    cylinder_type ->
-		wings_dialog:enable(thickness, (Val=/=cylinder) and (Val=/=pie) , Sto),
+		wings_dialog:enable(thickness, (Val=/=cylinder) andalso (Val=/=pie) , Sto),
 		wings_dialog:enable(angle_offset, Val==pie, Sto),
 		wings_dialog:enable(degrees, Val==pie, Sto);
 	    _ -> ok

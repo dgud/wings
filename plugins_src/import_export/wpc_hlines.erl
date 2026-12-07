@@ -1172,7 +1172,7 @@ is_material(_) -> false.
 %% EVIt ga naito dame
 is_material_transp(_EVIt,AFs,_ThreshCosA, _Mats_dict) when length(AFs) < 2 -> true;
 is_material_transp(_EVIt,[{FT1, TN1, Mat1}, {FT2, TN2, Mat2}] ,ThreshCosA, Mats_dict)
-  when (FT1 =:= back) and (FT2 =:= back);  Mat1 /= Mat2  ->
+  when (FT1 =:= back) andalso (FT2 =:= back);  Mat1 /= Mat2  ->
     Trans = is_transparent(Mat1,Mats_dict),
     %% io:format("MT ~p ~n",[Trans]),
     %% io:format("D  ~p . ~p ~p ~p . ~p ~p ~p ~n", [EVIt,   FT1, TN1, Mat1, FT2, TN2, Mat2 ] ),
@@ -1407,14 +1407,13 @@ clip({LC1, LC2}, Box) ->
             {LC1, LC2}
     end.
 
-clip_z({LC1, LC2}, View_port) when size(View_port) =:= 2 ->
+clip_z({LC1, LC2}, View_port) when tuple_size(View_port) =:= 2 ->
     {{_, _, Z1}, {_, _, Z2}} = {LC1, LC2},
     {{_, _, Zvp_min}, {_, _, Zvp_max}} = View_port,
     if
         Z1 >= Zvp_min, Z1 =< Zvp_max, Z2 >= Zvp_min, Z2 =< Zvp_max ->
             {LC1, LC2};
-        ((Z1 < Zvp_min) and (Z2 < Zvp_min))
-	or ((Z1 > Zvp_max) and (Z2 > Zvp_max)) ->
+        ((Z1 < Zvp_min) andalso (Z2 < Zvp_min)) orelse ((Z1 > Zvp_max) andalso (Z2 > Zvp_max)) ->
             nil;
         true ->
             {if
@@ -1687,7 +1686,7 @@ find_section(Smin, Smax, Find_one, {LVC1, DL} = Del, [{EVC1, EVC2} | T]) ->
 %% See http://www.tulrich.com/geekstuff/partitioning.html
 %%
 
-qtree__new(Box) when size(Box) =:= 2 -> qtree__new(qtree__cons(Box));
+qtree__new(Box) when tuple_size(Box) =:= 2 -> qtree__new(qtree__cons(Box));
 qtree__new(Cons) -> {[], Cons, nil, nil, nil, nil}.
 
 qtree__insert({_Obj, OBB, _Ozmax} = QE, Q) ->
@@ -1714,7 +1713,7 @@ qtree__insert(QE, QEmid, {QEs, Cons, Q1, Q2, Q3, Q4}, Depth) ->
 						%io:format("F1=~w F2=~w F3=~w F4=~w~n", [F1, F2, F3, F4]),
 						%io:format("C1=~w C2=~w C3=~w C4=~w~n", [C1, C2, C3, C4]),
     if
-        Depth > ?MAXDEPTH - 1; not (F1 or F2 or F3 or F4) ->
+        Depth > ?MAXDEPTH - 1; not (F1 orelse F2 orelse F3 orelse F4) ->
             {[QE | QEs], Cons, Q1, Q2, Q3, Q4};
         true ->
             N1 = qtree__insert(F1, QE, QEmid, C1, Q1, Depth),
@@ -1920,7 +1919,7 @@ unit_2d({{X1, Y1}, {X2, Y2}}, Dthr) ->
     UX0 = X2 - X1,
     UY0 = Y2 - Y1,
     if
-        (abs(UX0) < Dthr) and (abs(UY0) < Dthr) ->
+        (abs(UX0) < Dthr) andalso (abs(UY0) < Dthr) ->
             nil;
         true ->
             D = math:sqrt(UX0 * UX0 + UY0 * UY0),
@@ -1993,8 +1992,6 @@ write_eps_footer(F) -> io:put_chars(F, "%%EOF\n\n").
 
 write_eps_polygons(_F, _BB_size, [],  _Mats_dict, _LSpos) -> ok;
 write_eps_polygons(F, {_Wbb, _Hbb} = _BB_size, Fs, Mats_dict,{Shade,Lpos} ) ->
-    Shade = get_pref(fill_shade_type, ?DEF_FILL_SHADE_TYPE),
-    Lpos  = get_pref(light_pos, ?DEF_LIGHT_POS),
     foldl(fun({FV2Cs, FP, Mat},Cnt0) ->
 		  {_Is_transparent, {R, G, B, _A}} = hd(dict__fetch(hd(Mat), Mats_dict)),
 		  {SR, SG, SB} = set_face_shade(eps, FP, {R,G,B},Shade,Lpos), % shading(pseudo)
@@ -2646,7 +2643,7 @@ write_svg_polygons(F, {_Wbb, Hbb} = _BB_size, Fs,  Mats_dict, {Shade,Lpos}) ->
 			  Colors = set_face_shade(svg_attrb, FP, {R,G,B}, Shade,Lpos),  % shading(pseudo)
 			  Ts = (if A < 1.0 -> "shape-rendering:auto;";true->"" end),
 			  Opacity = if A < 1.0 -> io_lib:format("opacity:~.2f;",[A]);true->" " end,
-			  io:fwrite(F, "\t<path style=\"~ts"++ Opacity ++"stroke:none;~ts\" d=\"M", [Colors, Ts]),
+			  io:fwrite(F, "\t<path style=\"~ts~tsstroke:none;~ts\" d=\"M", [Colors, Opacity, Ts]),
 
 			  foldl(fun({X, Y},VCnt) ->
 					Zend = if VCnt >= length(FV2Cs) - 1 -> "z";true ->" " end,

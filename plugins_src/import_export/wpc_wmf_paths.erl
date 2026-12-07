@@ -79,7 +79,7 @@ more_info() ->
 
 info_button() ->
     Title = ?__(1,"EMF/WMF Import Information"),
-    TextFun = fun () -> more_info() end,
+    TextFun = fun more_info/0,
     {help,Title,TextFun}.
 
 do_import(Ask, _St) when is_atom(Ask) ->
@@ -545,8 +545,9 @@ cedge_realize(emf, Commands) ->
 -define(E_POLYPOLYGON16, 91).
 -define(E_POLYPOLYLINE, 7).
 -define(E_POLYPOLYLINE16, 90).
--define(E_POLYTEXTOUTA, 96).
--define(E_POLYTEXTOUTW, 97).
+%% Part of the WMF/EMF format but not used here:
+%% -define(E_POLYTEXTOUTA, 96).
+%% -define(E_POLYTEXTOUTW, 97).
 -define(E_RECTANGLE, 43).
 -define(E_ROUNDRECT, 44).
 
@@ -564,7 +565,7 @@ cedge_realize(emf, Commands) ->
 -define(E_EXTCREATEPEN, 95).
 -define(E_FILLPATH, 62).
 -define(E_GDICOMMENT, 70).
--define(E_HEADER, 1).
+%% -define(E_HEADER, 1).
 -define(E_INTERSECTCLIPRECT, 30).
 -define(E_MODIFYWORLDTRANSFORM, 36).
 -define(E_RESTOREDC, 34).
@@ -584,35 +585,35 @@ cedge_realize(emf, Commands) ->
 -define(E_STROKEPATH, 64).
 
 %% Unimplemented
--define(E_ABORTPATH, 68).
--define(E_CREATEMONOBRUSH, 93).
--define(E_CREATEPALETTE, 49).
--define(E_EXCLUDECLIPRECT, 29).
--define(E_EXTFLOODFILL, 53).
--define(E_EXTSELECTCLIPRGN, 75).
--define(E_FILLRGN, 71).
--define(E_FLATTENPATH, 65).
--define(E_FRAMERGN, 72).
--define(E_INVERTRGN, 73).
--define(E_OFFSETCLIPRGN, 26).
--define(E_PAINTRGN, 74).
--define(E_REALIZEPALETTE, 52).
--define(E_RESIZEPALETTE, 51).
--define(E_SCALEVIEWPORTEXTEX, 31).
--define(E_SCALEWINDOWEXTEX, 32).
+%% -define(E_ABORTPATH, 68).
+%% -define(E_CREATEMONOBRUSH, 93).
+%% -define(E_CREATEPALETTE, 49).
+%% -define(E_EXCLUDECLIPRECT, 29).
+%% -define(E_EXTFLOODFILL, 53).
+%% -define(E_EXTSELECTCLIPRGN, 75).
+%% -define(E_FILLRGN, 71).
+%% -define(E_FLATTENPATH, 65).
+%% -define(E_FRAMERGN, 72).
+%% -define(E_INVERTRGN, 73).
+%% -define(E_OFFSETCLIPRGN, 26).
+%% -define(E_PAINTRGN, 74).
+%% -define(E_REALIZEPALETTE, 52).
+%% -define(E_RESIZEPALETTE, 51).
+%% -define(E_SCALEVIEWPORTEXTEX, 31).
+%% -define(E_SCALEWINDOWEXTEX, 32).
 -define(E_SELECTCLIPPATH, 67).
--define(E_SELECTPALETTE, 48).
--define(E_SETARCDIRECTION, 57).
--define(E_SETBKCOLOR, 25).
--define(E_SETBRUSHORGEX, 13).
--define(E_SETCOLORADJUSTMENT, 23).
+%% -define(E_SELECTPALETTE, 48).
+%% -define(E_SETARCDIRECTION, 57).
+%% -define(E_SETBKCOLOR, 25).
+%% -define(E_SETBRUSHORGEX, 13).
+%% -define(E_SETCOLORADJUSTMENT, 23).
 -define(E_SETMAPMODE, 17).
--define(E_SETMAPPERFLAGS, 16).
--define(E_SETMETARGN, 28).
--define(E_SETPALETTEENTRIES, 50).
--define(E_SETPIXELV, 15).
+%% -define(E_SETMAPPERFLAGS, 16).
+%% -define(E_SETMETARGN, 28).
+%% -define(E_SETPALETTEENTRIES, 50).
+%% -define(E_SETPIXELV, 15).
 -define(E_SETWORLDTRANSFORM, 35).
--define(E_WIDENPATH, 66).
+%% -define(E_WIDENPATH, 66).
 
 %% Unimplemented
 -define(E_CREATEDIBPATTERNBRUSHPT, 94).
@@ -773,7 +774,7 @@ emf_loop(Fp2, NumObj, NumDiv, Commands) ->
                 [] ->
                     Commands_1 = Commands;
                 L when is_list(L) ->
-                    Commands_1 = lists:reverse(NewCommand) ++ Commands;
+                    Commands_1 = lists:reverse(NewCommand, Commands);
                 _ ->
                     Commands_1 = [NewCommand|Commands]
             end,
@@ -783,10 +784,10 @@ emf_loop(Fp2, NumObj, NumDiv, Commands) ->
 
 last_linestart_coordinate([]) -> {0,0};
 last_linestart_coordinate([{linestart, Path} | _]) when length(Path) > 0 ->
-    [Coord={_X,_Y} | _] = lists:reverse(Path),
+    Coord={_X,_Y} = lists:last(Path),
     Coord;
 last_linestart_coordinate([{linecontinue, Path} | _]) when length(Path) > 0 ->
-    [Coord={_X,_Y} | _] = lists:reverse(Path),
+    Coord={_X,_Y} = lists:last(Path),
     Coord;
 last_linestart_coordinate([_ | R]) ->
     last_linestart_coordinate(R).
@@ -794,7 +795,7 @@ last_linestart_coordinate([_ | R]) ->
 
 last_linecontinue_coordinate([]) -> {0,0};
 last_linecontinue_coordinate([{linestart, Path} | _]) when length(Path) > 0 ->
-    [Coord={_X,_Y} | _] = lists:reverse(Path),
+    Coord={_X,_Y} = lists:last(Path),
     Coord;
 last_linecontinue_coordinate([_ | R]) ->
     last_linecontinue_coordinate(R).
@@ -1247,7 +1248,7 @@ emf_paths_poly_draw(
   [{X2,Y2}, {X3,Y3}, {X4,Y4}| Paths],
   [?POLY_DRAW_PT_BEZIERTO, ?POLY_DRAW_PT_BEZIERTO, ?POLY_DRAW_PT_BEZIERTO | PathTypes], NumDiv,
   [{_,PrevPath}| _]=OPaths) ->
-    [{X1,Y1} | _] = lists:reverse(PrevPath),
+    {X1,Y1} = lists:last(PrevPath),
     emf_paths_poly_draw(
         [{X4,Y4} | Paths], PathTypes, NumDiv,
         [{linecontinue, lists:reverse(paths_bezier_4_points({X1,Y1}, {X2,Y2}, {X3,Y3}, {X4,Y4}, NumDiv))} | OPaths]);
@@ -1603,7 +1604,7 @@ emf_cedge_realize(#rpaths{current_color=CurColor,current_tex=CurTex,
 
 emf_close_poly(List) when length(List) < 2 -> List;
 emf_close_poly([FCoord | _]=List) ->
-    [LCoord | _] = lists:reverse(List),
+    LCoord = lists:last(List),
     case LCoord =:= FCoord of
         true -> List;
         false -> [LCoord | List]
@@ -1734,7 +1735,7 @@ emf_cmd_stretchdibits(Fp2, NumBytes_0) ->
 -define(W_CHORD, 16#0830).
 
 %% Not implemented
--define(W_DRAWTEXT, 16#062F).
+%% -define(W_DRAWTEXT, 16#062F).
 -define(W_EXTTEXTOUT, 16#0A32).
 -define(W_TEXTOUT, 16#0521).
 -define(W_SETTEXTCHAREXTRA, 16#0108).
@@ -1762,7 +1763,7 @@ emf_cmd_stretchdibits(Fp2, NumBytes_0) ->
 -define(W_DELETEOBJECT, 16#01F0).
 -define(W_ESCAPE, 16#0626).
 -define(W_SETRELABS, 16#0105).       %% Not implemented
--define(W_CREATEBRUSH, 16#00F8).
+%% -define(W_CREATEBRUSH, 16#00F8).
 
 %% Palette related - Not implemented
 -define(W_REALIZEPALETTE, 16#0035).
@@ -1770,31 +1771,31 @@ emf_cmd_stretchdibits(Fp2, NumBytes_0) ->
 -define(W_CREATEPALETTE, 16#00F7).
 
 %% Unimplemented
--define(W_ABORTDOC, 16#0052).
--define(W_ENDDOC, 16#005E).
--define(W_ENDPAGE, 16#0050).
+%% -define(W_ABORTDOC, 16#0052).
+%% -define(W_ENDDOC, 16#005E).
+%% -define(W_ENDPAGE, 16#0050).
 -define(W_EXCLUDECLIPRECT, 16#0415).
--define(W_EXTFLOODFILL, 16#0548).
--define(W_FILLREGION, 16#0228).
--define(W_FLOODFILL, 16#0419).
--define(W_FRAMEREGION, 16#0429).
--define(W_INVERTREGION, 16#012A).
--define(W_OFFSETCLIPRGN, 16#0220).
--define(W_OFFSETVIEWPORTORG, 16#0211).
--define(W_OFFSETWINDOWORG, 16#020F).
--define(W_PAINTREGION, 16#012B).
--define(W_RESETDC, 16#014C).
--define(W_RESIZEPALETTE, 16#0139).
--define(W_SCALEVIEWPORTEXT, 16#0412).
--define(W_SCALEWINDOWEXT, 16#0410).
--define(W_SELECTCLIPREGION, 16#012C).
--define(W_SETMAPPERFLAGS, 16#0231).
--define(W_SETPALENTRIES, 16#0037).
+%% -define(W_EXTFLOODFILL, 16#0548).
+%% -define(W_FILLREGION, 16#0228).
+%% -define(W_FLOODFILL, 16#0419).
+%% -define(W_FRAMEREGION, 16#0429).
+%% -define(W_INVERTREGION, 16#012A).
+%% -define(W_OFFSETCLIPRGN, 16#0220).
+%% -define(W_OFFSETVIEWPORTORG, 16#0211).
+%% -define(W_OFFSETWINDOWORG, 16#020F).
+%% -define(W_PAINTREGION, 16#012B).
+%% -define(W_RESETDC, 16#014C).
+%% -define(W_RESIZEPALETTE, 16#0139).
+%% -define(W_SCALEVIEWPORTEXT, 16#0412).
+%% -define(W_SCALEWINDOWEXT, 16#0410).
+%% -define(W_SELECTCLIPREGION, 16#012C).
+%% -define(W_SETMAPPERFLAGS, 16#0231).
+%% -define(W_SETPALENTRIES, 16#0037).
 -define(W_SETPIXEL, 16#041F).
--define(W_STARTDOC, 16#014D).
--define(W_STARTPAGE, 16#004F).
--define(W_ANIMATEPALETTE, 16#0436).
--define(W_CREATEREGION, 16#06FF).
+%% -define(W_STARTDOC, 16#014D).
+%% -define(W_STARTPAGE, 16#004F).
+%% -define(W_ANIMATEPALETTE, 16#0436).
+%% -define(W_CREATEREGION, 16#06FF).
 
 %% Unimplemented because bitmap related
 -define(W_CREATEPATTERNBRUSH, 16#01F9).
@@ -2330,7 +2331,7 @@ wmf_first_index_available(ColorList, I) when I =< length(ColorList) ->
 
 wmf_close_poly(List) when length(List) < 2 -> List;
 wmf_close_poly([FCoord | _]=List) ->
-    [LCoord | _] = lists:reverse(List),
+    LCoord = lists:last(List),
     case LCoord =:= FCoord of
         true -> List;
         false -> [LCoord | List]
@@ -2381,7 +2382,7 @@ wmf_cmd_stretchdibits(Fp2, NumParams_0) ->
 paths_to_cedge_list([{X1,Y1}=_C|_]=Path) ->
     paths_to_cedge_list({X1,Y1}, Path).
 paths_to_cedge_list({X2,Y2}, [{X1,Y1}])
-  when not ((X2 =:= X1) and (Y2 =:= Y1)) ->
+  when not ((X2 =:= X1) andalso (Y2 =:= Y1)) ->
     [ #cedge{vs={float(X1),-float(Y1)},cp1=nil,cp2=nil,ve={float(X2),-float(Y2)}} ];
 paths_to_cedge_list(_, [_]) -> [];
 paths_to_cedge_list(C0, [{X1,Y1},{X2,Y2}=Second|R]) ->
@@ -2661,7 +2662,7 @@ angle_of_line({A1_X,A1_Y}, {A2_X,A2_Y}) ->
             true ->
                 Ang2 = math:pi();
             false ->
-                Ang2 = 0
+                Ang2 = 0.0
             end;
         false ->
             Ang = math:atan(R0),
@@ -2921,7 +2922,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
     case string:split(Num_S, "e") of
         [LExpNum_S, RExpNum_S] ->
             LExpNum = case string:to_float(LExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(LExpNum_S) of
                         {error, _} -> none;
                         {Num_1, ""} -> Num_1;
@@ -2930,7 +2931,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
                 {Num_1, _} -> Num_1
             end,
             {RExpNum, Unit} = case string:to_float(RExpNum_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(RExpNum_S) of
                         {error, _}      -> {none, none};
                         {Num_2, Unit_S} -> {Num_2, Unit_S}
@@ -2945,7 +2946,7 @@ parse_float_number_w_unit_1([A0 | _] = Num_S)
             end;
         [_NoExponent] ->
             case string:to_float(Num_S) of
-                {error, no_float} -> 
+                {error, _} ->
                     case string:to_integer(Num_S) of
                         {error, _} -> Num_S;
                         {Num_1, Unit_S} ->
@@ -2985,7 +2986,7 @@ layerdir_3(Name_S, Num) ->
     end.
 layerdir_2(Name_S, Val_S) ->
     case string:to_float(Val_S) of
-        {error, no_float} -> 
+        {error, _} ->
             case string:to_integer(Val_S) of
                 {error, _} -> none;
                 {Num_1, ""} -> layerdir_3(Name_S, float(Num_1));
@@ -3012,7 +3013,7 @@ layerdir_1([A | R], O, OW) ->
 layerdir_1([], O, OW) ->
     %% Provide both the list of transforms and the layer name.
     { lists:reverse(O),
-      string:join(lists:reverse(OW), " ") }.
+      lists:flatten(lists:join(" ", lists:reverse(OW))) }.
 
 
 read_txt_transforms_if_any(_File, false) ->

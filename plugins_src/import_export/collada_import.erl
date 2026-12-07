@@ -283,7 +283,7 @@ lib_images([Head|Data], #es{val=Val}=Es, {endElement, _, "init_from", _}, _) ->
 lib_images(_, Es, {endElement, _, "image", _}, _) ->
     Es;
 lib_images(Data, #es{materials=Mat}=Es, {endElement, _, "library_images",_}, _Loc) ->
-    Images = maps:from_list([{Id, Image} || #{id:=Id} = Image <- Data]),
+    Images = #{ Id => Image || #{id:=Id} = Image <- Data },
     pop(Es#es{materials=Mat#mat{images=Images}}).
 
 %%%%%%%%%%%%%%%%%%%%%%%%
@@ -558,6 +558,7 @@ pack_source(#{accessor:=#{offset:=0, stride:=Stride}, array:=List}=Source) ->
 make_mesh(#{id:=Id, polys:=Polys}=Geom) ->
     %% ?dbg("~p~n",[Geom]),
     {Type,Mesh0} = lists:foldl(fun pick_mesh/2, {undefined, #e3d_mesh{}}, Polys),
+    true = Type =/= undefined,  %% a geometry has at least one polygon list
     Mesh1 = pick_source(Mesh0#e3d_mesh{type=Type}, Geom),
     {Id,Mesh1}.
 
@@ -617,13 +618,13 @@ make_faces(#{type:=polylist, input:=In0, count:=FC, vcount:=VC, p:=Ps}=Data, #{i
     In = sort_inputs(In1, In0),
     Mat = [maps:get(material, Data, default)],
     Fs = pick_faces(VC, In, hd(Ps), Mat, []),
-    FC = length(Fs), %% assert
+    true = FC =:= length(Fs), %% assert
     Data#{p:=Fs, type:=polygon_type(Fs), input:=[I||{_,I}<-In]};
 make_faces(#{type:=triangles, input:=In0, count:=FC, p:=Ps}=Data, #{input:=In1}) ->
     In = sort_inputs(In1, In0),
     Mat = [maps:get(material, Data, default)],
     Fs = pick_faces(3, In, hd(Ps), Mat, []),
-    FC = length(Fs), %% assert
+    true = FC =:= length(Fs), %% assert
     Data#{p:=Fs, type:=triangle, input:=[I||{_,I}<-In]};
 make_faces(#{type:=tristrips, input:=In0, p:=Ps}=Data, #{input:=In1}) ->
     In = sort_inputs(In1, In0),
@@ -634,7 +635,7 @@ make_faces(#{type:=polygons, count:=FC, input:=In0, p:=Ps}=Data, #{input:=In1}) 
     In = sort_inputs(In1, In0),
     Mat = [maps:get(material, Data, default)],
     Fs = pick_polygons(Ps, In, Mat, []),
-    FC = length(Fs),
+    true = FC =:= length(Fs),
     Data#{p:=Fs, type:=polygon_type(Fs), input:=[I||{_,I}<-In]}.
 
 sort_inputs(GIn0, PIn0) ->
@@ -805,7 +806,7 @@ build_meshes([#{geom:=Gs, matrix:=MatrixInfo}=Node|Ns],
                         Fs = [Translate(F) || F <- Fs0],
                         merge_mesh(Mesh1#e3d_mesh{fs=Fs}, Mesh0)
                 end,
-    Mesh = lists:foldl(AddGeomFs, undefined, Gs),
+    #e3d_mesh{} = Mesh = lists:foldl(AddGeomFs, undefined, Gs),
     Name = maps:get(name, Node, "unknown"),
     Matrix = lists:foldl(fun make_matrix/2, e3d_mat:identity(), MatrixInfo),
     Obj = #e3d_object{name=Name, obj=Mesh#e3d_mesh{matrix=Matrix}},
@@ -907,6 +908,6 @@ atom_name(Name) ->
         Atom -> Atom
     catch
         error:_ ->
-            Name0 = unicode:characters_to_binary(Name),
+            Name0 = wings_util:unicode_binary(Name),
             binary_to_atom(Name0,latin1)
     end.

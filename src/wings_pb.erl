@@ -83,8 +83,10 @@ cancel() ->
 	}).
 
 start_link() ->
-    PB = wx_object:start_link({local,?PB}, ?MODULE, [wings_frame:get_top_frame()], []),
-    {ok, wx_object:get_pid(PB)}.
+    case wx_object:start_link({local,?PB}, ?MODULE, [wings_frame:get_top_frame()], []) of
+        {error, _} = Error -> Error;
+        PB -> {ok, wx_object:get_pid(PB)}
+    end.
 
 init([Frame]) ->
     Flags = ?wxFRAME_TOOL_WINDOW bor
@@ -97,8 +99,8 @@ init([Frame]) ->
     wxFrame:hide(Overlay),
     {Overlay, #state{frame=Frame, overlay=Overlay}}.
 
-handle_event(_Ev, State) ->
-    io:format("PB ~p~n",[_Ev]),
+handle_event(Ev, State) ->
+    io:format("PB ~p~n",[Ev]),
     {noreply, State}.
 
 handle_cast({start, Msg, percent}, #state{frame=Frame, overlay=OV, level=Level})

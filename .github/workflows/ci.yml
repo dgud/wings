@@ -19,13 +19,13 @@ jobs:
     steps:
       # Full history with tags so WINGS-VERSION-GEN's git describe works;
       # with fetch-depth 1 the version falls back to 2.3.x.y.WINGS.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
          fetch-depth: 0
 
       - uses: erlef/setup-beam@v1
         with:
-          otp-version: '29.0'
+          otp-version: '29.1'
           rebar3-version: '3.27.0'
 
       - name: Install OpenCL deps
@@ -35,13 +35,33 @@ jobs:
         run:
           MAKEFLAGS=-j$(($(nproc) + 2)) make
 
+      # ELP (Erlang Language Platform), for the OTP version set up above.
+      # Pinned, since a new release can add lints; bump it on purpose and
+      # fix or disable the new findings (.elp_lint.toml) in the same PR.
+      - uses: erlef/setup-elp@v1
+        with:
+          elp-version: '2026-11-30'
+
+      # After the build: .elp.toml refers to _deps/cl, which make fetches.
+      # --format github prints annotations and fails on any finding,
+      # warnings included.
+      - name: ELP lint
+        run: |
+          elp version
+          elp lint --no-connect --format github
+
+      # Type check all modules (enable_all in .elp.toml). Unlike lint,
+      # eqwalize-all exits 0 on type errors unless --bail-on-error is given.
+      - name: eqWAlizer
+        run: elp eqwalize-all --no-connect --format github --bail-on-error
+
       - name: Dialyze
         run: make dialyze
 
       - name: Build installer
         run: make unix
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wings_ubuntu
           compression-level: 0
@@ -55,18 +75,20 @@ jobs:
     runs-on: windows-2025
 
     steps:
-      - uses: Vampire/setup-wsl@v3
+      # v6+ defaults to WSL2; the build has always run on WSL1 (v3).
+      - uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-22.04
+          wsl-version: 1
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # tags for git describe (version)
 
       - name: Download win32 Erlang
         shell: cmd
         run: |
-          winget install --id=Erlang.ErlangOTP -v "29.0" -e --accept-source-agreements
+          winget install --id=Erlang.ErlangOTP -v "29.1" -e --accept-source-agreements
 
 #        NSIS is not pre-installed in 2025
       - name: Install NSIS
@@ -91,8 +113,8 @@ jobs:
         env:
           # Prebuilt OTP from Hex (the builds erlef/setup-beam uses); the
           # SHA-256 is the 4th column of the builds.txt next to the tarball.
-          BOB_OTP_URL: https://builds.hex.pm/builds/otp/amd64/ubuntu-22.04/OTP-29.0.tar.gz
-          BOB_OTP_SHA256: 25bdee0dd73d5856d3e6046bba982a0ce9516b7b2828350d6a19a4990f0a328f
+          BOB_OTP_URL: https://builds.hex.pm/builds/otp/amd64/ubuntu-22.04/OTP-29.1.tar.gz
+          BOB_OTP_SHA256: 71bd5e1d9c6af15d94c3883eef210480fb6bb2dda118cbc15ae18c6cf9c4c079
           WSLENV: BOB_OTP_URL:BOB_OTP_SHA256
         run: |
              #
@@ -139,7 +161,7 @@ jobs:
              export WINGS_VCREDIST_IGNORE_VSN=1
              make win32
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wings_win32_x64_installer
           compression-level: 0
@@ -156,7 +178,7 @@ jobs:
     steps:
       - name: Cache OpenCL SDK
         id: opencl-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: OpenCL
           key: opencl-win-arm64-${{ env.OPENCL_SDK_TAG }}
@@ -183,7 +205,7 @@ jobs:
           move OpenCL\lib\OpenCL.lib OpenCL\lib\x64\OpenCL.lib || exit /b 1
           dumpbin /headers OpenCL\lib\x64\OpenCL.lib | findstr /C:"machine (ARM64)" || exit /b 1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: opencl_win_arm64
           path: |
@@ -206,7 +228,7 @@ jobs:
       UBUNTU_ROOTFS_URL: https://cloud-images.ubuntu.com/wsl/releases/noble/current/ubuntu-noble-wsl-arm64-wsl.rootfs.tar.gz
     steps:
       # Only the build scripts are needed; they are also hashed for the key.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
           sparse-checkout: .github/scripts
@@ -217,7 +239,7 @@ jobs:
       # reuses the cached OTP.
       - name: Cache OTP release
         id: otp-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: otp-release
           key: otp-win-arm64-release-${{ env.OTP_REF }}-${{ hashFiles('.github/scripts/build-otp-win-arm64*') }}
@@ -250,7 +272,7 @@ jobs:
         if: steps.otp-cache.outputs.cache-hit != 'true'
         run: bash .github/scripts/build-otp-win-arm64.sh
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: otp_win_arm64_release
           path: otp-release
@@ -266,7 +288,7 @@ jobs:
     env:
       UBUNTU_ROOTFS_URL: https://cloud-images.ubuntu.com/wsl/releases/noble/current/ubuntu-noble-wsl-arm64-wsl.rootfs.tar.gz
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # tags for git describe (version)
 
@@ -281,7 +303,7 @@ jobs:
 
       # Windows arm64 erlang built by build-otp-windows-arm64. Install.exe -s
       # creates bin\ and erl.ini (absolute paths) in the unpacked location.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: otp_win_arm64_release
           path: otp_win
@@ -293,7 +315,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Install.exe failed: $LASTEXITCODE" }
           & .\otp_win\bin\erl.exe -noshell -eval "io:format(""~s~n"", [erlang:system_info(system_version)]), halt()."
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: opencl_win_arm64
           path: OpenCL
@@ -302,8 +324,8 @@ jobs:
         env:
           # Prebuilt Linux OTP from Hex, for rebar3 and escript in WSL;
           # SHA-256 from the builds.txt next to the tarball.
-          BOB_OTP_URL: https://builds.hex.pm/builds/otp/arm64/ubuntu-24.04/OTP-29.0.tar.gz
-          BOB_OTP_SHA256: 49e57d55e25d1e8c98e0b7f633018b7d8f196a0eed302dd744c27ac467f7bc7b
+          BOB_OTP_URL: https://builds.hex.pm/builds/otp/arm64/ubuntu-24.04/OTP-29.1.tar.gz
+          BOB_OTP_SHA256: c672f984e6fb7db13a71ac38b9659347d32ccb356b48ca35152301ae12429a70
           WSLENV: BOB_OTP_URL:BOB_OTP_SHA256
         run: |
           apt update && apt install -y make unzip wget git file libssl-dev
@@ -338,7 +360,7 @@ jobs:
           export WINGS_VCREDIST_IGNORE_VSN=1
           make win32
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wings_win_arm64_installer
           compression-level: 0
@@ -354,13 +376,13 @@ jobs:
     name: Build Wings3D (macOS arm64)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # tags for git describe (version)
 
       - uses: erlef/setup-beam@v1
         with:
-          otp-version: '29.0'
+          otp-version: '29.1'
           rebar3-version: '3.27.0'
 
       - name: Wings build
@@ -373,7 +395,7 @@ jobs:
           WINGS_CODESIGN_IDENTITY: '-'
         run: make macos
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wings_macos_arm64
           compression-level: 0
@@ -407,7 +429,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: wings_*
           path: dist

@@ -59,7 +59,6 @@ connect(Ctrl, What, Opts) ->
 -define(SLIDER_MIN_HEIGHT, 10).
 -define(SLIDER_OFFSET, {8, 5}).
 
--define(wxGC, wxGraphicsContext).
 
 init([Parent, Id, Col, Opts0]) ->
     {Mode, Opts1} = default(color, Opts0, rgb),
@@ -243,8 +242,8 @@ handle_info(apply_cb, State) ->
     end(),
     [apply_callback(H, get_curr_color(State)) || H <- State#state.handlers],
     {noreply, State};
-handle_info(_Msg, State) ->
-    io:format("~p:~p: Unexpected message: ~p~n", [?MODULE, ?LINE, _Msg]),
+handle_info(Msg, State) ->
+    io:format("~p:~p: Unexpected message: ~p~n", [?MODULE, ?LINE, Msg]),
     {noreply, State}.
 
 code_change(_, _, State) -> State.

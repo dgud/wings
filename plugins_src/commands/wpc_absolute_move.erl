@@ -137,18 +137,18 @@ move(Reference0, St) ->
                 end,
     {OneObject,SinglePoints,Lights} = analyze_selection(St),
     WholeObjects = if
-                       SinglePoints or Lights ->
+                       SinglePoints orelse Lights ->
                            false;
                        true ->
                            all_items_selected(St)
                    end,
     MoveObj = if
-                  WholeObjects or Lights -> dup_only;
+                  WholeObjects orelse Lights -> dup_only;
                   OneObject -> one;
                   true -> many
               end,
     Flatten = if
-                  SinglePoints or WholeObjects or Lights -> false;
+                  SinglePoints orelse WholeObjects orelse Lights -> false;
                   true -> true
               end,
     Align = not OneObject,
@@ -166,7 +166,7 @@ analyze_selection(#st{selmode=Mode}=St) ->
                  {1,gb_sets:size(Items) =:= 1,IsLight}
          end,
     RF = fun({B,S,L}, {B0,S0,L0}) ->
-                 {B+B0,S0 and S,L and L0}
+                 {B+B0,S0 andalso S,L andalso L0}
          end,
     Acc0 = {0,Mode =:= vertex,true},
     {N,Single,Lights} = wings_sel:dfold(MF, RF, Acc0, St),
@@ -203,18 +203,18 @@ csnap(To, St) ->
 nsnap({From,To}, St) ->
     {OneObject,SinglePoints,Lights} = analyze_selection(St),
     WholeObjects = if
-                       SinglePoints or Lights ->
+                       SinglePoints orelse Lights ->
                            false;
                        true ->
                            all_items_selected(St)
                    end,
     MoveObj = if
-                  WholeObjects or Lights -> dup_only;
+                  WholeObjects orelse Lights -> dup_only;
                   OneObject -> one;
                   true -> many
               end,
     Flatten = if
-                  SinglePoints or WholeObjects or Lights -> false;
+                  SinglePoints orelse WholeObjects orelse Lights -> false;
                   true -> true
               end,
     Align = not OneObject,
@@ -408,9 +408,9 @@ translate(Options, {CX,CY,CZ}=Center, St) ->
                 _ -> 0
             end,
     DupRT = lookup(dup_rt, Options, false),
-    Ax = lookup(ax, Options, false) and (Dupli > 0),
-    Ay = lookup(ay, Options, false) and (Dupli > 0),
-    Az = lookup(az, Options, false) and (Dupli > 0),
+    Ax = lookup(ax, Options, false) andalso (Dupli > 0),
+    Ay = lookup(ay, Options, false) andalso (Dupli > 0),
+    Az = lookup(az, Options, false) andalso (Dupli > 0),
     Fx = lookup(fx, Options, false),
     Fy = lookup(fy, Options, false),
     Fz = lookup(fz, Options, false),
@@ -461,7 +461,7 @@ do_move_3(Vs, We0, Origin, DuOrg, DupRT,
                 D0
         end,
     Vtab0 = We0#we.vp,
-    Vtab = execute_move(D, Pos, Flatten, Wo or ?IS_LIGHT(We0), Vs, Vtab0),
+    Vtab = execute_move(D, Pos, Flatten, Wo orelse ?IS_LIGHT(We0), Vs, Vtab0),
     We = We0#we{vp=Vtab},
     [We|
      if

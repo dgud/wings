@@ -11,18 +11,19 @@
 %%  of this file, and for a DISCLAIMER OF ALL WARRANTIES.
 %%
 %%%
-%%% @doc A api for generating textures and rendering strings via opengl.
-%%%
-%%% The 'load_font' functions loads and generates a texture from an
-%%% #wxFont{}. The textures are white on black with an alpha channel.
-%%% The default mode for the texture created is ?GL_MODULATE.
-%%% That way you can use gl:color3x to specify the color of the text.
-%%%
 %%% This is a low level interface a library the intention is that
 %%% you should be able to use it to build a text rendering interface
 %%% above that changes fonts and colors and maybe even sizes.
 
 -module(wings_glfont).
+-moduledoc """
+A api for generating textures and rendering strings via opengl.
+
+The `load_font` functions loads and generates a texture from a
+`wxFont`. The textures are white on black with an alpha channel.
+The default mode for the texture created is `?GL_MODULATE`.
+That way you can use `gl:color3x` to specify the color of the text.
+""".
 
 %% API
 -export([load_font/1, load_font/2,
@@ -30,40 +31,53 @@
 	 render/2,
 	 render_to_binary/2, render_to_binary/3]).
 
--include_lib("wx/include/wx.hrl").
 -include_lib("wx/include/gl.hrl").
 
 -record(glyph, {u, v, w, h}).
 -record(font,  {wx, tex, glyphs, height, width, ih, iw}).
 
+-export_type([font_info/0, load_option/0, render_data/0]).
+
+-opaque font_info() :: #font{}.
+
+-type load_option() :: {range, [{char(), char()} | char()]}
+                     | {pots, boolean()}      %% POTS = PowerOfTwoTextureS
+                     | {tex_mode, integer()}
+                     | {tex_min, integer()}   %% MinFilter
+                     | {tex_mag, integer()}   %% MagFilter
+                     | {tex_wrap_s, integer()}
+                     | {tex_wrap_t, integer()}
+                     | {tex_gen_mipmap, integer()}. %% ?GL_TRUE | ?GL_FALSE
+
+%% The interleaved vertex array being built: the next position X and Y,
+%% the start of the current row XS, and the vertex data.
+-type render_data() :: {X::integer(), Y::integer(), XS::integer(), Bin::binary()}.
+
 -define(F32, 32/float-native).
 -define(SPACE_X, 3).  % Space between chars
 -define(SPACE_Y, 2).  % Space between rows
--define(BIN_XTRA, (64+16)). %% Safe off-heap alloc
+%% -define(BIN_XTRA, (64+16)). %% Safe off-heap alloc
 
 
 %%====================================================================
 %% API
 %%====================================================================
 
-%-type font_info() :: opaque().
-
-%% @spec(::wxFont()) -> font_info() | {error, Reason}
-%% @equiv(load_font(WxFont, [])
+-doc #{equiv => load_font(WxFont, [])}.
+-spec load_font(wxFont:wxFont()) -> {ok, font_info()} | {error, not_ok}.
 load_font(WxFont) ->
     load_font(WxFont, []).
 
-%% @spec(::wxFont(), [Options]) -> font_info() | {error, Reason}
-%% Option = {range, [{CS1,CE1},...]} |
-%%            {pots, false} | %% where POTS=PowerOfTwoTextureS
-%%              {tex_mode,GL_MODE} |
-%%              {tex_min, MinFilter} | {tex_mag, MagFilter}
-%%              {tex_wrap_s, WrapS}  | {tex_wrap_s, WrapS}
-%%              {tex_gen_mipmap, ?GL_TRUE|?GL_FALSE}
-%% @desc Prepare a font to be used in a wxGLCANVAS.
-%% Renders each character in the range into a texture.
-%% Range is a list of unicode code points ranges to be used when
-%% rendering, default [{32, 256}].
+-doc """
+Prepare a font to be used in a wxGLCANVAS.
+Renders each character in the range into a texture.
+
+`range` is a list of unicode code points ranges to be used when
+rendering, default `[{32, 256}]`. `pots` is for power of two texture
+sizes. See `t:load_option/0` for the other options.
+""".
+-spec load_font(wxFont:wxFont(), [load_option()]) ->
+          {ok, font_info()} | {error, not_ok}.
 load_font(WxFont, Options) ->
     case wxFont:ok(WxFont) of
 	true ->
@@ -73,33 +87,34 @@ load_font(WxFont, Options) ->
 	    {error, not_ok}
     end.
 
-%% @spec(font_info()) -> {integer(), integer()}.
-%% @desc Returns the size of a string (in scale 1.0).
+-doc "Returns the size of a string (in scale 1.0).".
+-spec text_size(font_info(), unicode:chardata()) -> {integer(), integer()}.
 text_size(#font{glyphs=Gs, height=H}, String) ->
     {W, Rows} = calc_size(String, Gs, 0, 1),
     {W, Rows*H}.
 
-%% @spec(font_info()) -> integer().
-%% @desc Returns the height of characters and rows.
+-doc "Returns the height of characters and rows.".
+-spec height(font_info()) -> integer().
 height(#font{height=Height}) ->
     Height.
 
-%% @spec(font_info()) -> integer().
-%% @desc Returns the Width of characters.
+-doc "Returns the Width of characters.".
+-spec width(font_info()) -> integer().
 width(#font{width=W}) ->
     W.
 
 
-%% @spec(font_info()) -> integer()
-%% @desc Returns the texture id.
+-doc "Returns the texture id.".
+-spec tex_id(font_info()) -> integer().
 tex_id(#font{tex=TexId}) ->
     TexId.
 
-%% @spec(font_info(), unicode:charlist()) -> ok.
-%% @desc Directly renders the string.
+-doc "Directly renders the string.".
+-spec render(font_info(), unicode:chardata() | render_data()) ->
+          ok | {integer(), integer()}.
 render(#font{} = GLFont, String) when is_list(String) ->
     render_text(GLFont, String);
-render(#font{}, {_, _, <<>>}) -> ok;
+render(#font{height=H}, {X, Y, _, <<>>}) -> {X, abs(Y-H)};
 render(#font{tex=TexId, height=H}, {X,Y, _, Data}) ->
     Size = byte_size(Data),
     [Vbo] = Buffers = gl:genBuffers(1),
@@ -118,27 +133,29 @@ render(#font{tex=TexId, height=H}, {X,Y, _, Data}) ->
     gl:deleteBuffers(Buffers),
     {X,abs(Y-H)}.
 
-%% @spec(Font::font_info(), unicode:charlist()) ->
-%%       {W::integer(), H::integer(), binary()}.
-%% @desc Renders the string to an interleaved vertex array.
-%% @equiv render_to_binary(Font, String, {0,0,<<>>}).
-render_to_binary(#font{glyphs=Gs, height=H, ih=IH, iw=IW}, String) ->
-    render_text3(String, Gs, IH, IW, H, {0,0, <<>>}).
+-doc #{equiv => render_to_binary(Font, String, {0,0,0,<<>>})}.
+-spec render_to_binary(font_info(), unicode:chardata()) -> render_data().
+render_to_binary(Font, String) ->
+    render_to_binary(Font, String, {0,0,0, <<>>}).
 
-%% @spec(Font::font_info(), unicode:charlist(), {X0,Y0,Bin}) ->
-%%       {X::integer(), Y::integer(), Bin::binary()}.
-%% @desc Renders the string to an interleaved vertex array.
-%% The render starts at position X0 and Y0 and appends to Bin,
-%% and returns the next position.
-%%
-%% The binary can be rendered by the following code:
-%%
-%%     gl:bindTexture(?GL_TEXTURE_2D, wx_glfont:tex_id(Font)),</br>
-%%     gl:vertexPointer(2, ?GL_FLOAT, 16, Bin), </br>
-%%     gl:texCoordPointer(2, ?GL_FLOAT, 16, TxBin),</br>
-%%     gl:enableClientState(?GL_VERTEX_ARRAY),</br>
-%%     gl:enableClientState(?GL_TEXTURE_COORD_ARRAY),</br>
-%%     gl:drawArrays(?GL_QUADS, 0, (byte_size(Bin)-?BIN_XTRA) div 16),</br>
+-doc """
+Renders the string to an interleaved vertex array.
+The render starts at position X0 and Y0 and appends to Bin,
+and returns the next position.
+
+The binary can be rendered by the following code:
+
+```erlang
+gl:bindTexture(?GL_TEXTURE_2D, wings_glfont:tex_id(Font)),
+gl:vertexPointer(2, ?GL_FLOAT, 16, Bin),
+gl:texCoordPointer(2, ?GL_FLOAT, 16, TxBin),
+gl:enableClientState(?GL_VERTEX_ARRAY),
+gl:enableClientState(?GL_TEXTURE_COORD_ARRAY),
+gl:drawArrays(?GL_QUADS, 0, (byte_size(Bin)-?BIN_XTRA) div 16),
+```
+""".
+-spec render_to_binary(font_info(), unicode:chardata(), render_data()) ->
+          render_data().
 render_to_binary(#font{glyphs=Gs, height=H, ih=IH, iw=IW},
 		 String, Data = {X,Y,XS,D})
   when is_integer(X), is_integer(Y), is_integer(XS), is_binary(D) ->
@@ -314,7 +331,7 @@ render_text3([Other|String], Gs, IH, IW, H, Data0) ->
     Data = render_text3(Other, Gs, IH, IW, H, Data0),
     render_text3(String, Gs, IH, IW, H, Data);
 render_text3(Bin, Gs, IH, IW, H, Data) when is_binary(Bin) ->
-    render_text3(unicode:characters_to_list(Bin), Gs, IH, IW, H, Data);
+    render_text3(wings_util:unicode_list(Bin), Gs, IH, IW, H, Data);
 render_text3([], _Gs, _IH, _IW, _H, Res) ->
     Res.
 
@@ -348,7 +365,7 @@ calc_size([Other|String], Gs, W0, R0) ->
     {W,R} = calc_size(Other, Gs, W0, R0),
     calc_size(String, Gs, W, R);
 calc_size(Bin, Gs, W, R) when is_binary(Bin) ->
-    calc_size(unicode:characters_to_list(Bin), Gs, W,R);
+    calc_size(wings_util:unicode_list(Bin), Gs, W,R);
 calc_size([], _Gs, W, R) ->
     {W, R}.
 

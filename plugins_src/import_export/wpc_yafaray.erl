@@ -70,7 +70,8 @@ key(Key) -> {key,?KEY(Key)}.
 -define(DEF_SHADER_TYPE, shinydiffuse).
 -define(DEF_TIR, false).
 -define(DEF_IOR, 1.4).
--define(DEF_MIN_REFLE, 0.0).
+%% Part of the YafaRay standard but not used here:
+%% -define(DEF_MIN_REFLE, 0.0).
 -define(DEF_OBJECT_TYPE, mesh).
 -define(DEF_VISIBILITY, normal).
 -define(DEF_VOLUME_TYPE, uniformvolume).
@@ -103,7 +104,7 @@ key(Key) -> {key,?KEY(Key)}.
 -define(DEF_TRANSPARENCY, 0.0).
 -define(DEF_TRANSMIT_FILTER, 0.5).
 -define(DEF_TRANSLUCENCY, 0.0).
--define(DEF_SIGMAS_FACTOR, 1.0).
+%% -define(DEF_SIGMAS_FACTOR, 1.0).
 -define(DEF_DIFFUSE_REFLECT, 0.2).
 -define(DEF_SPECULAR_REFLECT, 0.0).
 -define(DEF_GLOSSY_REFLECT, 0.01).
@@ -121,11 +122,11 @@ key(Key) -> {key,?KEY(Key)}.
 -define(DEF_OREN_NAYAR_SIGMA, 0.25).
 
 %% Arealight
--define(DEF_AREALIGHT, false).
+%% -define(DEF_AREALIGHT, false).
 -define(DEF_AREALIGHT_SAMPLES, 50).
--define(DEF_AREALIGHT_PSAMPLES, 0).
+%% -define(DEF_AREALIGHT_PSAMPLES, 0).
 -define(DEF_DUMMY, false).
--define(DEF_QMC_METHOD, 0).
+%% -define(DEF_QMC_METHOD, 0).
 -define(DEF_AREALIGHT_RADIUS, 1.0).
 
 %% Render
@@ -196,9 +197,9 @@ key(Key) -> {key,?KEY(Key)}.
 -define(DEF_POINT_TYPE, pointlight).
 -define(DEF_CAST_SHADOWS, true).
 -define(DEF_USE_QMC, false).
--define(DEF_GLOW_INTENSITY, 0.0).
--define(DEF_GLOW_OFFSET, 0.0).
--define(DEF_GLOW_TYPE, 0).
+%% -define(DEF_GLOW_INTENSITY, 0.0).
+%% -define(DEF_GLOW_OFFSET, 0.0).
+%% -define(DEF_GLOW_TYPE, 0).
 
 %% Spotlight
 -define(DEF_SPOT_TYPE, spotlight).
@@ -214,29 +215,29 @@ key(Key) -> {key,?KEY(Key)}.
 -define(DEF_SPOT_IES_SAMPLES, 16).
 
 %% Photonlight
--define(DEF_MODE,caustic).
--define(DEF_PHOTONS,5000000).
+%% -define(DEF_MODE,caustic).
+%% -define(DEF_PHOTONS,5000000).
 -define(DEF_SEARCH,64).
 -define(DEF_DEPTH,3).
 -define(DEF_CAUS_DEPTH,4).
 -define(DEF_DIRECT,false).
--define(DEF_MINDEPTH,1).
--define(DEF_FIXEDRADIUS,0.08).
--define(DEF_CLUSTER,0.01).
+%% -define(DEF_MINDEPTH,1).
+%% -define(DEF_FIXEDRADIUS,0.08).
+%% -define(DEF_CLUSTER,0.01).
 
 %% Softlight
--define(DEF_RES, 100).
--define(DEF_RADIUS, 1).
+%% -define(DEF_RES, 100).
+%% -define(DEF_RADIUS, 1).
 
 %% Sunlight
 -define(DEF_POWER, 1.0).
 -define(DEF_BACKGROUND_INFINITE, undefined).
 -define(DEF_BACKGROUND_AMBIENT, constant).
 -define(DEF_BACKGROUND_COLOR, {0.0,0.0,0.0}).
--define(DEF_CONSTANT_BACK_POWER, 1.0).
+%% -define(DEF_CONSTANT_BACK_POWER, 1.0).
 -define(DEF_HORIZON_COLOR, {1.0,1.0,1.0}).
 -define(DEF_ZENITH_COLOR, {0.4,0.5,1.0}).
--define(DEF_GRADIENT_BACK_POWER, 1.0).
+%% -define(DEF_GRADIENT_BACK_POWER, 1.0).
 -define(DEF_TURBIDITY, 3.0).
 -define(DEF_SUNSKY_VAR, 4.0).
 -define(DEF_SUN_SAMPLES, 16).
@@ -261,10 +262,10 @@ key(Key) -> {key,?KEY(Key)}.
 -define(DEF_USE_MAXDISTANCE, false).
 -define(DEF_MAXDISTANCE, 1.0).
 -define(DEF_BACKGROUND_FILENAME, "").
--define(DEF_BACKGROUND_EXPOSURE_ADJUST, 1.0).
+%% -define(DEF_BACKGROUND_EXPOSURE_ADJUST, 1.0).
 -define(DEF_BACKGROUND_MAPPING, probe).
--define(DEF_BACKGROUND_POWER, 5.0).
--define(DEF_BACKGROUND_PREFILTER, true).
+%% -define(DEF_BACKGROUND_POWER, 5.0).
+%% -define(DEF_BACKGROUND_PREFILTER, true).
 -define(DEF_BACKGROUND_ENLIGHT, false).
 -define(DEF_AMBIENT_DIFFUSEPHOTONS, false).
 -define(DEF_AMBIENT_CAUSTICPHOTONS, false).
@@ -291,11 +292,11 @@ key(Key) -> {key,?KEY(Key)}.
 -define(MAX_MODULATORS, 5).
 -define(DEF_MOD_ENABLED, true).
 -define(DEF_MOD_MODE, mix).
--define(DEF_MOD_SIZE, 1.0).
+%% -define(DEF_MOD_SIZE, 1.0).
 -define(DEF_MOD_SIZE_X, 1.0).
 -define(DEF_MOD_SIZE_Y, 1.0).
 -define(DEF_MOD_SIZE_Z, 1.0).
--define(DEF_MOD_OPACITY, 1.0).
+%% -define(DEF_MOD_OPACITY, 1.0).
 -define(DEF_MOD_DIFFUSE, 1.0).
 %%-define(DEF_MOD_SPECULAR, 0.0).
 %%-define(DEF_MOD_AMBIENT, 0.0).
@@ -337,9 +338,9 @@ key(Key) -> {key,?KEY(Key)}.
 
 %% Render Passes
 -define(DEF_RENDER_PASS, disabled).
--define(DEF_PASS_MASK_MAT_INDEX, 0).
--define(DEF_PASS_MASK_INVERT, false).
--define(DEF_PASS_MASK_ONLY, false).
+%% -define(DEF_PASS_MASK_MAT_INDEX, 0).
+%% -define(DEF_PASS_MASK_INVERT, false).
+%% -define(DEF_PASS_MASK_ONLY, false).
 
 %% Logging and Parameters Badge
 -define(DEF_LOG_SAVE_TXT, false).
@@ -620,8 +621,8 @@ dialog({light_editor_result,Name,Ps0}, Res) ->
         false -> {Ps0,Res};
         _ -> light_result(Name, Ps0, Res)
     end;
-dialog(_X, Dialog) ->
-    io:format("~p\n", [{_X,Dialog}]),
+dialog(X, Dialog) ->
+    io:format("~p\n", [{X,Dialog}]),
     Dialog.
 
 %%
@@ -1186,17 +1187,17 @@ alpha({R,G,B,A}) -> {R*A,G*A,B*A}.
 
 %%% Define Lightmat Color
 def_lightmat_color({Dr,Dg,Db,_Da}) ->
-    Dt = 1-0,
+    Dt = 1,
     {Dr*Dt,Dg*Dt,Db*Dt}.
 
 %%% Define Absorption Color
 def_absorption_color({Dr,Dg,Db,_Da}) ->
-    Dt = 1-0,
+    Dt = 1,
     {Dr*Dt,Dg*Dt,Db*Dt}.
 
 %%% Grab OpenGL Transmitted Default Button
 def_transmitted({Dr,Dg,Db,_Da}) ->
-    Dt = 1-0,
+    Dt = 1,
     {Dr*Dt,Dg*Dt,Db*Dt}.
 
 
@@ -2171,7 +2172,7 @@ pref_result(Attr, St) ->
 export_dialog(Op, Title) ->
     wpa:dialog(true, Title,
                export_dialog_qs(Op, get_prefs(export_prefs())),
-               fun(Attr) -> {file,{Op,{?TAG,Attr}}} end, fun () -> help_export() end).
+               fun(Attr) -> {file,{Op,{?TAG,Attr}}} end, fun help_export/0).
 
 %% Export Render Options Dialog Settings
 export_prefs() ->
@@ -2364,7 +2365,7 @@ export_dialog_qs(Op, Attr) ->
                 wings_dialog:enable(?KEY(pnl_dof_type), Value =/= +0.0, Store),
                 wings_dialog:enable(?KEY(pnl_dof_sliders), Value =/= +0.0, Store);
             aperture_idx ->
-                if ((Value =/= "") and (Value =/= Custom)) ->
+                if ((Value =/= "") andalso (Value =/= Custom)) ->
                         {_,Value0} = f_stop_find(Value,ApertureList),
                         wings_dialog:set_value(aperture, Value0, Store);
                     true -> ok
@@ -2522,8 +2523,7 @@ export_dialog_qs(Op, Attr) ->
 			    menu, [
 				{Ext ++ " (" ++ Desc ++ ")", Format}
 				|| {Format, Ext, Desc} <- wings_job:render_formats(),
-				(Format == tga) or (Format == tif) or (Format == png) or
-				(Format == hdr) or (Format == exr)
+				(Format == tga) orelse (Format == tif) orelse (Format == png) orelse (Format == hdr) orelse (Format == exr)
 			    ], get_pref(render_format,Attr), [{key,render_format},{hook,Hook_Enable}]}
 			}]},
                     panel,
@@ -4081,7 +4081,8 @@ export_texture(F, Name, Type, Ps) ->
     NoiseSize = proplists:get_value(noise_size, Ps, ?DEF_MOD_NOISESIZE),
     export_rgb(F, color1, Color1),
     export_rgb(F, color2, Color2),
-    println(F, "    <hard bval=\"~s\"/>" " <noise_type sval=\"~s\"/>"  " <size fval=\"~.6f\"/>", [format(Hard),NoiseBasis,NoiseSize]),
+    println(F, "    <hard bval=\"~s\"/>" " <noise_type sval=\"~s\"/>"  " <size fval=\"~.6f\"/>",
+            [format(Hard),NoiseBasis,NoiseSize]),
 
     case Type of
         clouds ->
@@ -4123,7 +4124,6 @@ export_texture(F, Name, Type, Ps) ->
                          CellWeight2,CellWeight3,CellWeight4]);
         musgrave ->
             MusgraveType = proplists:get_value(musgrave_type, Ps, ?DEF_MOD_MUSGRAVE_TYPE),
-            NoiseBasis = proplists:get_value(noise_basis, Ps, ?DEF_MOD_NOISEBASIS),
             MusgraveNoiseSize = proplists:get_value(musgrave_noisesize, Ps, ?DEF_MOD_MUSGRAVE_NOISESIZE),
             MusgraveIntensity = proplists:get_value(musgrave_intensity, Ps, ?DEF_MOD_MUSGRAVE_INTENSITY),
             MusgraveContrast = proplists:get_value(musgrave_contrast, Ps, ?DEF_MOD_MUSGRAVE_CONTRAST),
@@ -4140,7 +4140,6 @@ export_texture(F, Name, Type, Ps) ->
                         [MusgraveType,NoiseBasis,MusgraveNoiseSize,MusgraveIntensity,
                          MusgraveContrast,MusgraveLacunarity,MusgraveOctaves]);
         distorted_noise ->
-            NoiseBasis = proplists:get_value(noise_basis, Ps, ?DEF_MOD_NOISEBASIS),
             DistortionType = proplists:get_value(distortion_type, Ps, ?DEF_MOD_DISTORTION_TYPE),
             DistortionNoiseSize = proplists:get_value(distortion_noisesize, Ps, ?DEF_MOD_DISTORTION_NOISESIZE),
             DistortionIntensity = proplists:get_value(distortion_intensity, Ps, ?DEF_MOD_DISTORTION_INTENSITY),
@@ -4197,8 +4196,8 @@ export_modulator(F, Texname0, Maps, {modulator,Ps}, _Opacity) when is_list(Ps) -
 
             UpperLayerName =
                 case AlphaIntensity of
-                    stencil -> re:replace(Texname,"_2","_1",[global,unicode]);
-                    _-> re:replace(Texname,"_1","_2",[global,unicode])
+                    stencil -> re:replace(Texname,"_2","_1",[global,unicode,{return,list}]);
+                    _-> re:replace(Texname,"_1","_2",[global,unicode,{return,list}])
                 end,
 
 %%% End Change Number from Texname for UpperLayer
@@ -4207,7 +4206,7 @@ export_modulator(F, Texname0, Maps, {modulator,Ps}, _Opacity) when is_list(Ps) -
 
             StencilInputName =
                 case AlphaIntensity of
-                    stencil -> re:replace(Texname,"_2","_3",[global,unicode]);
+                    stencil -> re:replace(Texname,"_2","_3",[global,unicode,{return,list}]);
                     _-> ""
                 end,
 
@@ -4217,7 +4216,7 @@ export_modulator(F, Texname0, Maps, {modulator,Ps}, _Opacity) when is_list(Ps) -
 
             StencilUpperLayerName2 =
                 case AlphaIntensity of
-                    stencil -> re:replace(Texname,"_1","_2",[global,unicode]);
+                    stencil -> re:replace(Texname,"_1","_2",[global,unicode,{return,list}]);
                     _-> ""
                 end,
 
@@ -4426,7 +4425,7 @@ export_rgb(F, Type, {R,G,B}) ->
 export_object(F, NameStr, Mesh=#e3d_mesh{fs=Fs}, MatsGb, Id) ->
     %% Find the default material
     MM = sort(foldl(fun (#e3d_face{mat=[M|_]}, Ms) -> [M|Ms] end, [], Fs)),
-    [{_Count,DefaultMaterial}|_] = reverse(sort(count_equal(MM))),
+    {_Count,DefaultMaterial} = lists:last(sort(count_equal(MM))),
     MatPs = gb_trees:get(DefaultMaterial, MatsGb),
     export_object_1(F, NameStr, Mesh, DefaultMaterial, MatPs, Id).
 
@@ -5281,7 +5280,7 @@ export_background(F, Name, Ps) ->
             SkyBackgroundSamples = proplists:get_value(sky_background_samples, YafaRay, ?DEF_SKY_BACKGROUND_SAMPLES),
 
             SunReal = proplists:get_value(sun_real, YafaRay, ?DEF_SUN_REAL),
-            SunRealPower = proplists:get_value(sun_real_power, YafaRay, ?DEF_SUN_REAL_POWER),
+            _SunRealPower = proplists:get_value(sun_real_power, YafaRay, ?DEF_SUN_REAL_POWER),
 
 
             Position = proplists:get_value(position, OpenGL, {1.0,1.0,1.0}),
@@ -5317,9 +5316,7 @@ export_background(F, Name, Ps) ->
                 ?DEF_SKY_BACKGROUND_LIGHT) of
                 true ->
                     SkyBackgroundPower = proplists:get_value(sky_background_power, YafaRay,
-                        ?DEF_SKY_BACKGROUND_POWER),
-                    SkyBackgroundSamples = proplists:get_value(sky_background_samples, YafaRay,
-                        ?DEF_SKY_BACKGROUND_SAMPLES),
+                                                             ?DEF_SKY_BACKGROUND_POWER),
                     println(F, " <background_light bval=\"~s\"/><power fval=\"~.3f\"/><light_samples ival=\"~w\"/>",
                         [format(SkyBackgroundLight),SkyBackgroundPower,SkyBackgroundSamples]);
 
@@ -5368,8 +5365,6 @@ export_background(F, Name, Ps) ->
             case proplists:get_value(sun_real, YafaRay,
                 ?DEF_SUN_REAL) of
                 true ->
-                    SunRealPower = proplists:get_value(sun_real_power, YafaRay,
-                        ?DEF_SUN_REAL_POWER),
                     println(F, " <add_sun bval=\"~s\"/><sun_power fval=\"~.3f\"/>",
                         [format(SunReal),SunRealPower]);
 
@@ -5384,13 +5379,10 @@ export_background(F, Name, Ps) ->
 
 %% Add Skylight Start
 
-            case proplists:get_value(sky_background_light, YafaRay,
-                ?DEF_SKY_BACKGROUND_LIGHT) of
+            case proplists:get_value(sky_background_light, YafaRay, ?DEF_SKY_BACKGROUND_LIGHT) of
                 true ->
                     SkyBackgroundPower = proplists:get_value(sky_background_power, YafaRay,
-                        ?DEF_SKY_BACKGROUND_POWER),
-                    SkyBackgroundSamples = proplists:get_value(sky_background_samples, YafaRay,
-                        ?DEF_SKY_BACKGROUND_SAMPLES),
+                                                             ?DEF_SKY_BACKGROUND_POWER),
                     println(F, " <background_light bval=\"~s\"/><power fval=\"~.3f\"/><light_samples ival=\"~w\"/>",
                         [format(SkyBackgroundLight),SkyBackgroundPower,SkyBackgroundSamples]);
 
@@ -5939,11 +5931,11 @@ println(F, Format, Args) ->
 
 uniprint(F, Format, Args) ->
     UnicodeText = io_lib:format(Format, Args),
-    io:put_chars(F, unicode:characters_to_binary(UnicodeText)).
+    io:put_chars(F, wings_util:unicode_binary(UnicodeText)).
 
 uniprintln(F, Format, Args) ->
     UnicodeText = io_lib:format(Format, Args) ++ io_lib:nl(),
-    io:put_chars(F, unicode:characters_to_binary(UnicodeText)).
+    io:put_chars(F, wings_util:unicode_binary(UnicodeText)).
 
 close(F) ->
     case file:close(F) of
@@ -6075,10 +6067,7 @@ set_var(Name, Value) ->
     ets:insert(?LOCAL_MODULE, {Name,Value}).
 
 get_var(Name) ->
-    case ets:lookup(?LOCAL_MODULE, Name) of
-        [] -> undefined;
-        [{Name,Val}] -> Val
-    end.
+    ets:lookup_element(?LOCAL_MODULE, Name, 2, undefined).
 
 erase_var(Name) ->
     ets:delete(?LOCAL_MODULE, Name).

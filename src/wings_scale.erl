@@ -20,7 +20,7 @@
 -include("wings.hrl").
 -import(lists, [foldl/3,map/2]).
 
--define(HUGE, 1.0E307).
+%% -define(HUGE, 1.0E307).
 
 setup({'ASK',Ask}, St) ->
     wings:ask(Ask, St, fun setup/2);

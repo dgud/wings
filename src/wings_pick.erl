@@ -21,7 +21,6 @@
 -define(NEED_OPENGL, 1).
 -define(NEED_ESDL, 1).
 -include("wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
 -import(lists, [foreach/2,reverse/2,sort/1,usort/1,map/2,min/1,
 		keyfind/3,member/2,keysort/2]).
@@ -320,7 +319,7 @@ draw_tweak_vector_fun(Center, Normal) ->
     Data = [Center,Point],
     D = fun(RS) ->
 		gl:lineWidth(Width),
-		gl:pointSize(Width+2),
+		gl:pointSize(Width+2.0),
 		gl:color3fv(Color),
 		gl:drawArrays(?GL_LINES, 0, 2),
 		gl:drawArrays(?GL_POINTS, 1, 1),

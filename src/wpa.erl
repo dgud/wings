@@ -79,11 +79,11 @@ dialog(Bool, Title, Qs, Fun, HelpFun) ->
     wings_dialog:dialog(Bool, Title, Qs, Fun, HelpFun).
 
 %% Show String in a dialog box.
--spec error_msg(any()) -> no_return().
+-spec error_msg(unicode:charlist()) -> no_return().
 error_msg(String) ->
     wings_u:error_msg(String).
 
--spec error_msg(any(), any()) -> no_return().
+-spec error_msg(io:format(), [term()]) -> no_return().
 error_msg(Format, Args) ->
     wings_u:error_msg(Format, Args).
 
@@ -468,7 +468,7 @@ sel_fold(F, Acc, St) ->
 
 sel_convert(F, Mode, St) ->
     Sel = wings_sel:fold(
-	    fun(Items0, #we{id=Id}=We, A) ->
+	    fun(Items0, #we{id=Id}=We, A) when is_integer(Id) ->
 		    case F(Items0, We) of
 			[] -> A;
 			[_|_]=Items ->
@@ -480,7 +480,7 @@ sel_convert(F, Mode, St) ->
 			    end
 		    end
 	    end, [], St),
-    wings_sel:set(Mode, Sel).
+    wings_sel:set(Mode, Sel, St).
 
 sel_edge_regions(Edges, We) ->
     wings_sel:edge_regions(Edges, We).

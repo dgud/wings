@@ -138,13 +138,9 @@ simple_del(Faces, Ftab0, Etab0, Htab0, We) ->
 	    {Ftab,Etab,Htab};
 	{_,_} ->
 	    Ftab = gb_sets:fold(
-		     fun(Face, Ft) ->
-			     gb_trees:delete(Face, Ft)
-		     end, Ftab0, Faces),
+		     fun gb_trees:delete/2, Ftab0, Faces),
 	    Inner = wings_face:inner_edges(Faces, We),
-	    Etab = foldl(fun(Edge, Et) ->
-				 array:reset(Edge, Et)
-			 end, Etab0, Inner),
+	    Etab = foldl(fun array:reset/2, Etab0, Inner),
 	    Htab = simple_del_hard(Htab0, undefined, Inner),
 	    {Ftab,Etab,Htab}
     end.
@@ -191,15 +187,11 @@ do_dissolve_1([EdgeList|Ess], Mat, #we{es=Etab0,fs=Ftab0}=We0) ->
 do_dissolve_1([], _Mat, We) -> We.
 
 do_dissolve_faces(Faces, #we{fs=Ftab0}=We) ->
-    Ftab = gb_sets:fold(fun(Face, Ft) ->
-				gb_trees:delete(Face, Ft)
-			end, Ftab0, Faces),
+    Ftab = gb_sets:fold(fun gb_trees:delete/2, Ftab0, Faces),
     We#we{fs=Ftab}.
 
 delete_inner(Inner, #we{es=Etab0}=We) ->
-    Etab = foldl(fun(Edge, Et) ->
-			 array:reset(Edge, Et)
-		 end, Etab0, Inner),
+    Etab = foldl(fun array:reset/2, Etab0, Inner),
     We#we{es=Etab}.
 
 update_outer([Pred|[Edge|Succ]=T], More, Face, Ftab, Etab0) ->

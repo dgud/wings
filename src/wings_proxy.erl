@@ -15,6 +15,14 @@
 -export([setup/1,quick_preview/1,update/2,draw_smooth_edges/3,
 	 smooth/2, smooth_dl/1, flat_dl/1, invalidate/2,
 	 split_proxy/3, update_dynamic/3, reset_dynamic/1]).
+
+%% These functions build or take apart the improper list [Color|UV]
+%% used by wings_va; eqWAlizer does not support improper lists.
+-eqwalizer({nowarn_function, col_uv_faces_1/5}).
+-eqwalizer({nowarn_function, col_tangent_faces_1/6}).
+-eqwalizer({nowarn_function, add_quad_col_uv/4}).
+-eqwalizer({nowarn_function, fix_color_uv/1}).
+-eqwalizer({nowarn_function, good_uvs/1}).
 -export_type([sp/0]).
 
 -define(NEED_OPENGL, 1).
@@ -84,7 +92,7 @@ smooth_dl(_) -> {none, false}.
 flat_dl(#sp{faces=FL}) -> FL.
 
 setup(#st{sel=OrigSel}=St) ->
-    wings_dl:map(fun(D, Sel) -> setup_1(D, Sel) end, OrigSel),
+    wings_dl:map(fun setup_1/2, OrigSel),
     {save_state,wings_sel:reset(St)}.
 
 setup_1(#dlo{src_we=#we{id=Id}=We}=D, [{Id,_}|Sel]) when ?IS_ANY_LIGHT(We) ->
@@ -301,8 +309,9 @@ update_proxy_subdiv({smooth, We}, _) ->
     wings_subdiv:smooth(We).
 
 create_proxy_subdiv(Info, We0, St) ->
-    We = update_proxy_subdiv(Info, We0),
-    Plan = wings_draw_setup:prepare(gb_trees:to_list(We#we.fs), We, St),
+    #we{fs = Fs} = We = update_proxy_subdiv(Info, We0),
+    true = Fs =/= undefined,
+    Plan = wings_draw_setup:prepare(gb_trees:to_list(Fs), We, St),
     flat_faces(Plan, #sp{src_we=We0,we=We}).
 
 update_proxy_cc(We0, Data0) ->

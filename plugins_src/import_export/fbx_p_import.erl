@@ -26,8 +26,7 @@
 %%%
 
 do_import(Ask, _St) when is_atom(Ask) ->
-    Dialog = [
-    ] ++ common_mesh_options(import),
+    Dialog = common_mesh_options(import),
     wpa:dialog(Ask, ?__(1,"FBX Import Options"), Dialog,
            fun(Res) ->
                {file,{import,{fbx_model,Res}}}
@@ -423,7 +422,7 @@ set_he_list_ply_edges([A|[B|_]=C]) -> set_he_list_ply_edges(A, C, [{A,B}]).
 set_he_list_ply_edges(Pt,[A],OL) -> lists:reverse([{A,Pt}|OL]);
 set_he_list_ply_edges(Pt,[A|[B|_]=C],OL) -> set_he_list_ply_edges(Pt, C, [{A,B}|OL]).
 set_he_list_ply_ra(L) ->
-    AdjE = lists:foldl(fun (A,B) -> gb_sets:insert(A,B) end, gb_sets:empty(), L),
+    AdjE = lists:foldl(fun gb_sets:insert/2, gb_sets:empty(), L),
     set_he_list_ply_ra(L, AdjE, []).
 set_he_list_ply_ra([{A,B}=Tup|L], AdjE, OL) ->
     case gb_sets:is_member({B,A}, AdjE) of
@@ -800,7 +799,7 @@ get_atom_from_pair(NamePair) when is_binary(NamePair) ->
     end.
 
 utf8b_to_list(A) when is_binary(A) ->
-    unicode:characters_to_list(A, utf8).
+    wings_util:unicode_list(A).
 
 %% Turn the list of objects into a map data type where the
 %% key is either the numeric ID or the binary name pair.
@@ -870,7 +869,7 @@ do_connect_obj_1(From,To,ConnectType,CL,IDMap) ->
             {AtomName, {Kind,Idents,Obj_0}} = maps:get(To, IDMap),
             %% Just refer to the material
             Obj_1 = [{{mat,MAtomName},mat}|Obj_0],
-            IDMap_1 = maps:update(To, {AtomName, {Kind,Idents,Obj_1}}, IDMap),
+            IDMap_1 = IDMap#{To := {AtomName, {Kind,Idents,Obj_1}}},
             do_connect_obj(CL,IDMap_1);
         {MAtomName, {MergeKind,{_MergeID,_MergeName,_MergeType},MergeO}} ->
             {AtomName, {Kind,Idents,Obj_0}} = maps:get(To, IDMap),
@@ -888,7 +887,7 @@ do_connect_obj_1(From,To,ConnectType,CL,IDMap) ->
                     end,
                     [{{MergeKind,MAtomName_1},MergeO}|Obj_0]
             end,
-            IDMap_1 = maps:update(To, {AtomName, {Kind,Idents,Obj_1}}, IDMap),
+            IDMap_1 = IDMap#{To := {AtomName, {Kind,Idents,Obj_1}}},
             do_connect_obj(CL,IDMap_1)
     end.
 
@@ -1410,7 +1409,6 @@ trav_connections_1([{W,[<<"OP">>,Str1,Str2,Kind],[]}|L], OL)
     trav_connections_1(L, [{c,Str1,Str2,{op,Kind}}|OL]).
 
 
--define(PROP(A), A).
 -define(T_FLOAT(A),
     (Tp =:= double orelse
      Tp =:= float orelse
@@ -2009,7 +2007,7 @@ parsenumber_2(Num_S) ->
     case string:split(Num_S, "e") of
         [LExpNum_S, RExpNum_S] ->
             LExpNum = case string:to_float(LExpNum_S) of
-                {error, no_float} -> 
+                {error, _} -> 
                     case string:to_integer(LExpNum_S) of
                         {error, _} -> 0;
                         {Num_1, _} -> Num_1
@@ -2017,7 +2015,7 @@ parsenumber_2(Num_S) ->
                 {Num_1, _} -> Num_1
             end,
             RExpNum = case string:to_float(RExpNum_S) of
-                {error, no_float} -> 
+                {error, _} -> 
                     case string:to_integer(RExpNum_S) of
                         {error, _} -> 0;
                         {Num_2, _} -> Num_2
@@ -2027,7 +2025,7 @@ parsenumber_2(Num_S) ->
             LExpNum * math:pow(10, RExpNum);
         [_NoExponent] ->
             case string:to_float(Num_S) of
-                {error, no_float} -> 
+                {error, _} -> 
                     case string:to_integer(Num_S) of
                         {error, _} -> 0;
                         {Num_1, _} -> Num_1

@@ -7,3 +7,5 @@ else
     ERLC=erlc
     ESCRIPT=escript
 endif
+
+ERL_COMPILE_FLAGS += -DLANG_PT

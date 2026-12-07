@@ -33,7 +33,6 @@
               edge_set/0,face_set/0,item_id/0,item_set/0,vertex_set/0]).
 
 -include("wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
 -import(lists, [foldl/3,reverse/1,reverse/2,sort/1,keydelete/3,keymember/3]).
 
@@ -49,6 +48,8 @@
 
 -type item_id() :: visible_face_num() | edge_num() | vertex_num() | 0.
 -type item_set() :: gb_sets:set(item_id()).
+%% A #we{} taken from #st.shapes always has an id.
+-type obj_we() :: #we{id :: non_neg_integer()}.
 
 
 -type obj_id() :: non_neg_integer().
@@ -74,7 +75,7 @@ conditional_reset(St) ->
     St#st{sel=[],sh=false}.
 
 -spec set(Sel, #st{}) -> #st{} when
-      Sel :: [{item_id(),item_set()}].
+      Sel :: selection().
 
 set([], St) ->
     clear(St);
@@ -83,7 +84,7 @@ set(Sel, St) ->
 
 -spec set(Mode, Sel, #st{}) -> #st{} when
       Mode :: mode(),
-      Sel :: [{item_id(),item_set()}].
+      Sel :: selection().
 
 set(Mode, [], St) ->
     clear(St#st{selmode=Mode});
@@ -117,7 +118,7 @@ unselected_ids(#st{sel=Sel,shapes=Shs}) ->
 %%%
 
 -spec map(Fun, #st{}) -> #st{} when
-      Fun :: fun((Items, #we{}) -> #we{}),
+      Fun :: fun((Items, obj_we()) -> #we{}),
       Items :: item_set().
 
 map(F, #st{shapes=Shs0,sel=Sel}=St) ->
@@ -149,7 +150,7 @@ map_obj(F, #st{sel=Sel}=St) ->
 %%
 
 -spec map_update_sel(Fun, Mode, #st{}) -> #st{} when
-      Fun :: fun((InItems, #we{}) -> {#we{},OutItems}),
+      Fun :: fun((InItems, obj_we()) -> {#we{},OutItems}),
       Mode :: mode(),
       InItems :: item_set(),
       OutItems :: item_set().
@@ -159,7 +160,7 @@ map_update_sel(F, Mode, St0) when is_function(F, 2) ->
     St#st{selmode=Mode}.
 
 -spec map_update_sel(Fun, #st{}) -> #st{} when
-      Fun :: fun((InItems, #we{}) -> {#we{},OutItems}),
+      Fun :: fun((InItems, obj_we()) -> {#we{},OutItems}),
       InItems :: item_set(),
       OutItems :: item_set().
 
@@ -179,7 +180,7 @@ map_update_sel(F, St0) when is_function(F, 2) ->
 %%
 
 -spec update_sel(Fun, Mode, #st{}) -> #st{} when
-      Fun :: fun((InItems, #we{}) -> OutItems),
+      Fun :: fun((InItems, obj_we()) -> OutItems),
       Mode :: mode(),
       InItems :: item_set(),
       OutItems :: item_set().
@@ -189,7 +190,7 @@ update_sel(F, Mode, St0) when is_function(F, 2) ->
     St#st{selmode=Mode}.
 
 -spec update_sel(Fun, #st{}) -> #st{} when
-      Fun :: fun((Items, #we{}) -> Items),
+      Fun :: fun((Items, obj_we()) -> Items),
       Items :: gb_sets:set(item_id()).
 
 update_sel(F, #st{sel=Sel0,shapes=Shapes}=St) when is_function(F, 2) ->
@@ -215,14 +216,12 @@ update_sel_all(F, #st{sel=Sel0,shapes=Shapes}=St) when is_function(F, 2) ->
 %%% process.
 %%%
 
--spec dfold(Map, Reduce, Acc0, #st{}) -> Acc1 when
-      Map :: fun((InItems, #we{}) -> Int),
-      Reduce :: fun((Int, AccIn) -> AccOut),
-      InItems :: item_set(),
-      Acc0 :: term(),
-      Acc1 :: term(),
-      AccIn :: term(),
-      AccOut :: term().
+%% dynamic(): eqWAlizer cannot match polymorphic fun references such as
+%% fun lists:umerge/2 against type variables in Reduce.
+-spec dfold(Map, Reduce, dynamic(), #st{}) -> dynamic() when
+      Map :: fun((InItems, obj_we()) -> dynamic()),
+      Reduce :: fun((dynamic(), dynamic()) -> dynamic()),
+      InItems :: item_set().
 
 dfold(Map, Reduce, Acc0, St) when is_function(Map, 2),
 				  is_function(Reduce, 2) ->
@@ -241,12 +240,8 @@ dfold_1([], _, _, _, Acc) -> Acc.
 %%% Fold over the selection of objects (not #we{} records).
 %%%
 
--spec fold_obj(Fun, Acc0, #st{}) -> Acc1 when
-      Fun :: fun((wings_obj:obj(), AccIn) -> AccOut),
-      Acc0 :: term(),
-      Acc1 :: term(),
-      AccIn :: term(),
-      AccOut :: term().
+-spec fold_obj(Fun, Acc, #st{}) -> Acc when
+      Fun :: fun((wings_obj:obj(), Acc) -> Acc).
 
 fold_obj(F, Acc0, #st{sel=Sel}=St) ->
     FF = fun(#{id:=Id}=Obj, A) ->
@@ -261,13 +256,9 @@ fold_obj(F, Acc0, #st{sel=Sel}=St) ->
 %%% Fold over the selection.
 %%%
 
--spec fold(Fun, Acc0, #st{}) -> Acc1 when
-      Fun :: fun((Items, #we{}, AccIn) -> AccOut),
-      Items :: item_set(),
-      Acc0 :: term(),
-      Acc1 :: term(),
-      AccIn :: term(),
-      AccOut :: term().
+-spec fold(Fun, Acc, #st{}) -> Acc when
+      Fun :: fun((Items, obj_we(), Acc) -> Acc),
+      Items :: item_set().
 
 fold(F, Acc, #st{sel=Sel,shapes=Shapes}) ->
     fold_1(F, Acc, Shapes, Sel).
@@ -276,13 +267,9 @@ fold(F, Acc, #st{sel=Sel,shapes=Shapes}) ->
 %%% Map and fold over the selection.
 %%%
 
--spec mapfold(Fun, Acc0, #st{}) -> {#st{},Acc1} when
-      Fun :: fun((Items, #we{}, AccIn) -> {#we{},AccOut}),
-      Items :: item_set(),
-      Acc0 :: term(),
-      Acc1 :: term(),
-      AccIn :: term(),
-      AccOut :: term().
+-spec mapfold(Fun, Acc, #st{}) -> {#st{},Acc} when
+      Fun :: fun((Items, obj_we(), Acc) -> {#we{},Acc}),
+      Items :: item_set().
 
 mapfold(F, Acc0, #st{shapes=Shs0,sel=Sel}=St) ->
     Shs1 = gb_trees:to_list(Shs0),
@@ -426,15 +413,18 @@ center_vs(#st{selmode=Mode}=St) ->
 -spec bbox_center(#st{}) -> e3d_vec:vector().
 
 bbox_center(St) ->
-    BBox = bounding_box(St),
+    [_|_] = BBox = bounding_box(St),
     e3d_vec:average(BBox).
 
 %%%
 %%% Calculate the bounding-box for the selection.
+%%% Crashes (error empty_selection) if nothing is selected.
 %%%
 
--spec bounding_box(#st{}) -> [e3d_vec:vector()] | 'none'.
+-spec bounding_box(#st{}) -> [e3d_vec:vector()].
 
+bounding_box(#st{sel=[]}) ->
+    error(empty_selection);
 bounding_box(#st{selmode=Mode}=St) ->
     MF = fun(Items, We) ->
 		 Vs = to_vertices(Mode, Items, We),
@@ -496,8 +486,8 @@ valid_sel(#st{sel=Sel,selmode=Mode}=St) ->
 
 -spec valid_sel(SelIn, Mode, #st{}) -> SelOut when
       Mode :: mode(),
-      SelIn :: [{item_id(),item_set()}],
-      SelOut :: [{item_id(),item_set()}].
+      SelIn :: selection(),
+      SelOut :: selection().
 
 valid_sel(Sel0, Mode, #st{shapes=Shapes}) ->
     Sel = foldl(
@@ -518,8 +508,8 @@ valid_sel(Sel0, Mode, #st{shapes=Shapes}) ->
 
 -spec valid_sel_groups(SelIn, Mode, #st{}) -> SelOut when
     Mode :: mode(),
-    SelIn :: [{item_id(),item_set()}],
-    SelOut :: [{item_id(),item_set()}].
+    SelIn :: selection(),
+    SelOut :: selection().
 
 valid_sel_groups(Sel0, Mode, #st{shapes=Shapes}) ->	% allow wings to save any selection groups
     Sel = foldl(
@@ -719,8 +709,8 @@ base_1("pes_"++Base) -> Base;			%"_sep"
 base_1(_Base) -> error.
 
 comb_merge(MF, #st{shapes=Shs0,selmode=Mode,sel=[{Id,_}|_]=Sel0}=St) ->
-    Shs1 = sofs:from_external(gb_trees:to_list(Shs0), [{id,object}]),
-    Sel1 = sofs:from_external(Sel0, [{id,dummy}]),
+    Shs1 = sofs:relation(gb_trees:to_list(Shs0), [{id,object}]),
+    Sel1 = sofs:relation(Sel0, [{id,dummy}]),
     Sel2 = sofs:domain(Sel1),
     {Wes0,Shs2} = sofs:partition(1, Shs1, Sel2),
     Wes = sofs:to_external(sofs:range(Wes0)),

@@ -181,7 +181,7 @@ get_least_index([H|R],Vtab, Curr,I,N) ->
 
 triface(Fl,Vtab,Start,Incr,Acc) ->
     F = list_to_tuple(Fl),
-    N = size(F),
+    N = tuple_size(F),
     if
 	N =< 3 -> [F | Acc];
 	true ->
@@ -260,7 +260,7 @@ isear(F, I, N, Angk, Vtab, Mode) ->
 	    B = (K == ang_convex orelse K == ang_tangential orelse K == ang_0),
 	    C = incone(Vm1, V0, V1, V2, welement(I+1,N,Angk), Vtab)
 		andalso incone(V1, Vm2, Vm1, V0, welement(I-1,N,Angk), Vtab),
-	    case (B and C) of
+	    case (B andalso C) of
 		true -> earloop(F, 1, N, Angk, Vm1, V0, V1, Vtab);
 		_ ->
 		    case Mode of
@@ -294,7 +294,7 @@ earloop(F, J, N, Angk, Vm1, V0, V1, Vtab) ->
 		segsintersect(Fvm1, Fv, V0, V1, Vtab) orelse
 		segsintersect(Fv, Fv1, Vm1, V0, Vtab) orelse
 		segsintersect(Fv, Fv1, V0, V1, Vtab),
-	    case C or D of
+	    case C orelse D of
 		true -> false;
 		false -> earloop(F, J+1, N, Angk, Vm1, V0, V1, Vtab)
 	    end;
@@ -333,7 +333,7 @@ joinislands(Face, Holes, Vtab) ->
 
 joinisland(#e3d_face{vs=Vs}=Face, #e3d_face{vs=[Hv|_]=Hvs}, Vtab) ->
     F = list_to_tuple(Vs),
-    N = size(F),
+    N = tuple_size(F),
     D = finddiag(F,N,Hv,Vtab),
     Newvs = sublist(Vs, 1, D) ++ Hvs ++ [Hv] ++ sublist(Vs, D, N-D+1),
     Face#e3d_face{vs=Newvs};
@@ -365,7 +365,7 @@ tryfinddiag(F, I, N, Hv, Vtab, Mode, Best, Bestdist) ->
 		Diff = sub2(coords2(V,Vtab),coords2(Hv,Vtab)),
 		Dist = dot2(Diff,Diff),
 		if
-		    (Best > 0) and (Bestdist =< Dist) ->
+		    (Best > 0) andalso (Bestdist =< Dist) ->
 			{Best,Bestdist};
 		    true ->
 			if
@@ -670,7 +670,7 @@ leftmostv([V|T], I, Vtab, BestI, BestV) ->
 vless(A,B,Vtab) ->
     {Ax,Ay} = coords2(A,Vtab),
     {Bx,By} = coords2(B,Vtab),
-    (Ax < Bx) or ((Ax == Bx) and (Ay < By)).
+    (Ax < Bx) orelse ((Ax == Bx) andalso (Ay < By)).
 
 %% Assume face is ordered with leftmost vertex first.
 fless(#e3d_face{vs=[Va|_]}, #e3d_face{vs=[Vb|_]}, Vtab) ->

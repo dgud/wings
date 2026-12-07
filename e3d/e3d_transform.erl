@@ -10,17 +10,21 @@
 %%
 %%     $Id$
 %%%
-%%% @doc   More transformation matrix utilities
-%%%
-%%%         All of the matrix operations operates in the following order
-%%%          I = identity(),
-%%%          T = translate(I, Vec),
-%%%          R = rotate(T, Vec),
-%%%          Matrix = Rotate(Translate())
-%%%
-%%%         Also using opengl right handed coordinate system
-%%% @end
 -module(e3d_transform).
+-moduledoc """
+More transformation matrix utilities
+
+All of the matrix operations operates in the following order:
+
+```erlang
+I = identity(),
+T = translate(I, Vec),
+R = rotate(T, Vec),
+Matrix = Rotate(Translate())
+```
+
+Also using opengl right handed coordinate system
+""".
 
 -export([%% Initializes matrices
 	 identity/0, init/1,
@@ -44,91 +48,80 @@
 -type point() :: e3d_vec:point().
 
 
-%%%-------------------------------------------------------------------
-%%--------------------------------------------------------------------
-%% @doc  Returns the identity transform
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Returns the identity transform
+""".
 -spec identity() -> transform().
 identity() ->
     #e3d_transf{}.
 
-%%--------------------------------------------------------------------
-%% @doc  Initializes transform from matrix mat
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Initializes transform from matrix mat
+""".
 -spec init(matrix()) -> transform().
 init(Mat) when tuple_size(Mat) =:= 12 ->
     init(e3d_mat:expand(Mat));
 init(Mat) ->
     #e3d_transf{mat=Mat, inv=e3d_mat:invert(Mat)}.
 
-%%--------------------------------------------------------------------
-%% @doc  Returns the matrix
-%% @end
-%%--------------------------------------------------------------------
--spec matrix(transform()) -> matrix().
+-doc """
+Returns the matrix
+""".
+-spec matrix(transform()) -> e3d_mat:full_matrix().
 matrix(#e3d_transf{mat=M}) -> e3d_mat:expand(M).
 
-%%--------------------------------------------------------------------
-%% @doc  Returns the inverse matrix
-%% @end
-%%--------------------------------------------------------------------
--spec inv_matrix(transform()) -> matrix().
+-doc """
+Returns the inverse matrix
+""".
+-spec inv_matrix(transform()) -> e3d_mat:full_matrix().
 inv_matrix(#e3d_transf{inv=I}) -> e3d_mat:expand(I).
 
 %%%-------------------------------------------------------------------
 
 
-%%--------------------------------------------------------------------
-%% @doc  Inverses the transform
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Inverses the transform
+""".
 -spec inverse(transform()) -> transform().
 inverse(#e3d_transf{mat=M, inv=I}) ->
     #e3d_transf{mat=I, inv=M}.
 
-%%--------------------------------------------------------------------
-%% @doc  Translates the matrix with vector
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Translates the matrix with vector
+""".
 -spec translate(transform(), vector()) -> transform().
 translate(#e3d_transf{mat=M,inv=I}, {Dx,Dy,Dz}) ->
     #e3d_transf{mat = e3d_mat:mul(M, e3d_mat:translate(Dx,Dy,Dz)),
 		inv = e3d_mat:mul(e3d_mat:translate(-Dx,-Dy,-Dz), I)}.
 
-%%--------------------------------------------------------------------
-%% @doc  Rotates the matrix with rotation matrix
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Rotates the matrix with rotation matrix
+""".
 -spec rotate(transform(), matrix()) -> transform().
 rotate(#e3d_transf{mat=M,inv=I}, Rot)
   when tuple_size(Rot) =:= 12; tuple_size(Rot) =:= 16 ->
     #e3d_transf{mat = e3d_mat:mul(M, Rot),
 		inv = e3d_mat:mul(e3d_mat:transpose(Rot), I)}.
 
-%%--------------------------------------------------------------------
-%% @doc  Rotates the matrix with angle (in degrees) and direction
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Rotates the matrix with angle (in degrees) and direction
+""".
 -spec rotate(transform(), number(), vector()) -> transform().
 rotate(Mat = #e3d_transf{}, A, Vec) ->
     rotate(Mat, e3d_mat:rotate(A,Vec)).
 
-%%--------------------------------------------------------------------
-%% @doc  Scales the matrix with {ScaleX, ScaleY, ScaleZ}
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Scales the matrix with {ScaleX, ScaleY, ScaleZ}
+""".
 -spec scale(transform(), vector()) -> transform().
 scale(#e3d_transf{mat=M,inv=I}, {X,Y,Z}) ->
     #e3d_transf{mat = e3d_mat:mul(M, e3d_mat:scale(X,Y,Z)),
 		inv = e3d_mat:mul(e3d_mat:scale(1/X,1/Y,1/Z), I)}.
 
-%%----------------------------------------------------------------------
-%% @doc  Multiplies the current matrix (at right) with new Mat (at left)
-%%       Trans(Vec) = Mat(Current(Vec))
-%% @end
-%%----------------------------------------------------------------------
+-doc """
+Multiplies the current matrix (at right) with new Mat (at left):
+`Trans(Vec) = Mat(Current(Vec))`
+""".
 -spec mul(transform(), transform()) -> transform().
 mul(#e3d_transf{mat=M1,inv=I1}, #e3d_transf{mat=M2,inv=I2}) ->
     #e3d_transf{mat = e3d_mat:mul(M1, M2), inv = e3d_mat:mul(I2, I1)}.
@@ -140,11 +133,9 @@ mul(#e3d_transf{mat=M1,inv=I1}, #e3d_transf{mat=M2,inv=I2}) ->
 mul([#e3d_transf{}=A,#e3d_transf{}=B | T ]) -> mul([mul(B,A) | T]);
 mul([#e3d_transf{}=A]) -> A.
 
-%%----------------------------------------------------------------------
-%% @doc  Transforms point to window coordinates
-%%
-%% @end
-%%----------------------------------------------------------------------
+-doc """
+Transforms point to window coordinates
+""".
 -spec project(Point::point(),
               ModelView::transform(),
               Projection::transform(), ViewPort::{integer(), integer(), integer(), integer()}) ->
@@ -155,11 +146,9 @@ project(Point, #e3d_transf{mat=MV}, #e3d_transf{mat=Pr}, {V0,V1,V2,V3}) ->
     {Px,Py,Pz} = e3d_vec:add_prod({0.5,0.5,0.5}, P1, 0.5),
     {Px*V2+V0, Py*V3+V1, Pz}.
 
-%%----------------------------------------------------------------------
-%% @doc  Maps windows coordinates to object coordinates
-%%
-%% @end
-%%----------------------------------------------------------------------
+-doc """
+Maps windows coordinates to object coordinates
+""".
 -spec unproject(WinPoint::e3d_vec:point(),
                 ModelView::transform(),
                 Projection::transform(), ViewPort::{integer(), integer(), integer(), integer()}) ->
@@ -175,27 +164,27 @@ unproject({WinX,WinY,WinZ}, #e3d_transf{inv=InvMV}, #e3d_transf{inv=InvPr}, {V0,
 
 %%%-------------------------------------------------------------------
 
-%%--------------------------------------------------------------------
-%% @doc  Generates a world to camera transformation
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Generates a world to camera transformation
+""".
 -spec lookat(point(), vector(), vector()) -> transform().
 lookat(Pos, Look, Up) ->
     Dir = e3d_vec:norm_sub(Look, Pos),
     Right = e3d_vec:norm(e3d_vec:cross(Dir, e3d_vec:norm(Up))),
     NewUp = e3d_vec:norm(e3d_vec:cross(Right, Dir)),
-    AsList = [tuple_to_list(Right),             0.0,
-	      tuple_to_list(NewUp),             0.0,
-	      tuple_to_list(e3d_vec:neg(Dir)),  0.0,
-	      0.0, 0.0, 0.0,                    1.0],
-    CamToWorld = list_to_tuple(lists:flatten(AsList)),
+    {Rx,Ry,Rz} = Right,
+    {Ux,Uy,Uz} = NewUp,
+    {Bx,By,Bz} = e3d_vec:neg(Dir),
+    CamToWorld = {Rx,  Ry,  Rz,  0.0,
+                  Ux,  Uy,  Uz,  0.0,
+                  Bx,  By,  Bz,  0.0,
+                  0.0, 0.0, 0.0, 1.0},
     WorldToCam = e3d_mat:invert(CamToWorld),
     translate(#e3d_transf{mat=WorldToCam,inv=CamToWorld}, e3d_vec:neg(Pos)).
 
-%%--------------------------------------------------------------------
-%% @doc  Generates a ortho transformation
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Generates a ortho transformation
+""".
 -spec ortho(float(), float()) -> transform().
 ortho(Near, Far) ->
     ortho(-1.0, 1.0, -1.0, 1.0, Near, Far).
@@ -217,13 +206,14 @@ ortho(Left, Right, Bottom, Top, Near, Far) ->
     Trans = translate(identity(), Tv),
     mul(Trans, Mat1).
 
-%%--------------------------------------------------------------------
-%% @doc  Generates a perspective transformation
-%%       Fov = Field Of View (in degrees)
-%%       Projects from camera space: Z = {-near, -far} 
-%%                  to screen space: Z' = {0.0, 1.0}
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Generates a perspective transformation.
+
+`Fov` is the Field Of View (in degrees).
+
+Projects from camera space, Z = {-near, -far}, to screen space,
+Z' = {0.0, 1.0}.
+""".
 -spec perspective(Fov::float(),
 		  Near::float(), Far::float()) -> transform().
 perspective(Fov, Near, Far) ->
@@ -243,10 +233,9 @@ perspective(Fov, Aspect, Near, Far) ->
     InvPersp = e3d_mat:invert(Persp),
     scale(#e3d_transf{mat=Persp, inv=InvPersp}, {T,T,1.0}).
 
-%%--------------------------------------------------------------------
-%% @doc  Generates a perspective projection matrix
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Generates a perspective projection matrix
+""".
 
 -spec frustum(Left::float(), Right::float(),
               Bottom::float(), Top::float(),
@@ -271,11 +260,10 @@ frustum(Left, Right, Bottom, Top, Near, Far) ->
     InvPersp = e3d_mat:invert(Persp),
     #e3d_transf{mat=Persp, inv=InvPersp}.
 
-%%--------------------------------------------------------------------
-%% @doc  Generates a pick matrix transformation
-%%       Equiv to glu:pickMatrix/5
-%% @end
-%%--------------------------------------------------------------------
+-doc """
+Generates a pick matrix transformation
+Equiv to glu:pickMatrix/5
+""".
 -spec pick(X::float(), Y::float(),
 	   Width::float(), Height::float(),
 	   Viewport::{integer(),integer(),integer(),integer()}

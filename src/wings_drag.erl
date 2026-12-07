@@ -21,7 +21,6 @@
 -define(NEED_ESDL, 1).
 -define(NEED_OPENGL, 1).
 -include("wings.hrl").
--include_lib("wings/e3d/e3d.hrl").
 
 -import(lists, [append/1,foldl/3,sort/1,reverse/1,reverse/2,
                 member/2,unzip/1]).
@@ -109,6 +108,7 @@
 -type flag() :: {'initial',list()}
               | 'keep_drag'
               | {'mode',{mode_fun(),mode_data()}}
+              | 'rescale_normals'
               | {'rescale_normals',boolean()}
               | 'screen_relative'.
 
@@ -181,7 +181,7 @@ compose(Transforms) ->
                            {vertices(),vec_transform_fun()}.
 
 translate_fun(VecVs0, #we{vp=Vtab}) ->
-    SS = sofs:from_term(VecVs0, [{vec,[vertex]}]),
+    SS = sofs:relation(VecVs0, [{vec,[vertex]}]),
     FF = sofs:relation_to_family(SS),
     FU = sofs:family_union(FF),
     VecVs1 = sofs:to_external(FU),

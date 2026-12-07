@@ -58,10 +58,10 @@ file_dialog(Type, Prop, Title, Cont) ->
                    end,
             wxDialog:destroy(Dlg),
             if Multiple =:= true ->
-                    [Cont(filename:join([File0])) || File0 <- File],
+                    [Cont(filename:join([to_string(File0)])) || File0 <- File],
                     keep;
                true ->
-                    Cont(filename:join([File]))
+                    Cont(filename:join([to_string(File)]))
             end;
         _Cancel ->
             wxDialog:destroy(Dlg),
@@ -122,3 +122,9 @@ image_formats(Fs0) ->
     Fs3 = sofs:relation_to_family(Fs2),
     Fs = sofs:to_external(Fs3),
     [{Ext,Desc} || {Ext,[Desc|_]} <- Fs].
+
+%% wx returns file names as unicode:charlist(); filename:join/1 wants a name.
+to_string(Chars) ->
+    case unicode:characters_to_list(Chars) of
+        Str when is_list(Str) -> Str
+    end.

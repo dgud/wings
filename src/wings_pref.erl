@@ -69,6 +69,7 @@ local_consult(PrefFile) ->
 latin1_file_to_unicode(PrefFile) ->
     {ok, Latin1} = file:read_file(PrefFile),
     Utf8 = unicode:characters_to_binary(Latin1, latin1, utf8),
+    true = is_binary(Utf8),
     ok = file:write_file(PrefFile, Utf8).
 
 get_dir() ->
@@ -146,7 +147,7 @@ finish_save_prefs(PrefFile) ->
 	       (Else) -> PostProcess(io_lib:format(Format, [Else]))
 	    end,
     Str = lists:map(Write, List),
-    Bin = unicode:characters_to_binary(io_lib:format("~ts",[Str])),
+    Bin = wings_util:unicode_binary(io_lib:format("~ts",[Str])),
     try file:write_file(PrefFile, Bin) catch _:_ -> ok end,
     ok.
 
@@ -273,10 +274,7 @@ get_value(Key) ->
     get_value(Key, undefined).
 
 get_value(Key, Default) ->
-    case ets:lookup(wings_state, Key) of
-	[] -> Default;
-	[{Key,Val}] -> Val
-    end.
+    ets:lookup_element(wings_state, Key, 2, Default).
 
 set_value(Key, Value) ->
     ets:insert(wings_state, {Key,Value}),
@@ -304,10 +302,7 @@ get_scene_value(Key) ->
     get_value(Key, undefined).
 
 get_scene_value(Key, Default) ->
-    case ets:lookup(wings_scene_prefs, Key) of
-	[] -> Default;
-	[{Key,Val}] -> Val
-    end.
+    ets:lookup_element(wings_scene_prefs, Key, 2, Default).
 
 set_scene_value(Key, Value) ->
     true = ets:insert(wings_scene_prefs, {Key,Value}),

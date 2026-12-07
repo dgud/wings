@@ -41,8 +41,8 @@ load(FileName, _Opts) ->
  	%% ColorMap Image (compressed)
 	{ok, <<S,1,9,0:16/little,Len:16/little,B,_,_,_,_, Image/binary>>} ->
 	    load_mapped(Len,B,true,S,Image);
-	{ok, <<_Bin:12/binary, _Rest/binary>>} ->
-	    io:format("~p~n", [_Bin]),
+	{ok, <<Bin:12/binary, _Rest/binary>>} ->
+	    io:format("~p~n", [Bin]),
 	    {error, {none,?MODULE,unsupported_format}};
 	Error ->
 	    Error
@@ -175,7 +175,7 @@ to_8bitpp(Image, 8, _)  -> Image;
 to_8bitpp(Image, 24, _) -> Image;
 to_8bitpp(Image, 32, 8) -> Image;
 to_8bitpp(Image, 32, 0) -> 
-    to_8bitpp(size(Image), Image, 4,8,8,8,0,8,[]);
+    to_8bitpp(byte_size(Image), Image, 4,8,8,8,0,8,[]);
 to_8bitpp(Image, Bitpp, Alpha) ->
     ByPP = (Bitpp + 1) div 8,
     Type =
@@ -188,7 +188,7 @@ to_8bitpp(Image, Bitpp, Alpha) ->
 	end,
     case Type of
 	{R,G,B,A,S} ->
-	    to_8bitpp(size(Image), Image, ByPP,R,G,B,A,S,[]);
+	    to_8bitpp(byte_size(Image), Image, ByPP,R,G,B,A,S,[]);
 	Else ->
 	    Else
     end.

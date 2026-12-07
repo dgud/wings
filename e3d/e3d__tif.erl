@@ -23,8 +23,8 @@ format_error({none,?MODULE,{tif_decode,_}}) ->
 format_error({unsupported_compression,Comp}) ->
     io_lib:format("Unsupported compression type (~p)", [Comp]).
 
-load(FileName, _Opts) ->
-     try load1(FileName,_Opts)
+load(FileName, Opts) ->
+     try load1(FileName,Opts)
      catch _:Reason ->
              {error, {?MODULE,Reason}}
      end.
@@ -190,14 +190,14 @@ load_image(Enc, IFDs, Orig) ->
 		if
 		    Type =:= bw, Bpp =:= 1 -> 			
 			Map = {0,255},
-			Image1 = convert1(size(BinImage), BinImage, Map, []),
+			Image1 = convert1(byte_size(BinImage), BinImage, Map, []),
 			PaddL = Tif#tif.w + e3d_image:pad_len(Tif#tif.w, 8),
 			Image = strip(Tif#tif.h, Image1, Tif#tif.w, PaddL, []),
 			{g8, Image};
 		    Type == bw,     Bpp == 8 -> {g8, Image0};
 		    Type == alpha,  Bpp == 8 -> {a8, Image0};
 		    Type == maprgb -> 
-			Image = convert(size(Image0), Image0, Tif#tif.map, []),
+			Image = convert(byte_size(Image0), Image0, Tif#tif.map, []),
 			{r8g8b8, Image};
 		    Type == rgb, Bpp > 32, Tif#tif.spp > 3 -> 
 			Image = remove_extra_samples(3,(Tif#tif.bpp-24),Image0,[]),
@@ -248,17 +248,17 @@ save_image(Image, Compress, Offset1) ->
     STO  =  <<?StripOffsets:16, (type2type(long)):16, 1:32, Offset2:32>> ,
      %%    Strips =  %% should be placed at Offset2
 
-    StripPadd = case size(Strips) rem 4 of
+    StripPadd = case byte_size(Strips) rem 4 of
 		    0 -> <<>> ;
 		    I -> 
 			PaddSz = (4-I)*8,  %% word align
 			Padd = <<0:PaddSz>> ,
 			Padd
    	        end,
-    Offset3 = Offset2 + size(Strips) + size(StripPadd),
+    Offset3 = Offset2 + byte_size(Strips) + byte_size(StripPadd),
     SPP  = <<?SamplesPerPixel:16, (type2type(short)):16, 1:32, (Image#e3d_image.bytes_pp):16, 0:16>>,
     RPS  = <<?RowsPerStrip:16, (type2type(long)):16, 1:32, (Image#e3d_image.height):32>>,
-    STBC =  <<?StripByteCounts:16, (type2type(long)):16, 1:32, (size(Strips)):32>>,
+    STBC =  <<?StripByteCounts:16, (type2type(long)):16, 1:32, (byte_size(Strips)):32>>,
 
     %% I don't know what to put here but they are required fields so I add
     %% some stolen values..
@@ -308,7 +308,7 @@ get_info([{?BitsPerSample, Type = short, Count, {offset, Off}}|R], Tif, Orig,Enc
 % 	end,
     get_info(R, Tif#tif{bps = Bpp}, Orig,Enc);
 get_info([{?SamplesPerPixel, _, 1, {value, SPP}}|R], Tif, Orig,Enc) ->
-    SPP = length(Tif#tif.bps), %% Assert
+    true = SPP =:= length(Tif#tif.bps), %% Assert
     get_info(R, Tif#tif{spp = SPP, bpp = lists:sum(Tif#tif.bps)}, Orig,Enc);	
 get_info([{?ColorMap, Type = short, Count, {offset, Off}}|R], Tif, Orig,Enc) ->
     Len = typeSz(Type) * Count,
@@ -404,7 +404,7 @@ get_strips([StripOff|R1], [SBC|R2], Orig, Enc, Acc) ->
 -define(c16to8(C), round(((C) *255) / ((1 bsl 16) -1))).
 %% Color Map
 get_map(Bin,Enc) ->
-    Sz = size(Bin) div 3,
+    Sz = byte_size(Bin) div 3,
     <<R:Sz/binary,G:Sz/binary,B:Sz/binary>> = Bin,
     get_map(Sz,R,G,B,Enc,[]).
     
@@ -483,7 +483,7 @@ decompress([CompStrip|Rest], Comp = 5, RowsLeft, Tif, Acc) -> %% LZW-Compression
 			       {Code, UsedBits + BitLen};
 			   _ ->
 			       io:format("~nEOI ~p ~p'~n",[BitLen, UsedBits]),
-			       {?LZW_EOI, size(CompStrip) * 8}
+			       {?LZW_EOI, byte_size(CompStrip) * 8}
 		       end
 	       end,
     Decomp = lzw_decomp(0, ReadCode, 0, 258, ?LZW_STARTBITLEN, []),    

@@ -264,7 +264,7 @@ dorenderop(_,Pst) -> Pst.
 
 finishrop(Close,#pstate{curpath=P,objects=Objs}=Pst) ->
 	#path{close=Pclose,ops=Ops} = P,
-	Newp = P#path{close=Close or Pclose,ops=reverse(Ops)},
+	Newp = P#path{close=Close orelse Pclose,ops=reverse(Ops)},
 	Pst#pstate{objects=[Newp|Objs],curpath=#path{}}.
 
 getcontours(Ps) ->
@@ -363,7 +363,7 @@ findpolyareas(Cconts) ->
     Areas = map(fun ccarea/1, Cconts),
     {Cc,_Ar} = orientccw(Cconts, Areas),
     Cct = list_to_tuple(Cc),
-    N = size(Cct),
+    N = tuple_size(Cct),
     Art = list_to_tuple(Areas),
     Lent = list_to_tuple(map(fun length/1,Cc)),
     Seqn = lists:seq(1,N),

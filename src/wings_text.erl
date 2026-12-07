@@ -212,7 +212,6 @@ current_font() ->
     {text=[],	% input string
      lw=0,		% length of current line in pixels
      max=600,		% max allowed line length in pixels
-     word=[], 	% accumulated letters from the current word
      line=[],	% current line acc of words
      res=[]}).	% output string with line breaks
 

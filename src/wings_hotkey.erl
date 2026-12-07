@@ -20,9 +20,9 @@
 -define(NEED_ESDL, 1).
 -include("wings.hrl").
 
--import(lists, [foldl/3,sort/1,foreach/2,map/2,reverse/1]).
+-import(lists, [sort/1,foreach/2,map/2,reverse/1]).
 
--compile({parse_transform,ms_transform}).
+-include_lib("stdlib/include/ms_transform.hrl").
 
 -define(KL, wings_state).
 
@@ -168,7 +168,7 @@ event_handler(Ev = #keyboard{}, #cs{op=bind, action=Cmd})
                         [] -> do_bind(Ev, Cmd);
                         Hotkeys ->
                             HKs = ["[" ++ Hotkey ++"]" || {_, Hotkey, _, _} <- Hotkeys],
-                            Q = ?__(3,"This command is already bound to ") ++ string:join(HKs, ", ") ++
+                            Q = ?__(3,"This command is already bound to ") ++ lists:flatten(lists:join(", ", HKs)) ++
                                 ?__(4," hotkey. Do you want to re-define it?"),
                             wings_u:yes_no(Q, fun() ->
                                                       [wings_hotkey:unbind(Key) || {Key, _, _, _} <- Hotkeys],
@@ -227,12 +227,12 @@ hotkey_delete_dialog(Hotkeys, Action) ->
     Dialog = mk_dialog(Hotkeys),
     wings_dialog:dialog(?__(1,"Delete Hotkeys"), Dialog, Fun).
 
-mk_dialog([{Key,Keyname,Cmd,Src}|T]) ->
-    [mk_key_item(Key, Keyname, Cmd, Src)|mk_dialog(T)];
+mk_dialog([{Key,Keyname,Cmd,_Src}|T]) ->
+    [mk_key_item(Key, Keyname, Cmd)|mk_dialog(T)];
 mk_dialog([]) ->
     [separator,{label,?__(1,"Check all hotkeys to be deleted.")}].
 
-mk_key_item(Key, Keyname, Cmd, _Src) when is_tuple(Key) ->
+mk_key_item(Key, Keyname, Cmd) when is_tuple(Key) ->
     {Keyname ++ ": " ++ Cmd,false,[{key,Key}]}.
 
 hotkey_key_message(Cmd) ->
@@ -312,7 +312,7 @@ matching(Names) ->
     [{Name,Key} || {Name,[{_,Key}|_]} <- M].
 
 matching_global(Names) ->
-    Spec0 = foldl(fun(N, A) -> {N,A} end, '$1', Names),
+    Spec0 = command_pattern(Names, '$1'),
     Spec = [{{{bindkey,'$2'},Spec0,'$3'},
 	     [],
 	     [{{'$1',{{'$3','$2'}}}}]}],
@@ -323,12 +323,18 @@ matching_mode(Names) ->
     case suitable_mode(Mode) of
 	false -> [];
 	true ->
-	    Spec0 = foldl(fun(N, A) -> {N,A} end, '$1', Names),
+	    Spec0 = command_pattern(Names, '$1'),
 	    Spec = [{{{bindkey,Mode,'$2'},Spec0,'$3'},
 		     [],
 		     [{{'$1',{{'$3','$2'}}}}]}],
 	    [{Name,m_sortkey(Key)} || {Name,Key} <- ets:select(?KL, Spec)]
     end.
+
+%% Nest the menu names into an ets match pattern, innermost name first:
+%% [move,vertex] -> {vertex,{move,'$1'}}.
+-spec command_pattern([atom()], term()) -> term().
+command_pattern([N|Ns], Acc) -> command_pattern(Ns, {N,Acc});
+command_pattern([], Acc) -> Acc.
 
 m_sortkey({user,K}) -> {1,K};
 m_sortkey({default,K}) -> {2,K};

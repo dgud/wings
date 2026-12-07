@@ -17,6 +17,11 @@
 	 normalize_charts/3,map_vertex/2,map_edge/2,
 	 fv_to_uv_map/2,uv_to_charts/3]).
 
+%% These functions take apart the improper lists [Vertex|UV] and
+%% [Vertex|Color] from wings_va; eqWAlizer does not support improper lists.
+-eqwalizer({nowarn_function, uv_info/3}).
+-eqwalizer({nowarn_function, uv_info_1/3}).
+
 -ifdef(DEBUG).
 -export([degrees/0, find_features/3, build_seeds/2]). %% Debugging
 -endif.
@@ -354,12 +359,12 @@ find_extremities(#we{vc=Vct,vp=Vs0,es=Es}) ->
 			     Dist = e3d_vec:dist(Pos, Center),
 			     {Dist,Id,Pos}
 		    end, Vs),
-    [{_,V1,V1Pos}|_] = lists:reverse(lists:sort(AllC)),
+    {_,V1,V1Pos} = lists:last(lists:sort(AllC)),
     AllV1 = lists:map(fun({Id,Pos}) ->
 			      Dist = e3d_vec:dist(Pos, V1Pos),
 			      {Dist,Id,Pos}
 		      end, Vs),
-    [{_,V2,_}|_] = lists:reverse(lists:sort(AllV1)),
+    {_,V2,_} = lists:last(lists:sort(AllV1)),
     E1 = array:get(V1, Vct),
     E2 = array:get(V2, Vct),
     F1 = (array:get(E1,Es))#edge.lf,
@@ -485,7 +490,7 @@ expand_charts(Heap0, Charts0, ChartBds0, Max, Dt, VEG,EWs, We) ->
 		    DistFace = gb_trees:get(Face, Dt),
 		    DistFopp = gb_trees:get(Fopp, Dt),
 		    Const = Max/4,
-		    if ((MaxDistChartFace - DistFace) < Const) and
+		    if ((MaxDistChartFace - DistFace) < Const) andalso
 		       ((MaxDistChartFopp - DistFopp) < Const) ->
 			    {Charts,ChartBds} = 
 				merge_charts(ChartNum, OtherChartNum,
@@ -847,9 +852,7 @@ other_vertex(V, Edge, Etab) ->
 cut_cleanup(Faces, MaybeRemove, We) ->
     Es = ordsets:intersection(MaybeRemove,
 			      wings_face:to_edges(Faces, We)),
-    foldl(fun(E, W) ->
-		  wings_collapse:fast_collapse_edge(E, W)
-	  end, We, Es).
+    foldl(fun wings_collapse:fast_collapse_edge/2, We, Es).
 
 add_new_vs(OldV, NewVs, Map) ->
     foldl(fun(NewV, M) -> add_new_vs_1(OldV, NewV, M) end, Map, NewVs).
