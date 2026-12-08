@@ -41,6 +41,7 @@
 -define(MATCAP_ADJUST, 1043).  %% First id of the matcap adjust sliders
 -define(MATCAP_RESET, 1050).
 -define(MATCAP_SAVE, 1051).
+-define(MATCAP_DEFAULT, 1052).
 
 -define(AlignSz, 80).
 -define(SPACER_SIZE, 8).
@@ -217,14 +218,18 @@ forward_event({apply, {matcap_light, matcap_texture}, Image}, Window, State) ->
             handle_error(file, Err, Image),
             keep;
         ok ->
-            SliderRef = wxWindow:findWindowById(?MATCAP_ROTATE),
-            Slider = wx:typeCast(SliderRef, wxSlider),
-            wings_pref:set_value(matcap_texture, Image),
-            wings_pref:set_value(matcap_rotate, 0.0),
-            wxSlider:setValue(Slider, 0),
-            State1 = reset_matcap_adjusts(State, all),
-            wings_wm:dirty(),
-            change_state(Window, State1#{matcap_texture := Image, matcap_rotate := 0.0})
+            matcap_changed(Image, Window, State)
+    end;
+forward_event({apply, {matcap_light, matcap_default}, _}, Window, State) ->
+    case wings_light:load_default_matcap() of
+        {file_error, Err} ->
+            handle_error(file, Err, wings_pref:get_value(matcap_default)),
+            keep;
+        {ok, Image} ->
+            PickerRef = wxWindow:findWindowById(?MATCAP_TEXTURE),
+            Picker = wx:typeCast(PickerRef, wxFilePickerCtrl),
+            wxFilePickerCtrl:setPath(Picker, Image),
+            matcap_changed(Image, Window, State)
     end;
 forward_event({apply, {matcap_light, matcap_rot_slider}, Val0}, Window, State) ->
     Val = float(Val0),
@@ -254,6 +259,17 @@ forward_event(redraw, _, _) ->
 forward_event(_Ev, _Win, _State) ->
     %% ?dbg("Ignored: ~p~n",[_Ev]),
     keep.
+
+%% A new matcap image is active: rotation and look adjustments go back to the defaults.
+matcap_changed(Image, Window, State0) ->
+    SliderRef = wxWindow:findWindowById(?MATCAP_ROTATE),
+    Slider = wx:typeCast(SliderRef, wxSlider),
+    wings_pref:set_value(matcap_texture, Image),
+    wings_pref:set_value(matcap_rotate, 0.0),
+    wxSlider:setValue(Slider, 0),
+    State1 = reset_matcap_adjusts(State0, all),
+    wings_wm:dirty(),
+    change_state(Window, State1#{matcap_texture := Image, matcap_rotate := 0.0}).
 
 %% save_matcap(Window, State) -> keep | fun()
 %% Asks for a file name and saves the matcap image with the colour sliders applied.
@@ -419,11 +435,15 @@ create_matcap(Panel, LightSz, SubFlags) ->
         end,
     {_, AdjustCtrls, AdjustIds} = lists:foldl(AddSlider, {?MATCAP_ADJUST, #{}, []}, matcap_adjusts()),
 
+    DefaultBtn = wxButton:new(Panel, ?MATCAP_DEFAULT, [{label, ?__(15, "Default")}]),
+    wxWindow:setToolTip(DefaultBtn, wxToolTip:new(?__(16, "Use the default MatCap image set in the Preferences"))),
     SaveBtn = wxButton:new(Panel, ?MATCAP_SAVE, [{label, ?__(13, "Save MatCap...")}]),
     wxWindow:setToolTip(SaveBtn, wxToolTip:new(?__(14, "Save the MatCap image with the hue, saturation, brightness and contrast applied"))),
     ResetBtn = wxButton:new(Panel, ?MATCAP_RESET, [{label, ?__(11, "Reset colors")}]),
     wxWindow:setToolTip(ResetBtn, wxToolTip:new(?__(12, "Reset hue, saturation, brightness and contrast"))),
     BtnSz = wxBoxSizer:new(?wxHORIZONTAL),
+    wxSizer:add(BtnSz, DefaultBtn),
+    wxSizer:addSpacer(BtnSz, ?SPACER_SIZE),
     wxSizer:add(BtnSz, SaveBtn),
     wxSizer:addSpacer(BtnSz, ?SPACER_SIZE),
     wxSizer:add(BtnSz, ResetBtn),
@@ -436,6 +456,7 @@ create_matcap(Panel, LightSz, SubFlags) ->
     wxSizer:add(LightSz, MatCapSz, SubFlags),
     wxSizer:addSpacer(LightSz, ?SPACER_SIZE),
     wxCheckBox:connect(UseDiffuse, command_checkbox_clicked),
+    wxButton:connect(DefaultBtn, command_button_clicked),
     wxButton:connect(SaveBtn, command_button_clicked),
     wxButton:connect(ResetBtn, command_button_clicked),
     wxFilePickerCtrl:connect(ImageCtrl, command_filepicker_changed),
@@ -444,7 +465,8 @@ create_matcap(Panel, LightSz, SubFlags) ->
         adjust => AdjustCtrls,
         ids => [{radio, ?MATCAP_LIGHT}, {matcap_texture, ?MATCAP_TEXTURE},
             {matcap_use_diffuse, ?MATCAP_USE_DIFFUSE}, {matcap_rot_slider, ?MATCAP_ROTATE},
-            {matcap_reset, ?MATCAP_RESET}, {matcap_save, ?MATCAP_SAVE} | AdjustIds]}.
+            {matcap_reset, ?MATCAP_RESET}, {matcap_save, ?MATCAP_SAVE},
+            {matcap_default, ?MATCAP_DEFAULT} | AdjustIds]}.
 
 %% matcap_adjusts() -> [{Key, Min, Max, Default, Label, ToolTip}]
 %% The sliders that change the matcap texture look, in the order they are shown.
@@ -619,6 +641,7 @@ handle_event(#wx{id=Id, event=#wxMouse{type=enter_window}}=Ev, #{ids:=Ids} = Sta
               {matcap_light, matcap_rot_slider} -> ?__(16, "Rotate matcap texture");
               {matcap_light, {adjust,_}} -> ?__(18, "Adjust matcap texture look");
               {matcap_light, matcap_reset} -> ?__(19, "Reset matcap color adjustments");
+              {matcap_light, matcap_default} -> ?__(21, "Use the default matcap image");
               {matcap_light, matcap_save} -> ?__(20, "Save matcap image with the color adjustments");
               {matcap_light, matcap_use_diffuse} -> ?__(17, "Blend diffuse colour/map and matcap texture");
               _What -> ?__(1, "Edit camera and light settings")

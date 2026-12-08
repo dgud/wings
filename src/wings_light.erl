@@ -13,7 +13,7 @@
 
 -module(wings_light).
 -export([init/0, init/1, init_opengl/0, load_env_image/1, load_matcap_texture/1,
-         adjust_matcap_image/2,
+         adjust_matcap_image/2, load_default_matcap/0,
          light_types/0,menu/3,command/2,is_any_light_selected/1,
 	 any_enabled_lights/0,info/1,setup_light/2,
 	 create/2,update_dynamic/2,update_matrix/2,update/1,
@@ -141,6 +141,22 @@ load_matcap_texture_1(FileName) ->
     init_opengl(),
     wings_develop:gl_error_check({?MODULE,?FUNCTION_NAME}),
     ok.
+
+%% load_default_matcap() -> {ok, FileName} | {file_error, {error, term()}}
+%% Loads the matcap_default image, or the bundled one when it can not be loaded.
+load_default_matcap() ->
+    load_default_matcap([wings_pref:get_value(matcap_default), def_matcap()]).
+
+load_default_matcap([FileName]) ->
+    case load_matcap_texture(FileName) of
+        ok -> {ok, FileName};
+        Error -> Error
+    end;
+load_default_matcap([FileName|FileNames]) ->
+    case load_matcap_texture(FileName) of
+        ok -> {ok, FileName};
+        _Error -> load_default_matcap(FileNames)
+    end.
 
 %% adjust_matcap_image(Img, {Hue,Saturation,Brightness,Contrast}) -> Img
 %% Applies the matcap colour sliders (the preference values) to the pixels
