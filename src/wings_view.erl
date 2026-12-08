@@ -79,8 +79,7 @@ menu() ->
      {?__(15,"Quick Smoothed Preview"),quick_preview,
       ?__(16,"Toggle the smooth proxy mode for all objects")},
      separator |
-     [{?__(40,"Hemisphere Light"),{light,hemi_light},?__(41,"Use a simple sky light simulation"),[radiomark,false]},
-      {?__(38,"Camera Light"),{light,camera_light},?__(39,"Use a camera work Light"),[radiomark,false]},
+     [{?__(38,"Camera Light"),{light,camera_light},?__(39,"Use a camera work Light"),[radiomark,false]},
       {?__(80,"MatCap Light"),{light,matcap_light},?__(81,"Use a baked lighting texture"),[radiomark,false]},
       {?__(36,"Scene Lights"),{light,scene_lights},?__(37,"Use the lights defined in the scene"),[radiomark,false]},
      separator,

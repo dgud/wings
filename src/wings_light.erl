@@ -65,7 +65,8 @@ init() ->
     wings_pref:set_default(show_bg_blur, 0.5),
     wings_pref:set_default(show_bg_rotate, 0.0),
     wings_pref:set_default(bg_image, def_envmap()),
-    wings_pref:set_default(matcap_texture, def_matcap()),
+    wings_pref:set_default(matcap_default, def_matcap()),
+    wings_pref:set_default(matcap_texture, wings_pref:get_value(matcap_default)),
     wings_pref:set_default(matcap_rotate, 0.0),
     wings_pref:set_default(matcap_scale, ?MATCAP_DEF_SCALE),
     wings_pref:set_default(matcap_hue, 0),
@@ -676,13 +677,7 @@ export(St, BackwardsCompatible) ->
 
 export_camera_lights() ->
     Amb = {?__(1,"Ambient"), camera_ambient()},
-    Ls = case wings_pref:get_value(number_of_lights) of
-	     Id when Id =:= 1; Id =:= 3 ->
-		 [{?__(2,"Infinite"),camera_infinite_1_0()}];
-	     2 ->
-		 [{?__(3,"Infinite1"),camera_infinite_2_0()},
-		  {?__(4,"Infinite2"),camera_infinite_2_1()}]
-	 end,
+    Ls = [{?__(2,"Infinite"),camera_infinite_1_0()}],
     #view{origin=Aim} = wings_view:current(),
     CameraPos = wings_view:eye_point(),
     GL = fun({Name,Li = #light{aim=Diff}}) ->
@@ -888,20 +883,6 @@ camera_infinite_1_0() ->
 	   ambient  = {0,0,0,1.0},
 	   aim      = {0.110,0.0,0.994}
 	  }.
-camera_infinite_2_0() ->
-    #light{type = infinite,
-	   diffuse  = {1,1,1,1},
-	   specular = {0.3,0.3,0.3,1},
-	   ambient  = {0,0,0,1.0},
-	   aim      = {0.71,0.71,0.0}
-	  }.
-camera_infinite_2_1() ->
-    #light{type = infinite,
-	   diffuse  = {0.5,0.5,0.5,0.5},
-	   specular = {0.3,0.3,0.3,1},
-	   ambient  = {0,0,0,1.0},
-	   aim      = {-0.71,-0.71,0.0}
-	  }.
 
 scene_lights_fun(#dlo{transparent=#we{light=L}=We}) ->
     %% This happens when dragging a light in Body selection mode.
@@ -1053,14 +1034,23 @@ load_area_light_tab() ->
     {areamatrix_tex, ImId}.
 
 load_matcap_light_tag() ->
-    FileName = wings_pref:get_value(matcap_texture, def_matcap()),
+    FileNames = [wings_pref:get_value(matcap_texture),
+                 wings_pref:get_value(matcap_default),
+                 def_matcap()],
+    load_matcap_light_tag(FileNames).
+
+load_matcap_light_tag([FileName|FileNames]) ->
     case load_matcap_texture(FileName) of
         ok ->
+            wings_pref:set_value(matcap_texture, FileName),
             Id = ?GET(matcap_tex),
             [{matcap_tex,Id}];
-        _ ->
-            []
-    end.
+        Error ->
+            ?dbg("Could not load matcap texture: ~p ~p~n", [FileName, Error]),
+            load_matcap_light_tag(FileNames)
+    end;
+load_matcap_light_tag([]) ->
+    [].
 
 fake_envmap(EnvImgRec) ->
     %% Poor mans version with blurred images

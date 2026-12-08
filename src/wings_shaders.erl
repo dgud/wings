@@ -20,11 +20,8 @@
 -include("wings.hrl").
 
 -define(cl_lightpos, {2.5, 2.5, 0.0}).
--define(hl_lightpos, {3000.0, 10000.0, 1000.0}).
 
 init() ->
-    wings_pref:set_default(hl_skycol, {0.95,0.95,0.90}),
-    wings_pref:set_default(hl_groundcol, {0.026,0.024,0.021}),
     wings_pref:set_default(cl_lightpos, ?cl_lightpos),
     wings_pref:set_default(cl_lightcol, {1.0,1.0,1.0}),
     wings_pref:set_default(cam_exposure, 1.0),
@@ -46,19 +43,14 @@ shader_light(Id) ->
 shader_light_id(Light) ->
     case lists:keyfind(Light, 2, shader_lights()) of
         {Id,Light} -> Id;
-        false -> 2 %% hemi_light
+        false -> 1 %% camera_light
     end.
 
-shader_lights() -> [{1,camera_light},{2,hemi_light},{3,matcap_light}].
+shader_lights() -> [{1,camera_light},{2,matcap_light}].
 
 compile_all() ->
-    HL = [{'LightPosition', wings_pref:get_value(hl_lightpos)},
-	  {'SkyColor', wings_pref:get_value(hl_skycol)},
-	  {'GroundColor', wings_pref:get_value(hl_groundcol)}],
-
     Programs0 = [{1, camera_light, [], "One Camera Lights"},
-                 {2, hemi_light, HL, "Hemispherical Lighting"},
-                 {3, matcap_light, [], "MatCap Lighting"},
+                 {2, matcap_light, [], "MatCap Lighting"},
                  {background, background, [{blurry, 0.5}], ""},
                  {ambient_light, ambient_light, [], ""},
                  {infinite_light, infinite_light, [], ""},
@@ -102,12 +94,6 @@ use_prog(Name, RS) ->
                     RS4 = set_uloc('ws_lightpos', LPos, RS3),
                     set_uloc('LightColor', linear(cl_lightcol), RS4);
                 2 ->
-                    WorldFromView = e3d_transform:inv_matrix(maps:get(view_from_world, RS3)),
-                    LPos = e3d_mat:mul_point(WorldFromView, ?hl_lightpos),
-                    RS4 = set_uloc('ws_lightpos', LPos, RS3),
-                    RS5 = set_uloc('SkyColor', linear(hl_skycol), RS4),
-                    set_uloc('GroundColor', linear(hl_groundcol), RS5);
-                3 ->
                     UseDiffuse =
                         case wings_pref:get_value(matcap_use_diffuse) of
                             true -> 1;

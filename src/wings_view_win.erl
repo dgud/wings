@@ -23,9 +23,6 @@
 -define(NEED_ESDL, true).
 -include("wings.hrl").
 
--define(HEMI_LIGHT, 1000).
--define(HEMI_SKY, 1001).
--define(HEMI_GROUND, 1002).
 -define(MATCAP_LIGHT, 1003).
 -define(CAM_LIGHT, 1010).
 -define(CAM_POSX, 1013).
@@ -59,7 +56,7 @@ window(St) ->
 	    {DeskW, _DeskH} = wings_wm:top_size(),
 	    W = 28*?CHAR_WIDTH,
 	    Pos  = {DeskW-50, 0},
-	    Size = {W, 500},
+	    Size = {W, 550},
 	    window(Pos, Size, [], St),
 	    keep
     end.
@@ -93,8 +90,6 @@ get_init_state(#st{} = St) ->
       cam_bg_blur => wings_pref:get_value(show_bg_blur),
       cam_bg_rotate => wings_pref:get_value(show_bg_rotate),
       cam_bg_image => wings_pref:get_value(bg_image),
-      hemi_sky => wings_pref:get_value(hl_skycol),
-      hemi_ground => wings_pref:get_value(hl_groundcol),
       matcap_texture => wings_pref:get_value(matcap_texture),
       matcap_rotate => wings_pref:get_value(matcap_rotate),
       matcap_scale => wings_pref:get_value(matcap_scale),
@@ -132,8 +127,7 @@ changed_state(Key0, Val0, Window, State) ->
 changed_state(number_of_lights, Val, #{light := Light0}) ->
     Light = case Val of
                 1 -> camera_light;
-                2 -> hemi_light;
-                3 -> matcap_light
+                2 -> matcap_light
             end,
     {Light =/= Light0, {light, Light}};
 changed_state(scene_lights, Bool, #{light:=Light0, have_scene_light:=HaveSceneLight}) ->
@@ -166,14 +160,6 @@ forward_event({apply, {Light, radio}, _}, _Window, #{light := Prev}) ->
         _ -> wings_wm:psend(geom, {action, {view, {light,Light}}})
     end,
     keep;
-forward_event({apply, {hemi_light, sky}, RGB}, Window, State) ->
-    wings_pref:set_value(hl_skycol, RGB),
-    wings_wm:dirty(),
-    change_state(Window, State#{hemi_sky := RGB});
-forward_event({apply, {hemi_light, ground}, RGB}, Window, State) ->
-    wings_pref:set_value(hl_groundcol, RGB),
-    wings_wm:dirty(),
-    change_state(Window, State#{hemi_ground := RGB});
 
 forward_event({apply, {camera_light, pos_x}, Val}, Window, #{cam_pos_y := PosY} = State) ->
     wings_pref:set_value(cl_lightpos, {Val/2.0, PosY, 0.0}),
@@ -286,7 +272,6 @@ init([Frame, _Ps, Os]) ->
     SubFlags = [{border, BSz}, {flag, ?wxEXPAND bor ?wxLEFT}],
 
     LightSz = wxStaticBoxSizer:new(?wxVERTICAL, Panel, [{label, ?__(1, "Light Settings")}]),
-    HemL = create_hemilight(Panel, LightSz, SubFlags),
     CamL = create_cameralight(Panel, LightSz, SubFlags),
     MatCapL = create_matcap(Panel, LightSz, SubFlags),
     SceneL = create_scenelight(Panel, LightSz, SubFlags),
@@ -297,7 +282,7 @@ init([Frame, _Ps, Os]) ->
     wxSizer:add(Szr, CameraSz, [{border, 5}, {flag, ?wxEXPAND bor ?wxALL}]),
 
     wxPanel:setSizer(Panel, Szr),
-    State0 = #{camera_light => CamL, hemi_light => HemL, scene_lights => SceneL,
+    State0 = #{camera_light => CamL, scene_lights => SceneL,
                matcap_light => MatCapL, camera_opts => CamS},
     State = ids_to_path(State0),
     wxWindow:connect(Panel, command_radiobutton_selected),
@@ -313,30 +298,8 @@ init([Frame, _Ps, Os]) ->
     [setup_gui(Key,Val,State) || {Key,Val} <- Os],
     {Panel, State}.
 
-create_hemilight(Panel, LightSz, SubFlags) ->
-    HemiLB   = wxRadioButton:new(Panel, ?HEMI_LIGHT, ?__(2, "Hemilight"), [{style, ?wxRB_GROUP}]),
-    Desc = ?__(3, "Simple light for modelling, only uses diffuse, emission and occlusion material properties, no highlights"),
-    wxWindow:setToolTip(HemiLB, wxToolTip:new(Desc)),
-    HemiSz   = wxBoxSizer:new(?wxVERTICAL),
-
-    SkyCtrl    = ww_color_ctrl:new(Panel, ?HEMI_SKY, [{col, {1.0,1.0,1.0}}]),
-    SkySz = pre_text(?__(4, "Sky:"), SkyCtrl, Panel),
-
-    GroundCtrl = ww_color_ctrl:new(Panel, ?HEMI_GROUND, [{col, {0.2,0.2,0.2}}]),
-    GroundSz = pre_text(?__(5, "Ground:"), GroundCtrl, Panel),
-
-    wxSizer:add(LightSz, HemiLB),
-    wxSizer:add(HemiSz, SkySz),
-    wxSizer:add(HemiSz, GroundSz),
-    wxSizer:add(LightSz, HemiSz, SubFlags),
-    wxSizer:addSpacer(LightSz, ?SPACER_SIZE),
-    ok = ww_color_ctrl:connect(SkyCtrl, col_changed),
-    ok = ww_color_ctrl:connect(GroundCtrl, col_changed),
-    #{radio => HemiLB, sz => HemiSz, sky=>SkyCtrl, ground=>GroundCtrl,
-      ids => [{radio, ?HEMI_LIGHT}, {sky, ?HEMI_SKY}, {ground, ?HEMI_GROUND}]}.
-
 create_cameralight(Panel, LightSz, SubFlags) ->
-    CamLiLB = wxRadioButton:new(Panel, ?CAM_LIGHT, ?__(2, "Camera Light"), []),
+    CamLiLB = wxRadioButton:new(Panel, ?CAM_LIGHT, ?__(2, "Camera Light"), [{style, ?wxRB_GROUP}]),
     Desc = ?__(3, "Camera light, emulates a physically based renderer, uses all material properties"),
     wxWindow:setToolTip(CamLiLB, wxToolTip:new(Desc)),
     CamLiSz = wxBoxSizer:new(?wxVERTICAL),
@@ -370,7 +333,7 @@ create_matcap(Panel, LightSz, SubFlags) ->
     wxWindow:setToolTip(MatCapLB, wxToolTip:new(Desc)),
     MatCapSz   = wxBoxSizer:new(?wxVERTICAL),
 
-    ImageCtrl = wxFilePickerCtrl:new(Panel, ?MATCAP_TEXTURE, []),
+    ImageCtrl = wxFilePickerCtrl:new(Panel, ?MATCAP_TEXTURE, [{message, "Select MatCap Image"}, {wildcard, "Image files (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|All files (*.*)|*.*"}]),
     ImageSz = pre_text(?__(3, "Image:"), ImageCtrl, Panel),
     wxSizer:add(MatCapSz, ImageSz, [{flag, ?wxEXPAND}]),
 
@@ -470,7 +433,7 @@ create_camera(Panel, TopSz, SubFlags) ->
     wxWindow:setToolTip(SeeBgRotate, wxToolTip:new(?__(22, "Set Environment Rotation"))),
     RotateSz = pre_text(?__(4, "Env Rotation:"), SeeBgRotate, Panel),
 
-    ImageCtrl = wxFilePickerCtrl:new(Panel, ?CAM_BG_IMAGE, []),
+    ImageCtrl = wxFilePickerCtrl:new(Panel, ?CAM_BG_IMAGE, [{message, "Select Environment Image"}, {wildcard, "Image files (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|All files (*.*)|*.*"}]),
     ImageSz = pre_text(?__(3, "Env Image:"), ImageCtrl, Panel),
 
     wxSizer:add(CamSz, ExpSz, [{flag, ?wxEXPAND}]),
@@ -506,9 +469,6 @@ setup_gui(light, scene_lights, #{scene_lights:=Cam}) ->
 setup_gui(light, matcap_light, #{matcap_light:=Cam}) ->
     #{radio:=Button} = Cam,
     wxRadioButton:setValue(Button, true);
-setup_gui(light, hemi_light, #{hemi_light:=Cam}) ->
-    #{radio:=Button} = Cam,
-    wxRadioButton:setValue(Button, true);
 
 setup_gui(have_scene_light, Bool, #{scene_lights:=Cam}) ->
     %% Scene light is available
@@ -540,13 +500,6 @@ setup_gui(cam_pos_y, Val, #{camera_light:=Cam}) ->
     wxSlider:setValue(Slider, round(Val*2));
 setup_gui(cam_col, RGB, #{camera_light:=Cam}) ->
     #{col:=Ctrl} = Cam,
-    ww_color_ctrl:setColor(Ctrl, RGB);
-
-setup_gui(hemi_sky, RGB, #{hemi_light:=Hemi}) ->
-    #{sky:=Ctrl} = Hemi,
-    ww_color_ctrl:setColor(Ctrl, RGB);
-setup_gui(hemi_ground, RGB, #{hemi_light:=Hemi}) ->
-    #{ground:=Ctrl} = Hemi,
     ww_color_ctrl:setColor(Ctrl, RGB);
 
 setup_gui(matcap_texture, FileName, #{matcap_light:=Cam}) ->
@@ -581,7 +534,6 @@ handle_event(#wx{id=?MATCAP_USE_DIFFUSE,event=#wxCommand{type=command_checkbox_c
     {noreply, State};
 handle_event(#wx{id=Id, event=#wxMouse{type=enter_window}}=Ev, #{ids:=Ids} = State) ->
     Msg = case maps:get(Id, Ids, none) of
-              {hemi_light, _} -> ?__(2, "Change light color");
               {camera_light, col} -> ?__(2, "Change light color");
               {camera_light, _} -> ?__(3, "Change light position");
               {camera_opts, exp_slider} -> ?__(10, "Change exposure");
