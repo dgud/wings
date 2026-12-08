@@ -56,8 +56,8 @@ def_envmap() ->
     filename:join(DefPath, DefEnvMap).
 
 def_matcap() ->
-    DefMatCap = "LitSphere1.png",
-    DefPath = filename:join([wings_util:lib_dir(wings), "textures", "matcap"]),
+    DefMatCap = "hemisphere.png",
+    DefPath = filename:join([wings_util:lib_dir(wings), "textures"]),
     filename:join(DefPath, DefMatCap).
 
 init() ->
@@ -421,7 +421,7 @@ plugin_results(Name, Prop0, Res0) ->
 	    {ok,keydelete(opengl, 1, Prop)};
 	{_,Res} ->
 	  io:format(?__(1,
-			"Light editor plugin(s) left garbage:~n    ~P~n"), 
+			"Light editor plugin(s) left garbage:~n    ~P~n"),
 		    [Res,20]),
 	    wings_u:error_msg(?__(2,"Plugin(s) left garbage"))
     end.
@@ -445,7 +445,7 @@ qs_att(#light{lin_att=Lin,quad_att=Quad}, Tail) ->
 	     {?__(2,"Quadratic"),{slider,{text,Quad,[{range,{0.0,0.5}}]}}}]
 	}],
       [{title,?__(3,"Attenuation")}]}|Tail].
-    
+
 edit_specific([LinAtt,QuadAtt,Angle,SpotExp|More], #light{type=spot}=L) ->
     {L#light{spot_angle=Angle,spot_exp=SpotExp,lin_att=LinAtt,quad_att=QuadAtt},More};
 edit_specific([LinAtt,QuadAtt|More], #light{type=point}=L) ->
@@ -793,7 +793,7 @@ import(Ps) ->
     QuadAtt = proplists:get_value(quadratic_attenuation, OpenGL, 0.0),
     Angle = proplists:get_value(cone_angle, OpenGL, 30.0),
     SpotExp = proplists:get_value(spot_exponent, OpenGL, 0.0),
-    
+
     Prop = proplists:delete(opengl, Prop0),
     Light = #light{type=Type,diffuse=Diff,ambient=Amb,specular=Spec,
 		   aim=Aim,lin_att=LinAtt,quad_att=QuadAtt,
@@ -807,7 +807,7 @@ import_ambient(_, OpenGL) ->
     proplists:get_value(ambient, OpenGL, {0.0,0.0,0.0,1.0}).
 
 import_we(#light{type=area}=Light, OpenGL, {X,Y,Z}) ->
-    Mesh = 
+    Mesh =
 	case proplists:lookup(mesh, OpenGL) of
 	    none ->
 		#e3d_mesh{type=polygon,
@@ -833,8 +833,8 @@ import_we(#light{}=Light, OpenGL, {X,Y,Z}) ->
     We = wings_we:build(Fs, Vs),
     Pst = proplists:get_value(pst, OpenGL, gb_trees:empty()),
     We#we{light=Light,pst=Pst}.
-    
-import_perm([]=_Visible,[]=_Locked) ->  % it will match when a new light is added to project  
+
+import_perm([]=_Visible,[]=_Locked) ->  % it will match when a new light is added to project
     import_perm(true,false);
 import_perm(false,false) ->
     ?PERM_HIDDEN_BIT;
@@ -873,25 +873,25 @@ global_lights(Lights0) ->
     lists:partition(IsAL, Lights).
 
 camera_ambient() ->
-    #light{type = ambient, 
+    #light{type = ambient,
 	   aim = {0.0,0.0,0.0},
 	   ambient = {0.1,0.1,0.1,1.0}}.
 camera_infinite_1_0() ->
-    #light{type = infinite, 
+    #light{type = infinite,
 	   diffuse  = {0.7,0.7,0.7,1},
 	   specular = {0.2,0.2,0.2,1},
 	   ambient  = {0,0,0,1.0},
 	   aim      = {0.110,0.0,0.994}
 	  }.
 camera_infinite_2_0() ->
-    #light{type = infinite, 
+    #light{type = infinite,
 	   diffuse  = {1,1,1,1},
 	   specular = {0.3,0.3,0.3,1},
 	   ambient  = {0,0,0,1.0},
 	   aim      = {0.71,0.71,0.0}
 	  }.
 camera_infinite_2_1() ->
-    #light{type = infinite, 
+    #light{type = infinite,
 	   diffuse  = {0.5,0.5,0.5,0.5},
 	   specular = {0.3,0.3,0.3,1},
 	   ambient  = {0,0,0,1.0},
