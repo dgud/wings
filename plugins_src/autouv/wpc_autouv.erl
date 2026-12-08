@@ -928,8 +928,7 @@ packing_menu() ->
     [separator,
      {?__(1,"Pack Charts"),
         {pack,
-         [{?__(2,"Legacy (Rows/Columns)"), legacy, ?__(3,"Packs using the legacy algorithm"),[option]},
-	      {?__(4,"Bounding Box"), maxrects, ?__(5,"Packs using the bounding box algorithm"),[option]},
+         [{?__(4,"Bounding Box"), maxrects, ?__(5,"Packs using the bounding box algorithm"),[option]},
           {?__(6,"Polygon"), polygon, ?__(7,"Packs using the charts' outlines"),[option]}
          ]}, ?__(9,"Pack the UV charts into the texture space of the current tile")}
     ].
@@ -2019,14 +2018,14 @@ stitch_charts([ChartStitches|Other],Moved,St0=#st{shapes=Sh0}) ->
 	     {false,_} ->
 		 Dist = e3d_vec:sub(C1,C2),
 		 Deg = (x_rad(Vs2P,Ve2P) - x_rad(Vs1P,Ve1P)) * 180.0/math:pi(),
-		 We2_1 = rotate_chart(-Deg,C2,We2_0),
+		 We2_1 = auv_util:rotate_chart(-Deg,C2,We2_0),
 		 T = e3d_mat:translate(Dist),
 		 We2 = wings_we:transform_vs(T, We2_1),
 		 gb_trees:update(Id2, We2, Sh0);
 	     {_,false} ->
 		 Dist = e3d_vec:sub(C2,C1),
 		 Deg = (x_rad(Vs1P,Ve1P)-x_rad(Vs2P,Ve2P)) * 180.0/math:pi(),
-		 We1_1 = rotate_chart(-Deg,C1,We1_0),
+		 We1_1 = auv_util:rotate_chart(-Deg,C1,We1_0),
 		 T = e3d_mat:translate(Dist),
 		 We1 = wings_we:transform_vs(T, We1_1),
 		 gb_trees:update(Id1, We1, Sh0);
@@ -2526,13 +2525,7 @@ update_geom_selection(#st{selmode=vertex,sel=Sel,
 
 rotate_chart(Angle, We) ->
     Center = wings_vertex:center(We),
-    rotate_chart(Angle, Center, We).
-
-rotate_chart(Angle, Center, We) ->
-    Rot0 = e3d_mat:translate(e3d_vec:neg(Center)),
-    Rot1 = e3d_mat:mul(e3d_mat:rotate(float(Angle), {0.0,0.0,1.0}), Rot0),
-    Rot = e3d_mat:mul(e3d_mat:translate(Center), Rot1),
-    wings_we:transform_vs(Rot, We).
+    auv_util:rotate_chart(Angle, Center, We).
 
 align_chart(Dir, St = #st{selmode=Mode}) ->
     wings_sel:map(
@@ -2563,7 +2556,7 @@ align_chart(Dir, V1={X1,Y1,_},V2={X2,Y2,_}, We) ->
 	     true -> Deg0 + 180
 	  end,
     Center = e3d_vec:average(V1,V2),
-    rotate_chart(-Deg,Center,We).
+    auv_util:rotate_chart(-Deg,Center,We).
 
 -spec align_error(term()) -> no_return().
 align_error(vertex) ->
@@ -3250,22 +3243,10 @@ pack_charts(Param, #st{bb=#uvstate{tile={U,V}}}=St) ->
     Options0 = pack_load_options(Method),
     Options = Options0#{origin => {float(U),float(V)}},
     case Method of
-        legacy -> pack_legacy(Options, St);
         maxrects -> pack_maxrects(Options, St);
         polygon -> pack_polygon(Options, St)
     end.
 
-build_pack_dlg(legacy, #{gap:=Gap, margin:=Margin}, _Tile) ->
-    Dlg =
-        [{label_column, [
-                {?__(3, "Gap (%)"),
-                 {text, Gap, [{key, {legacy,gap}},
-                              {range, {0.0,20.0}}]}},
-                {?__(4, "Margin (%)"),
-                 {text, Margin, [{key, {legacy,margin}},
-                                 {range, {0.0,10.0}}]}}
-            ]}],
-    {?__(17, "Legacy packing Options"), Dlg};
 build_pack_dlg(Method,
                #{gap:=Gap, margin:=Margin, rotation_step:=RotationStep,
                 profile:=Profile, normalize:=Normalize, scale:=Scale}=Opts, _Tile) when Method =:= maxrects; Method =:= polygon ->
@@ -3322,32 +3303,6 @@ order_dlg(polygon, Opts) ->
 order_dlg(_, _) ->
     [].
 
-%% Legacy packing: arranges ALL charts of the current tile inside the
-%% tile's unit square (uniform rescale if not selection found).
-pack_legacy(Options, #st{sel=Sel0,shapes=Shs0, bb=#uvstate{tile={U,V}=Tile}}=St0) ->
-    Shs =
-        case wings_wm:get_prop(wings_wm:this(), texture_set_mode) of
-            true ->
-                [We || We <- gb_trees:values(Shs0), get_tile_id(We) =:= Tile];
-            false ->
-                gb_trees:values(Shs0)
-        end,
-    HasSel = length(Sel0) > 0,
-    Areas =
-        case HasSel of
-            false -> Shs;
-            true -> [We || #we{id=Id}=We <- Shs, lists:keymember(Id, 1, Sel0)]
-        end,
-    case Areas of
-        [] ->
-            wings_u:error_msg(?__(1,"No charts to arrange in the current tile"));
-        _ ->
-            Placed0 = auv_placement:place_areas(arrange, Options#{scale=>(not HasSel)}, Areas),
-            Move = e3d_mat:translate(float(U), float(V), 0.0),
-            Placed = [{Id,wings_we:transform_vs(Move, We)} || {Id,We} <- Placed0],
-            pack_apply(Placed, St0)
-    end.
-
 pack_maxrects(Options, St) ->
     do_pack(maxrects, Options, St).
 
@@ -3373,9 +3328,9 @@ do_pack(Method, Options, #st{sel=Sel0,shapes=Shs0,
             Movable = case SelIds of [] -> all; _ -> SelIds end,
             Result = case Method of
                          maxrects ->
-                             auv_pack_maxrects:pack_charts(ChtOnTile, Movable, Options);
+                             auv_placement:pack_maxrects(ChtOnTile, Movable, Options);
                          polygon ->
-                             auv_pack_poly:pack_charts(ChtOnTile, Movable, Options)
+                             auv_placement:pack_polygon(ChtOnTile, Movable, Options)
                      end,
             case Result of
                 {error,Reason} ->
@@ -3398,7 +3353,7 @@ pack_critical(maxrects, #{placed := Placed, unpacked := Unpacked},
                    all -> [];
                    Ids -> lists:subtract([We#we.id || We <- Charts], Ids)
                end,
-    auv_pack_utils:critical_unpacked(Charts, Placed, Unpacked, FixedIds).
+    auv_util:critical_unpacked(Charts, Placed, Unpacked, FixedIds).
 
 pack_unpacked_msg([]) ->
     ok;
@@ -3695,8 +3650,6 @@ setup_we(body, _, #we{vp=Vtab}) ->
 %%%
 
 %% Parameters each method declares, with defaults.
-pack_params(legacy) ->
-    [{gap,0.0},{margin,0.0}];
 pack_params(maxrects) ->
     [{gap,0.0},{margin,0.0},{rotation_step,0},
      {profile,balanced},{normalize,false},{scale,false}];
