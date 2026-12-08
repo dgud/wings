@@ -13,6 +13,7 @@
 
 -module(wings_light).
 -export([init/0, init/1, init_opengl/0, load_env_image/1, load_matcap_texture/1,
+         adjust_matcap_image/2,
          light_types/0,menu/3,command/2,is_any_light_selected/1,
 	 any_enabled_lights/0,info/1,setup_light/2,
 	 create/2,update_dynamic/2,update_matrix/2,update/1,
@@ -140,6 +141,58 @@ load_matcap_texture_1(FileName) ->
     init_opengl(),
     wings_develop:gl_error_check({?MODULE,?FUNCTION_NAME}),
     ok.
+
+%% adjust_matcap_image(Img, {Hue,Saturation,Brightness,Contrast}) -> Img
+%% Applies the matcap colour sliders (the preference values) to the pixels
+%% the same way matcapAdjust() in shaders/matcap_light.fs does.
+-spec adjust_matcap_image(#e3d_image{}, {integer(),integer(),integer(),integer()}) ->
+          #e3d_image{}.
+adjust_matcap_image(Img, {0,0,0,0}) ->
+    Img;
+adjust_matcap_image(#e3d_image{type=Type,order=Order}=Img0, {Hue,Sat,Bri,Con}) ->
+    ToType = matcap_pixel_type(Type),
+    #e3d_image{image=Bin}=Img = e3d_image:convert(Img0, ToType, 1, Order),
+    Adjust = matcap_adjust_fun(Hue, Sat, Bri, Con),
+    Pixels = matcap_adjust_pixels(ToType, Bin, Adjust),
+    Img#e3d_image{image=Pixels}.
+
+matcap_pixel_type(r8g8b8) -> r8g8b8;
+matcap_pixel_type(b8g8r8) -> r8g8b8;
+matcap_pixel_type(g8) -> r8g8b8;
+matcap_pixel_type(_) -> r8g8b8a8.
+
+matcap_adjust_pixels(r8g8b8, Bin, Adjust) ->
+    << <<(Adjust(R, G, B))/binary>> || <<R,G,B>> <= Bin >>;
+matcap_adjust_pixels(r8g8b8a8, Bin, Adjust) ->
+    << <<(Adjust(R, G, B))/binary, A>> || <<R,G,B,A>> <= Bin >>.
+
+%% Returns a fun that maps the 8 bit r,g,b of a pixel to the adjusted <<R,G,B>>.
+matcap_adjust_fun(Hue, Sat, Bri, Con) ->
+    Rad = Hue * math:pi() / 180.0,
+    K = math:cos(Rad),
+    S = math:sin(Rad),
+    {Rr,Rg,Rb} = {0.213+K*0.787-S*0.213, 0.715-K*0.715-S*0.715, 0.072-K*0.072+S*0.928},
+    {Gr,Gg,Gb} = {0.213-K*0.213+S*0.143, 0.715+K*0.285+S*0.140, 0.072-K*0.072-S*0.283},
+    {Br,Bg,Bb} = {0.213-K*0.213-S*0.787, 0.715-K*0.715+S*0.715, 0.072+K*0.928+S*0.072},
+    Sat1 = 1.0 + Sat / 100.0,
+    Con1 = 1.0 + Con / 100.0,
+    Bri1 = Bri / 100.0,
+    fun(R0, G0, B0) ->
+        R = R0 / 255,
+        G = G0 / 255,
+        B = B0 / 255,
+        R1 = R*Rr + G*Rg + B*Rb,
+        G1 = R*Gr + G*Gg + B*Gb,
+        B1 = R*Br + G*Bg + B*Bb,
+        Luma = 0.213*R1 + 0.715*G1 + 0.072*B1,
+        <<(matcap_channel(R1, Luma, Sat1, Con1, Bri1)),
+          (matcap_channel(G1, Luma, Sat1, Con1, Bri1)),
+          (matcap_channel(B1, Luma, Sat1, Con1, Bri1))>>
+    end.
+
+matcap_channel(C, Luma, Sat, Con, Bri) ->
+    V = (Luma + (C-Luma)*Sat - 0.5)*Con + 0.5 + Bri,
+    max(0, min(255, round(V*255))).
 
 init_opengl() ->
     %% Bind textures to units

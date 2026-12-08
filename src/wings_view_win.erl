@@ -22,6 +22,7 @@
 
 -define(NEED_ESDL, true).
 -include("wings.hrl").
+-include_lib("wings/e3d/e3d_image.hrl").
 
 -define(MATCAP_LIGHT, 1003).
 -define(CAM_LIGHT, 1010).
@@ -39,6 +40,7 @@
 -define(MATCAP_USE_DIFFUSE, 1042).
 -define(MATCAP_ADJUST, 1043).  %% First id of the matcap adjust sliders
 -define(MATCAP_RESET, 1050).
+-define(MATCAP_SAVE, 1051).
 
 -define(AlignSz, 80).
 -define(SPACER_SIZE, 8).
@@ -234,6 +236,8 @@ forward_event({apply, {matcap_light, matcap_reset}, _}, Window, State) ->
     State1 = reset_matcap_adjusts(State, matcap_color_keys()),
     wings_wm:dirty(),
     change_state(Window, State1);
+forward_event({apply, {matcap_light, matcap_save}, _}, Window, State) ->
+    save_matcap(Window, State);
 forward_event({apply, {matcap_light, {adjust,Key}}, Val}, Window, State) ->
     {_,_,_,_,Label,_} = lists:keyfind(Key, 1, matcap_adjusts()),
     wings_status:message(?MODULE, io_lib:format(?__(25,"MatCap ~s ~p"), [Label, Val])),
@@ -250,6 +254,68 @@ forward_event(redraw, _, _) ->
 forward_event(_Ev, _Win, _State) ->
     %% ?dbg("Ignored: ~p~n",[_Ev]),
     keep.
+
+%% save_matcap(Window, State) -> keep | fun()
+%% Asks for a file name and saves the matcap image with the colour sliders applied.
+save_matcap(Window, #{matcap_texture:=Image}=State) ->
+    Ext = string:lowercase(filename:extension(Image)),
+    ExtDesc = proplists:get_value(Ext, wings_image:image_formats(), ?__(1, "Image File")),
+    Props = [{title,?__(2, "Save MatCap")},
+             {directory,matcap_save_dir()},
+             {default_filename,filename:basename(Image)},
+             {ext,Ext},{ext_desc,ExtDesc}],
+    Save = fun(FileName) -> save_matcap_image(FileName, Window, State) end,
+    wings_plugin:call_ui({file,save_dialog,Props,Save}).
+
+matcap_save_dir() ->
+    Lib = wings_pref:get_value(matcap_lib, ""),
+    case filelib:is_dir(Lib) of
+        true -> Lib;
+        false -> home_dir()
+    end.
+
+home_dir() ->
+    case init:get_argument(home) of
+        {ok, [[Dir|_]|_]} -> Dir;
+        error -> wings_pref:get_value(current_directory)
+    end.
+
+save_matcap_image(FileName, Window, #{matcap_texture:=Image}=State) ->
+    #{matcap_hue:=Hue, matcap_saturation:=Sat,
+      matcap_brightness:=Bri, matcap_contrast:=Con} = State,
+    case wings_image:image_read([{filename,Image}]) of
+        #e3d_image{}=Img ->
+            Adjusted = wings_light:adjust_matcap_image(Img, {Hue,Sat,Bri,Con}),
+            case wpa:image_write([{image,Adjusted},{filename,FileName}]) of
+                ok ->
+                    matcap_saved(FileName, Window, State);
+                Error ->
+                    Msg = io_lib:format(?__(1, "Could not save image file: ~s\n Reason: ~p"),
+                                        [FileName, Error]),
+                    wings_u:message(Msg),
+                    keep
+            end;
+        ReadError ->
+            handle_error(file, ReadError, Image),
+            keep
+    end.
+
+%% The saved image becomes the matcap, so the colour sliders go back to zero.
+matcap_saved(FileName, Window, State0) ->
+    wings_pref:set_value(matcap_lib, filename:dirname(FileName)),
+    case wings_light:load_matcap_texture(FileName) of
+        {file_error, Err} ->
+            handle_error(file, Err, FileName),
+            keep;
+        ok ->
+            wings_pref:set_value(matcap_texture, FileName),
+%            PickerRef = wxWindow:findWindowById(?MATCAP_TEXTURE),
+%            Picker = wx:typeCast(PickerRef, wxFilePickerCtrl),
+%            wxFilePickerCtrl:setPath(Picker, FileName),
+            State1 = reset_matcap_adjusts(State0, matcap_color_keys()),
+            wings_wm:dirty(),
+            change_state(Window, State1#{matcap_texture := FileName})
+    end.
 
 handle_error(opencl, {error, Reason}, _Image) ->
     wings_u:message(io_lib:format(?__(1, "Can not use OpenCL, environment map will not be loaded\n Reason: ~p"),
@@ -333,7 +399,8 @@ create_matcap(Panel, LightSz, SubFlags) ->
     wxWindow:setToolTip(MatCapLB, wxToolTip:new(Desc)),
     MatCapSz   = wxBoxSizer:new(?wxVERTICAL),
 
-    ImageCtrl = wxFilePickerCtrl:new(Panel, ?MATCAP_TEXTURE, [{message, "Select MatCap Image"}, {wildcard, "Image files (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|All files (*.*)|*.*"}]),
+    MatPath = filename:join([wings_util:lib_dir(wings), "textures", "matcap"]),
+    ImageCtrl = wxFilePickerCtrl:new(Panel, ?MATCAP_TEXTURE, [{path, MatPath},{message, "Select MatCap Image"}, {wildcard, "Image files (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|All files (*.*)|*.*"}]),
     ImageSz = pre_text(?__(3, "Image:"), ImageCtrl, Panel),
     wxSizer:add(MatCapSz, ImageSz, [{flag, ?wxEXPAND}]),
 
@@ -352,9 +419,15 @@ create_matcap(Panel, LightSz, SubFlags) ->
         end,
     {_, AdjustCtrls, AdjustIds} = lists:foldl(AddSlider, {?MATCAP_ADJUST, #{}, []}, matcap_adjusts()),
 
+    SaveBtn = wxButton:new(Panel, ?MATCAP_SAVE, [{label, ?__(13, "Save MatCap...")}]),
+    wxWindow:setToolTip(SaveBtn, wxToolTip:new(?__(14, "Save the MatCap image with the hue, saturation, brightness and contrast applied"))),
     ResetBtn = wxButton:new(Panel, ?MATCAP_RESET, [{label, ?__(11, "Reset colors")}]),
     wxWindow:setToolTip(ResetBtn, wxToolTip:new(?__(12, "Reset hue, saturation, brightness and contrast"))),
-    wxSizer:add(MatCapSz, ResetBtn, [{flag, ?wxALIGN_RIGHT}]),
+    BtnSz = wxBoxSizer:new(?wxHORIZONTAL),
+    wxSizer:add(BtnSz, SaveBtn),
+    wxSizer:addSpacer(BtnSz, ?SPACER_SIZE),
+    wxSizer:add(BtnSz, ResetBtn),
+    wxSizer:add(MatCapSz, BtnSz, [{flag, ?wxALIGN_RIGHT}]),
 
     UseDiffuse = wxCheckBox:new(Panel, ?MATCAP_USE_DIFFUSE, ?__(4, "Blend the diffuse (albedo) texture map"), [{style,?wxALIGN_LEFT}]),
     wxSizer:add(MatCapSz, UseDiffuse, [{flag, ?wxEXPAND}]),
@@ -363,6 +436,7 @@ create_matcap(Panel, LightSz, SubFlags) ->
     wxSizer:add(LightSz, MatCapSz, SubFlags),
     wxSizer:addSpacer(LightSz, ?SPACER_SIZE),
     wxCheckBox:connect(UseDiffuse, command_checkbox_clicked),
+    wxButton:connect(SaveBtn, command_button_clicked),
     wxButton:connect(ResetBtn, command_button_clicked),
     wxFilePickerCtrl:connect(ImageCtrl, command_filepicker_changed),
     #{radio => MatCapLB, sz => MatCapSz, matcap_texture => ImageCtrl,
@@ -370,7 +444,7 @@ create_matcap(Panel, LightSz, SubFlags) ->
         adjust => AdjustCtrls,
         ids => [{radio, ?MATCAP_LIGHT}, {matcap_texture, ?MATCAP_TEXTURE},
             {matcap_use_diffuse, ?MATCAP_USE_DIFFUSE}, {matcap_rot_slider, ?MATCAP_ROTATE},
-            {matcap_reset, ?MATCAP_RESET} | AdjustIds]}.
+            {matcap_reset, ?MATCAP_RESET}, {matcap_save, ?MATCAP_SAVE} | AdjustIds]}.
 
 %% matcap_adjusts() -> [{Key, Min, Max, Default, Label, ToolTip}]
 %% The sliders that change the matcap texture look, in the order they are shown.
@@ -545,6 +619,7 @@ handle_event(#wx{id=Id, event=#wxMouse{type=enter_window}}=Ev, #{ids:=Ids} = Sta
               {matcap_light, matcap_rot_slider} -> ?__(16, "Rotate matcap texture");
               {matcap_light, {adjust,_}} -> ?__(18, "Adjust matcap texture look");
               {matcap_light, matcap_reset} -> ?__(19, "Reset matcap color adjustments");
+              {matcap_light, matcap_save} -> ?__(20, "Save matcap image with the color adjustments");
               {matcap_light, matcap_use_diffuse} -> ?__(17, "Blend diffuse colour/map and matcap texture");
               _What -> ?__(1, "Edit camera and light settings")
           end,
