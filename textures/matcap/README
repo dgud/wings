@@ -1,0 +1,18 @@
+Matcap Light textures
+=====================
+
+128 x 128 images to be used as matcap light.
+All files built with Wings3D and Gimp.
+
+
+Gimp file MatCaps.xcf
+=====================
+
+512 x 512 source for matcap light exported as .png 16b.
+
+
+License
+=======
+
+These images were created by Micheus Vieira and are distributed under the
+terms of the Wings3D license (license.terms).
