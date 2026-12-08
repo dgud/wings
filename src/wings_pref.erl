@@ -380,6 +380,7 @@ defaults() ->
      {hilite_select,false},
      {conditional_deselect, false},
      {primitive_uv, true},
+     {update_uv, true},
 
      %% Constraints preferences.
      {con_dist_alt,10.0},
