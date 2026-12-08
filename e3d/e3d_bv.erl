@@ -24,6 +24,9 @@
 
 %% Other Stuff
 -export([eigen_vecs/1,quickhull/1,covariance_matrix/1]).
+
+%% 2D convex hull and minimum-area oriented bounding box
+-export([convex_hull_2d/1,min_area_obb_2d/1,obb_bounds_2d/2]).
 -import(e3d_vec, [dot/2,add/2,average/1,average/2,dist_sqr/2,normal/1]).
 -import(lists, [foldl/3]).
 
@@ -554,3 +557,87 @@ covariance_matrix(Faces) ->
      M21/D, M22/D, M23/D,
      M31/D, M32/D, M33/D}.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%% 2D HULL AND OBB %%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+-type point2d() :: {number(), number()}.
+
+%% convex_hull_2d(Points) -> [{X,Y}]
+%%  The convex hull (Andrew's monotone chain) of the 2D points {X,Y}, or of
+%%  the 3D points {X,Y,Z} projected on the XY plane, in CCW order.
+-spec convex_hull_2d([point2d() | e3d_vec:point()]) -> [point2d()].
+convex_hull_2d(Points) ->
+    Sorted = lists:usort([hull2d_xy(P) || P <- Points]),
+    case Sorted of
+        [] ->
+            [];
+        [_] ->
+            Sorted;
+        _ ->
+            Lower = hull2d_chain(Sorted),
+            Upper = hull2d_chain(lists:reverse(Sorted)),
+            lists:droplast(Lower) ++ lists:droplast(Upper)
+    end.
+
+hull2d_xy({X, Y}) -> {X, Y};
+hull2d_xy({X, Y, _}) -> {X, Y}.
+
+hull2d_chain(Points) ->
+    Lp = lists:foldl(fun hull2d_add/2, [], Points),
+    lists:reverse(Lp).
+
+hull2d_add(Point, [B, A | Rest] = Acc) ->
+    case hull2d_cross(A, B, Point) =< 0.0 of
+        true ->
+            hull2d_add(Point, [A | Rest]);
+        false ->
+            [Point | Acc]
+    end;
+hull2d_add(Point, Acc) ->
+    [Point | Acc].
+
+hull2d_cross({X1, Y1}, {X2, Y2}, {X3, Y3}) ->
+    ((X2 - X1) * (Y3 - Y1)) - ((Y2 - Y1) * (X3 - X1)).
+
+%% min_area_obb_2d(Hull) -> {Angle, Area}
+%%  The minimum-area oriented bounding box of the convex hull Hull: Angle is
+%%  the direction of a hull edge in degrees; rotate by -Angle to align the OBB.
+-spec min_area_obb_2d([point2d()]) -> {float(), float()}.
+min_area_obb_2d(Hull) when length(Hull) < 2 ->
+    {0.0, 0.0};
+min_area_obb_2d(Hull) ->
+    Edges = obb2d_edges(Hull),
+    {Angle, Area} = lists:foldl(fun({A, B}, {BestAngle, BestArea}) ->
+                                        {DX, DY} = obb2d_sub(B, A),
+                                        AngleRad = math:atan2(DY, DX),
+                                        {{MinX, MinY}, {MaxX, MaxY}} =
+                                            obb_bounds_2d(Hull, AngleRad),
+                                        Area0 = (MaxX - MinX) * (MaxY - MinY),
+                                        case Area0 < BestArea of
+                                            true -> {AngleRad, Area0};
+                                            false -> {BestAngle, BestArea}
+                                        end
+                                end, {0.0, 1.0e308}, Edges),
+    {(Angle * 180.0) / math:pi(), Area}.
+
+obb2d_edges([_]) ->
+    [];
+obb2d_edges(Hull) ->
+    lists:zip(Hull, tl(Hull) ++ [hd(Hull)]).
+
+%% obb_bounds_2d(Hull, Angle) -> {{MinX,MinY},{MaxX,MaxY}}
+%%  The bounds of the points of Hull in the system rotated by -Angle (radians).
+-spec obb_bounds_2d([point2d(), ...], float()) ->
+          {{float(), float()}, {float(), float()}}.
+obb_bounds_2d(Hull, Angle) ->
+    Cos = math:cos(Angle),
+    Sin = math:sin(Angle),
+    Rotated = [{(X * Cos) + (Y * Sin), ((-X) * Sin) + (Y * Cos)}
+               || {X, Y} <- Hull],
+    Xs = [X || {X, _Y} <- Rotated],
+    Ys = [Y || {_X, Y} <- Rotated],
+    {{lists:min(Xs), lists:min(Ys)},
+     {lists:max(Xs), lists:max(Ys)}}.
+
+obb2d_sub({X1, Y1}, {X2, Y2}) ->
+    {X1 - X2, Y1 - Y2}.

@@ -33,6 +33,7 @@
 -define(TILE_ROWS, 5).
 -define(SINGLE, single_tx).
 -define(MULTIPLE, multi_tx).
+-define(EPS, 1.0e-9).
 
 -ifdef(DEBUG).
 -define(DBG(S,A), io:format("~p:~p " ++ S, [?MODULE,?LINE|A])).
