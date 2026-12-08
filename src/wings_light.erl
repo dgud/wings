@@ -67,6 +67,11 @@ init() ->
     wings_pref:set_default(bg_image, def_envmap()),
     wings_pref:set_default(matcap_texture, def_matcap()),
     wings_pref:set_default(matcap_rotate, 0.0),
+    wings_pref:set_default(matcap_scale, ?MATCAP_DEF_SCALE),
+    wings_pref:set_default(matcap_hue, 0),
+    wings_pref:set_default(matcap_saturation, 0),
+    wings_pref:set_default(matcap_brightness, 0),
+    wings_pref:set_default(matcap_contrast, 0),
     wings_pref:set_default(matcap_use_diffuse, false),
     EnvImgRec = load_env_file(wings_pref:get_value(bg_image)),
     init(false, EnvImgRec).

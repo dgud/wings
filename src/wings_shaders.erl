@@ -113,12 +113,24 @@ use_prog(Name, RS) ->
                             true -> 1;
                             false -> 0
                         end,
-                    Rad = wings_pref:get_value(matcap_rotate) * math:pi() / 180.0,
+                    Rot = wings_pref:get_value(matcap_rotate) * math:pi() / 180.0,
+                    Hue = wings_pref:get_value(matcap_hue) * math:pi() / 180.0,
                     {A,B,C,_,D,E,F,_,G,H,I,_,_,_,_,_} =
                         e3d_transform:matrix(maps:get(view_from_world, RS3)),
-                    RS4 = set_uloc('MatCapUseDiffuse', UseDiffuse, RS3),
-                    RS5 = set_uloc('MatCapRot', {math:cos(Rad),math:sin(Rad)}, RS4),
-                    set_uloc('ViewFromWorld', {A,B,C,D,E,F,G,H,I}, RS5);
+                    Uniforms =
+                        [{'MatCapUseDiffuse', UseDiffuse},
+                         {'MatCapRot', {math:cos(Rot),math:sin(Rot)}},
+                         {'MatCapRadius', wings_pref:get_value(matcap_scale) / 100.0},
+                         {'MatCapHue', {math:cos(Hue),math:sin(Hue)}},
+                         {'MatCapSaturation', 1.0 + wings_pref:get_value(matcap_saturation) / 100.0},
+                         {'MatCapBrightness', wings_pref:get_value(matcap_brightness) / 100.0},
+                         {'MatCapContrast', 1.0 + wings_pref:get_value(matcap_contrast) / 100.0},
+                         {'ViewFromWorld', {A,B,C,D,E,F,G,H,I}}],
+                    SetUniform =
+                        fun({Id,Val}, RSn) ->
+                            set_uloc(Id, Val, RSn)
+                        end,
+                    lists:foldl(SetUniform, RS3, Uniforms);
                 _ ->
                     RS3
             end;

@@ -11,39 +11,49 @@
 #include "lib_normal.glsl"
 #include "lib_material.glsl"
 
-varying vec3 ws_position;
-
-uniform vec3 ws_eyepoint;
 uniform mat3 ViewFromWorld;  // rotation part of the view matrix
 uniform vec2 MatCapRot;      // cos and sin of the texture rotation
+uniform float MatCapRadius;      // fraction of the texture radius that is sampled
+uniform vec2 MatCapHue;          // cos and sin of the hue rotation
+uniform float MatCapSaturation;  // 1.0 keeps the color
+uniform float MatCapBrightness;  // 0.0 keeps the color
+uniform float MatCapContrast;    // 1.0 keeps the color
 uniform int MatCapUseDiffuse;
 uniform sampler2D MatCapMap;
 
-// The reflection vector reaches the border of the texture at the silhouette,
-// where the outermost texels are the dark rim (or outside the sphere circle).
-// Keep a margin so the border texels are never sampled.
-const float MatCapRadius = 1.0;
-
-vec2 matcapUV(vec3 vec)
+vec2 matcapRotate(vec2 v, vec2 cs)   // cs = (cos, sin)
 {
-    float ofs = 2.0*sqrt(vec.x*vec.x + vec.y*vec.y + (vec.z+1.0)*(vec.z+1.0));
-    return vec.xy/max(ofs, 0.0001)*MatCapRadius + 0.5;
+    return vec2(v.x*cs.x - v.y*cs.y,
+                v.x*cs.y + v.y*cs.x);
 }
 
-vec3 matcapRotate(vec3 v, vec2 cs)
+vec3 matcapAdjust(vec3 c)
 {
-    vec3 n = vec3(0.0, 0.0, 1.0);
-    return v*cs.x + cross(n, v)*cs.y + n*dot(n, v)*(1.0 - cs.x);
+    float k = MatCapHue.x;
+    float s = MatCapHue.y;
+    // Hue rotation around the gray axis
+    c = vec3(dot(c, vec3(0.213+k*0.787-s*0.213, 0.715-k*0.715-s*0.715, 0.072-k*0.072+s*0.928)),
+             dot(c, vec3(0.213-k*0.213+s*0.143, 0.715+k*0.285+s*0.140, 0.072-k*0.072-s*0.283)),
+             dot(c, vec3(0.213-k*0.213-s*0.787, 0.715-k*0.715+s*0.715, 0.072+k*0.928+s*0.072)));
+    float luma = dot(c, vec3(0.213, 0.715, 0.072));
+    c = mix(vec3(luma), c, MatCapSaturation);
+    c = (c - 0.5)*MatCapContrast + 0.5;
+    return clamp(c + MatCapBrightness, 0.0, 1.0);
 }
 
 void main(void)
 {
+    // The view space normal selects the texel: normals facing the camera map
+    // to the center of the image and the ones at the silhouette to its border.
+    // MatCapRadius < 1.0 keeps the border texels from being sampled.
     vec3 n = get_normal();
-    vec3 v = normalize(ws_eyepoint-ws_position);  // point to camera
-    vec3 r = normalize(ViewFromWorld * reflect(-v, n));  // reflection in view space
-    vec3 rr = normalize(matcapRotate(r, MatCapRot));
+    vec3 vn = normalize(ViewFromWorld * n);
+    // 0.497 instead of 0.5: stay half a texel inside the image so the
+    // silhouette never samples the border texels
+    vec2 uv = matcapRotate(vn.xy, MatCapRot)*0.497*MatCapRadius + 0.5;
 
-    vec4 color = texture2D(MatCapMap, matcapUV(rr));
+    vec4 color = texture2D(MatCapMap, uv);
+    color.rgb = matcapAdjust(color.rgb);
     if(MatCapUseDiffuse > 0) {
         // The matcap texture is sRGB, get_basecolor() is linear
         vec4 basecolor = get_basecolor();

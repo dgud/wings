@@ -40,6 +40,8 @@
 -define(MATCAP_TEXTURE, 1040).
 -define(MATCAP_ROTATE, 1041).
 -define(MATCAP_USE_DIFFUSE, 1042).
+-define(MATCAP_ADJUST, 1043).  %% First id of the matcap adjust sliders
+-define(MATCAP_RESET, 1050).
 
 -define(AlignSz, 80).
 -define(SPACER_SIZE, 8).
@@ -57,7 +59,7 @@ window(St) ->
 	    {DeskW, _DeskH} = wings_wm:top_size(),
 	    W = 28*?CHAR_WIDTH,
 	    Pos  = {DeskW-50, 0},
-	    Size = {W, 400},
+	    Size = {W, 500},
 	    window(Pos, Size, [], St),
 	    keep
     end.
@@ -95,6 +97,11 @@ get_init_state(#st{} = St) ->
       hemi_ground => wings_pref:get_value(hl_groundcol),
       matcap_texture => wings_pref:get_value(matcap_texture),
       matcap_rotate => wings_pref:get_value(matcap_rotate),
+      matcap_scale => wings_pref:get_value(matcap_scale),
+      matcap_hue => wings_pref:get_value(matcap_hue),
+      matcap_saturation => wings_pref:get_value(matcap_saturation),
+      matcap_brightness => wings_pref:get_value(matcap_brightness),
+      matcap_contrast => wings_pref:get_value(matcap_contrast),
       matcap_use_diffuse => wings_pref:get_value(matcap_use_diffuse)
      }.
 
@@ -227,8 +234,9 @@ forward_event({apply, {matcap_light, matcap_texture}, Image}, Window, State) ->
             wings_pref:set_value(matcap_texture, Image),
             wings_pref:set_value(matcap_rotate, 0.0),
             wxSlider:setValue(Slider, 0),
+            State1 = reset_matcap_adjusts(State, all),
             wings_wm:dirty(),
-            change_state(Window, State#{matcap_texture := Image, matcap_rotate := 0.0})
+            change_state(Window, State1#{matcap_texture := Image, matcap_rotate := 0.0})
     end;
 forward_event({apply, {matcap_light, matcap_rot_slider}, Val0}, Window, State) ->
     Val = float(Val0),
@@ -236,6 +244,16 @@ forward_event({apply, {matcap_light, matcap_rot_slider}, Val0}, Window, State) -
     wings_status:message(?MODULE, io_lib:format(?__(24,"MatCap Rotate: ~.3f"), [Val])),
     wings_wm:dirty(),
     change_state(Window, State#{matcap_rotate := Val});
+forward_event({apply, {matcap_light, matcap_reset}, _}, Window, State) ->
+    State1 = reset_matcap_adjusts(State, matcap_color_keys()),
+    wings_wm:dirty(),
+    change_state(Window, State1);
+forward_event({apply, {matcap_light, {adjust,Key}}, Val}, Window, State) ->
+    {_,_,_,_,Label,_} = lists:keyfind(Key, 1, matcap_adjusts()),
+    wings_status:message(?MODULE, io_lib:format(?__(25,"MatCap ~s ~p"), [Label, Val])),
+    wings_pref:set_value(Key, Val),
+    wings_wm:dirty(),
+    change_state(Window, State#{Key := Val});
 forward_event({apply, {matcap_light, matcap_use_diffuse}, Val}, Window, State) ->
     wings_pref:set_value(matcap_use_diffuse, Val),
     wings_wm:dirty(),
@@ -361,6 +379,20 @@ create_matcap(Panel, LightSz, SubFlags) ->
     RotateSz = pre_text(?__(6, "Rotation:"), MatcapRotate, Panel),
     wxSizer:add(MatCapSz, RotateSz, [{flag, ?wxEXPAND}]),
 
+    AddSlider =
+        fun({Key,Min,Max,Def,Label,Tip}, {Id,Ctrls,Ids}) ->
+            Slider = wxSlider:new(Panel, Id, Def, Min, Max, [{style, ?wxSL_HORIZONTAL}]),
+            wxWindow:setToolTip(Slider, wxToolTip:new(Tip)),
+            SliderSz = pre_text(Label, Slider, Panel),
+            wxSizer:add(MatCapSz, SliderSz, [{flag, ?wxEXPAND}]),
+            {Id+1, Ctrls#{Key => Slider}, [{{adjust,Key}, Id}|Ids]}
+        end,
+    {_, AdjustCtrls, AdjustIds} = lists:foldl(AddSlider, {?MATCAP_ADJUST, #{}, []}, matcap_adjusts()),
+
+    ResetBtn = wxButton:new(Panel, ?MATCAP_RESET, [{label, ?__(11, "Reset colors")}]),
+    wxWindow:setToolTip(ResetBtn, wxToolTip:new(?__(12, "Reset hue, saturation, brightness and contrast"))),
+    wxSizer:add(MatCapSz, ResetBtn, [{flag, ?wxALIGN_RIGHT}]),
+
     UseDiffuse = wxCheckBox:new(Panel, ?MATCAP_USE_DIFFUSE, ?__(4, "Blend the diffuse (albedo) texture map"), [{style,?wxALIGN_LEFT}]),
     wxSizer:add(MatCapSz, UseDiffuse, [{flag, ?wxEXPAND}]),
 
@@ -368,11 +400,51 @@ create_matcap(Panel, LightSz, SubFlags) ->
     wxSizer:add(LightSz, MatCapSz, SubFlags),
     wxSizer:addSpacer(LightSz, ?SPACER_SIZE),
     wxCheckBox:connect(UseDiffuse, command_checkbox_clicked),
+    wxButton:connect(ResetBtn, command_button_clicked),
     wxFilePickerCtrl:connect(ImageCtrl, command_filepicker_changed),
     #{radio => MatCapLB, sz => MatCapSz, matcap_texture => ImageCtrl,
         matcap_use_diffuse => UseDiffuse, matcap_rot_slider => MatcapRotate,
+        adjust => AdjustCtrls,
         ids => [{radio, ?MATCAP_LIGHT}, {matcap_texture, ?MATCAP_TEXTURE},
-            {matcap_use_diffuse, ?MATCAP_USE_DIFFUSE}, {matcap_rot_slider, ?MATCAP_ROTATE}]}.
+            {matcap_use_diffuse, ?MATCAP_USE_DIFFUSE}, {matcap_rot_slider, ?MATCAP_ROTATE},
+            {matcap_reset, ?MATCAP_RESET} | AdjustIds]}.
+
+%% matcap_adjusts() -> [{Key, Min, Max, Default, Label, ToolTip}]
+%% The sliders that change the matcap texture look, in the order they are shown.
+matcap_adjusts() ->
+    [{matcap_scale, 80, 100, ?MATCAP_DEF_SCALE, ?__(1, "Scale:"),
+      ?__(2, "Set the part of the MatCap texture that is used, a smaller value hides a dark border")},
+     {matcap_hue, -180, 180, 0, ?__(3, "Hue:"),
+      ?__(4, "Shift the MatCap texture hue, in degrees")},
+     {matcap_saturation, -100, 100, 0, ?__(5, "Saturation:"),
+      ?__(6, "Set the MatCap texture saturation")},
+     {matcap_brightness, -50, 50, 0, ?__(7, "Brightness:"),
+      ?__(8, "Set the MatCap texture brightness")},
+     {matcap_contrast, -50, 50, 0, ?__(9, "Contrast:"),
+      ?__(10, "Set the MatCap texture contrast")}].
+
+matcap_color_keys() ->
+    [matcap_hue, matcap_saturation, matcap_brightness, matcap_contrast].
+
+%% reset_matcap_adjusts(State, Keys) -> State
+%% Puts the sliders in Keys (or all of them with 'all') back to the default value.
+reset_matcap_adjusts(State0, Keys) ->
+    Reset =
+        fun({Key,_,_,Def,_,_}, {Id,State}) ->
+            Selected = (Keys =:= all) orelse lists:member(Key, Keys),
+            case Selected of
+                true ->
+                    SliderRef = wxWindow:findWindowById(Id),
+                    Slider = wx:typeCast(SliderRef, wxSlider),
+                    wxSlider:setValue(Slider, Def),
+                    wings_pref:set_value(Key, Def),
+                    {Id+1, State#{Key := Def}};
+                false ->
+                    {Id+1, State}
+            end
+        end,
+    {_, State1} = lists:foldl(Reset, {?MATCAP_ADJUST, State0}, matcap_adjusts()),
+    State1.
 
 create_scenelight(Panel, LightSz, SubFlags) ->
     SceneLB = wxRadioButton:new(Panel, ?SCENE_LIGHT, ?__(10, "Scene Light"), []),
@@ -483,6 +555,9 @@ setup_gui(matcap_texture, FileName, #{matcap_light:=Cam}) ->
 setup_gui(matcap_rotate, Val, #{matcap_light:=Cam}) ->
     #{matcap_rot_slider:=Slider} = Cam,
     wxSlider:setValue(Slider, round(Val));
+setup_gui(Key, Val, #{matcap_light:=#{adjust:=Adjust}}) when is_map_key(Key, Adjust) ->
+    #{Key:=Slider} = Adjust,
+    wxSlider:setValue(Slider, Val);
 setup_gui(matcap_use_diffuse, Bool, #{matcap_light:=Cam}) ->
     #{matcap_use_diffuse:=Ctrl} = Cam,
     wxCheckBox:setValue(Ctrl, Bool);
@@ -516,6 +591,8 @@ handle_event(#wx{id=Id, event=#wxMouse{type=enter_window}}=Ev, #{ids:=Ids} = Sta
               {camera_opts, bg_image} -> ?__(13, "Change environment image");
               {matcap_light, matcap_texture} -> ?__(15, "Change matcap texture");
               {matcap_light, matcap_rot_slider} -> ?__(16, "Rotate matcap texture");
+              {matcap_light, {adjust,_}} -> ?__(18, "Adjust matcap texture look");
+              {matcap_light, matcap_reset} -> ?__(19, "Reset matcap color adjustments");
               {matcap_light, matcap_use_diffuse} -> ?__(17, "Blend diffuse colour/map and matcap texture");
               _What -> ?__(1, "Edit camera and light settings")
           end,
