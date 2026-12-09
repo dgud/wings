@@ -449,7 +449,7 @@ create_matcap(Panel, LightSz, SubFlags) ->
     wxSizer:add(BtnSz, ResetBtn),
     wxSizer:add(MatCapSz, BtnSz, [{flag, ?wxALIGN_RIGHT}]),
 
-    UseDiffuse = wxCheckBox:new(Panel, ?MATCAP_USE_DIFFUSE, ?__(4, "Blend the diffuse (albedo) texture map"), [{style,?wxALIGN_LEFT}]),
+    UseDiffuse = wxCheckBox:new(Panel, ?MATCAP_USE_DIFFUSE, ?__(4, "Blend the material maps (diffuse, occlusion, emission)"), [{style,?wxALIGN_LEFT}]),
     wxSizer:add(MatCapSz, UseDiffuse, [{flag, ?wxEXPAND}]),
 
     wxSizer:add(LightSz, MatCapLB),
@@ -643,7 +643,7 @@ handle_event(#wx{id=Id, event=#wxMouse{type=enter_window}}=Ev, #{ids:=Ids} = Sta
               {matcap_light, matcap_reset} -> ?__(19, "Reset matcap color adjustments");
               {matcap_light, matcap_default} -> ?__(21, "Use the default matcap image");
               {matcap_light, matcap_save} -> ?__(20, "Save matcap image with the color adjustments");
-              {matcap_light, matcap_use_diffuse} -> ?__(17, "Blend diffuse colour/map and matcap texture");
+              {matcap_light, matcap_use_diffuse} -> ?__(17, "Blend material colors and maps with the matcap texture");
               _What -> ?__(1, "Edit camera and light settings")
           end,
     wings_status:message(?MODULE, Msg),

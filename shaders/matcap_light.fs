@@ -55,9 +55,19 @@ void main(void)
     vec4 color = texture2D(MatCapMap, uv);
     color.rgb = matcapAdjust(color.rgb);
     if(MatCapUseDiffuse > 0) {
-        // The matcap texture is sRGB, get_basecolor() is linear
+        // The matcap texture is sRGB, the material values are linear
         vec4 basecolor = get_basecolor();
-        color = vec4(color.rgb * pow(basecolor.rgb, vec3(1.0/2.2)), basecolor.a);
+        vec3 albedo = pow(basecolor.rgb, vec3(1.0/2.2));
+        vec3 emi = pow(get_emission(), vec3(1.0/2.2));
+        // The matcap has no separate diffuse and specular layers, as the
+        // Blender ones have (diffuse is multiplied, specular is added). A
+        // fraction of it is not multiplied by the albedo, so dark materials
+        // keep their shape. Metals tint the specular, so they get less of it.
+        float spec = 0.2 * (1.0 - get_pbr_omr().b);
+        vec3 lit = color.rgb * mix(albedo, vec3(1.0), spec);
+        // Same occlusion strength as the camera light
+        lit = mix(lit, lit * get_occlusion(), 0.7);
+        color = vec4(lit + emi, basecolor.a);
     } else
         color.a = 1.0;
     gl_FragColor = color;
