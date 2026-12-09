@@ -4,7 +4,7 @@
 %%     Implementation of lights.
 %%
 %%  Copyright (c) 2002-2011 Bjorn Gustavsson
-%%
+%%                2026 Micheus Vieira (support to matcap)
 %%  See the file "license.terms" for information on usage and redistribution
 %%  of this file, and for a DISCLAIMER OF ALL WARRANTIES.
 %%
@@ -12,7 +12,8 @@
 %%
 
 -module(wings_light).
--export([init/0, init/1, init_opengl/0, load_env_image/1,
+-export([init/0, init/1, init_opengl/0, load_env_image/1, load_matcap_texture/1,
+         adjust_matcap_image/2, load_default_matcap/0,
          light_types/0,menu/3,command/2,is_any_light_selected/1,
 	 any_enabled_lights/0,info/1,setup_light/2,
 	 create/2,update_dynamic/2,update_matrix/2,update/1,
@@ -55,11 +56,25 @@ def_envmap() ->
     DefPath = filename:join(wings_util:lib_dir(wings), "textures"),
     filename:join(DefPath, DefEnvMap).
 
+def_matcap() ->
+    DefMatCap = "hemisphere.png",
+    DefPath = filename:join([wings_util:lib_dir(wings), "textures"]),
+    filename:join(DefPath, DefMatCap).
+
 init() ->
     wings_pref:set_default(show_bg, false),
     wings_pref:set_default(show_bg_blur, 0.5),
     wings_pref:set_default(show_bg_rotate, 0.0),
     wings_pref:set_default(bg_image, def_envmap()),
+    wings_pref:set_default(matcap_default, def_matcap()),
+    wings_pref:set_default(matcap_texture, wings_pref:get_value(matcap_default)),
+    wings_pref:set_default(matcap_rotate, 0.0),
+    wings_pref:set_default(matcap_scale, ?MATCAP_DEF_SCALE),
+    wings_pref:set_default(matcap_hue, 0),
+    wings_pref:set_default(matcap_saturation, 0),
+    wings_pref:set_default(matcap_brightness, 0),
+    wings_pref:set_default(matcap_contrast, 0),
+    wings_pref:set_default(matcap_use_diffuse, false),
     EnvImgRec = load_env_file(wings_pref:get_value(bg_image)),
     init(false, EnvImgRec).
 
@@ -69,6 +84,7 @@ init(Recompile) ->  %% Debug
 
 init(Recompile, EnvImgRec) ->
     AreaMatTagId = load_area_light_tab(),
+    MatCapTagId = load_matcap_light_tag(),
     EnvIds = case wings:is_fast_start() orelse cl_setup(Recompile) of
                  true ->
                      fake_envmap(load_env_file(def_envmap()));
@@ -80,7 +96,7 @@ init(Recompile, EnvImgRec) ->
                  CL ->
                      make_envmap(CL, EnvImgRec)
              end,
-    [?SET(Tag, Id) || {Tag,Id} <- [AreaMatTagId|EnvIds]],
+    [?SET(Tag, Id) || {Tag,Id} <- [AreaMatTagId|EnvIds++MatCapTagId]],
     init_opengl(),
     wings_develop:gl_error_check({?MODULE,?FUNCTION_NAME}),
     ok.
@@ -106,12 +122,101 @@ load_env_image_1(FileName) ->
     wings_develop:gl_error_check({?MODULE,?FUNCTION_NAME}),
     ok.
 
+-spec load_matcap_texture(FileName::string()) -> ok | {file_error, {error, term()}}.
+load_matcap_texture(FileName) ->
+    try load_matcap_texture_1(FileName)
+    catch throw:Error ->
+        Error
+    end.
+
+load_matcap_texture_1(FileName) ->
+    Img = wings_image:image_read([{filename, FileName}]),
+    is_record(Img, e3d_image) orelse throw({file_error, Img}),
+    #e3d_image{width=W,height=H}=Img,
+    PowerTwo = (W band -W) =:= W,
+    (W =:= H andalso PowerTwo) orelse
+        throw({file_error,{error,"Image must be square and sized to a power of two"}}),
+    {Tag,Id} = make_matcap(Img),
+    ?SET(Tag, Id),
+    init_opengl(),
+    wings_develop:gl_error_check({?MODULE,?FUNCTION_NAME}),
+    ok.
+
+%% load_default_matcap() -> {ok, FileName} | {file_error, {error, term()}}
+%% Loads the matcap_default image, or the bundled one when it can not be loaded.
+load_default_matcap() ->
+    load_default_matcap([wings_pref:get_value(matcap_default), def_matcap()]).
+
+load_default_matcap([FileName]) ->
+    case load_matcap_texture(FileName) of
+        ok -> {ok, FileName};
+        Error -> Error
+    end;
+load_default_matcap([FileName|FileNames]) ->
+    case load_matcap_texture(FileName) of
+        ok -> {ok, FileName};
+        _Error -> load_default_matcap(FileNames)
+    end.
+
+%% adjust_matcap_image(Img, {Hue,Saturation,Brightness,Contrast}) -> Img
+%% Applies the matcap colour sliders (the preference values) to the pixels
+%% the same way matcapAdjust() in shaders/matcap_light.fs does.
+-spec adjust_matcap_image(#e3d_image{}, {integer(),integer(),integer(),integer()}) ->
+          #e3d_image{}.
+adjust_matcap_image(Img, {0,0,0,0}) ->
+    Img;
+adjust_matcap_image(#e3d_image{type=Type,order=Order}=Img0, {Hue,Sat,Bri,Con}) ->
+    ToType = matcap_pixel_type(Type),
+    #e3d_image{image=Bin}=Img = e3d_image:convert(Img0, ToType, 1, Order),
+    Adjust = matcap_adjust_fun(Hue, Sat, Bri, Con),
+    Pixels = matcap_adjust_pixels(ToType, Bin, Adjust),
+    Img#e3d_image{image=Pixels}.
+
+matcap_pixel_type(r8g8b8) -> r8g8b8;
+matcap_pixel_type(b8g8r8) -> r8g8b8;
+matcap_pixel_type(g8) -> r8g8b8;
+matcap_pixel_type(_) -> r8g8b8a8.
+
+matcap_adjust_pixels(r8g8b8, Bin, Adjust) ->
+    << <<(Adjust(R, G, B))/binary>> || <<R,G,B>> <= Bin >>;
+matcap_adjust_pixels(r8g8b8a8, Bin, Adjust) ->
+    << <<(Adjust(R, G, B))/binary, A>> || <<R,G,B,A>> <= Bin >>.
+
+%% Returns a fun that maps the 8 bit r,g,b of a pixel to the adjusted <<R,G,B>>.
+matcap_adjust_fun(Hue, Sat, Bri, Con) ->
+    Rad = Hue * math:pi() / 180.0,
+    K = math:cos(Rad),
+    S = math:sin(Rad),
+    {Rr,Rg,Rb} = {0.213+K*0.787-S*0.213, 0.715-K*0.715-S*0.715, 0.072-K*0.072+S*0.928},
+    {Gr,Gg,Gb} = {0.213-K*0.213+S*0.143, 0.715+K*0.285+S*0.140, 0.072-K*0.072-S*0.283},
+    {Br,Bg,Bb} = {0.213-K*0.213-S*0.787, 0.715-K*0.715+S*0.715, 0.072+K*0.928+S*0.072},
+    Sat1 = 1.0 + Sat / 100.0,
+    Con1 = 1.0 + Con / 100.0,
+    Bri1 = Bri / 100.0,
+    fun(R0, G0, B0) ->
+        R = R0 / 255,
+        G = G0 / 255,
+        B = B0 / 255,
+        R1 = R*Rr + G*Rg + B*Rb,
+        G1 = R*Gr + G*Gg + B*Gb,
+        B1 = R*Br + G*Bg + B*Bb,
+        Luma = 0.213*R1 + 0.715*G1 + 0.072*B1,
+        <<(matcap_channel(R1, Luma, Sat1, Con1, Bri1)),
+          (matcap_channel(G1, Luma, Sat1, Con1, Bri1)),
+          (matcap_channel(B1, Luma, Sat1, Con1, Bri1))>>
+    end.
+
+matcap_channel(C, Luma, Sat, Con, Bri) ->
+    V = (Luma + (C-Luma)*Sat - 0.5)*Con + 0.5 + Bri,
+    max(0, min(255, round(V*255))).
+
 init_opengl() ->
     %% Bind textures to units
     Ids = [{areamatrix_tex, ?AREA_LTC_MAT_UNIT},
            {brdf_tex, ?ENV_BRDF_MAP_UNIT},
            {env_diffuse_tex, ?ENV_DIFF_MAP_UNIT},
-           {env_spec_tex, ?ENV_SPEC_MAP_UNIT}],
+           {env_spec_tex, ?ENV_SPEC_MAP_UNIT},
+           {matcap_tex, ?MATCAP_MAP_UNIT}],
     SetupUnit = fun({Tag, Unit}) ->
                         case ?GET(Tag) of
                             undefined -> ignore;
@@ -156,7 +261,6 @@ command({duplicate,Dir}, St) ->
     duplicate(Dir, St).
 
 -spec is_any_light_selected(#st{}) -> boolean().
-
 is_any_light_selected(St) ->
     MF = fun(_, We) -> ?IS_LIGHT(We) end,
     RF = fun erlang:'or'/2,
@@ -392,7 +496,7 @@ plugin_results(Name, Prop0, Res0) ->
 	    {ok,keydelete(opengl, 1, Prop)};
 	{_,Res} ->
 	  io:format(?__(1,
-			"Light editor plugin(s) left garbage:~n    ~P~n"), 
+			"Light editor plugin(s) left garbage:~n    ~P~n"),
 		    [Res,20]),
 	    wings_u:error_msg(?__(2,"Plugin(s) left garbage"))
     end.
@@ -416,7 +520,7 @@ qs_att(#light{lin_att=Lin,quad_att=Quad}, Tail) ->
 	     {?__(2,"Quadratic"),{slider,{text,Quad,[{range,{0.0,0.5}}]}}}]
 	}],
       [{title,?__(3,"Attenuation")}]}|Tail].
-    
+
 edit_specific([LinAtt,QuadAtt,Angle,SpotExp|More], #light{type=spot}=L) ->
     {L#light{spot_angle=Angle,spot_exp=SpotExp,lin_att=LinAtt,quad_att=QuadAtt},More};
 edit_specific([LinAtt,QuadAtt|More], #light{type=point}=L) ->
@@ -642,13 +746,7 @@ export(St, BackwardsCompatible) ->
 
 export_camera_lights() ->
     Amb = {?__(1,"Ambient"), camera_ambient()},
-    Ls = case wings_pref:get_value(number_of_lights) of
-	     1 ->
-		 [{?__(2,"Infinite"),camera_infinite_1_0()}];
-	     2 ->
-		 [{?__(3,"Infinite1"),camera_infinite_2_0()},
-		  {?__(4,"Infinite2"),camera_infinite_2_1()}]
-	 end,
+    Ls = [{?__(2,"Infinite"),camera_infinite_1_0()}],
     #view{origin=Aim} = wings_view:current(),
     CameraPos = wings_view:eye_point(),
     GL = fun({Name,Li = #light{aim=Diff}}) ->
@@ -764,7 +862,7 @@ import(Ps) ->
     QuadAtt = proplists:get_value(quadratic_attenuation, OpenGL, 0.0),
     Angle = proplists:get_value(cone_angle, OpenGL, 30.0),
     SpotExp = proplists:get_value(spot_exponent, OpenGL, 0.0),
-    
+
     Prop = proplists:delete(opengl, Prop0),
     Light = #light{type=Type,diffuse=Diff,ambient=Amb,specular=Spec,
 		   aim=Aim,lin_att=LinAtt,quad_att=QuadAtt,
@@ -778,7 +876,7 @@ import_ambient(_, OpenGL) ->
     proplists:get_value(ambient, OpenGL, {0.0,0.0,0.0,1.0}).
 
 import_we(#light{type=area}=Light, OpenGL, {X,Y,Z}) ->
-    Mesh = 
+    Mesh =
 	case proplists:lookup(mesh, OpenGL) of
 	    none ->
 		#e3d_mesh{type=polygon,
@@ -804,8 +902,8 @@ import_we(#light{}=Light, OpenGL, {X,Y,Z}) ->
     We = wings_we:build(Fs, Vs),
     Pst = proplists:get_value(pst, OpenGL, gb_trees:empty()),
     We#we{light=Light,pst=Pst}.
-    
-import_perm([]=_Visible,[]=_Locked) ->  % it will match when a new light is added to project  
+
+import_perm([]=_Visible,[]=_Locked) ->  % it will match when a new light is added to project
     import_perm(true,false);
 import_perm(false,false) ->
     ?PERM_HIDDEN_BIT;
@@ -844,29 +942,15 @@ global_lights(Lights0) ->
     lists:partition(IsAL, Lights).
 
 camera_ambient() ->
-    #light{type = ambient, 
+    #light{type = ambient,
 	   aim = {0.0,0.0,0.0},
 	   ambient = {0.1,0.1,0.1,1.0}}.
 camera_infinite_1_0() ->
-    #light{type = infinite, 
+    #light{type = infinite,
 	   diffuse  = {0.7,0.7,0.7,1},
 	   specular = {0.2,0.2,0.2,1},
 	   ambient  = {0,0,0,1.0},
 	   aim      = {0.110,0.0,0.994}
-	  }.
-camera_infinite_2_0() ->
-    #light{type = infinite, 
-	   diffuse  = {1,1,1,1},
-	   specular = {0.3,0.3,0.3,1},
-	   ambient  = {0,0,0,1.0},
-	   aim      = {0.71,0.71,0.0}
-	  }.
-camera_infinite_2_1() ->
-    #light{type = infinite, 
-	   diffuse  = {0.5,0.5,0.5,0.5},
-	   specular = {0.3,0.3,0.3,1},
-	   ambient  = {0,0,0,1.0},
-	   aim      = {-0.71,-0.71,0.0}
 	  }.
 
 scene_lights_fun(#dlo{transparent=#we{light=L}=We}) ->
@@ -1018,6 +1102,25 @@ load_area_light_tab() ->
     ?CHECK_ERROR(),
     {areamatrix_tex, ImId}.
 
+load_matcap_light_tag() ->
+    FileNames = [wings_pref:get_value(matcap_texture),
+                 wings_pref:get_value(matcap_default),
+                 def_matcap()],
+    load_matcap_light_tag(FileNames).
+
+load_matcap_light_tag([FileName|FileNames]) ->
+    case load_matcap_texture(FileName) of
+        ok ->
+            wings_pref:set_value(matcap_texture, FileName),
+            Id = ?GET(matcap_tex),
+            [{matcap_tex,Id}];
+        Error ->
+            ?dbg("Could not load matcap texture: ~p ~p~n", [FileName, Error]),
+            load_matcap_light_tag(FileNames)
+    end;
+load_matcap_light_tag([]) ->
+    [].
+
 fake_envmap(EnvImgRec) ->
     %% Poor mans version with blurred images
     Path = filename:join(wings_util:lib_dir(wings), "textures"),
@@ -1126,6 +1229,12 @@ make_mipmaps(Img0, Level, W, H) when Level < 6 ->
 make_mipmaps(Img, _, _, _) ->
     wxImage:destroy(Img),
     [].
+
+make_matcap(Img0) ->
+    Opts = [{wrap, {clamp,clamp}}, {filter, {linear, linear}}],
+    Img = Img0#e3d_image{extra=Opts},
+    ImId = wings_image:new_hidden(matcap_tex, Img),
+    {matcap_tex, ImId}.
 
 make_envmap(CL, #e3d_image{filename=FileName}=EnvImgRec) ->
     EnvIds =

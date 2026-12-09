@@ -72,6 +72,8 @@
 -define(ENV_DIFF_MAP_UNIT, 3).
 -define(ENV_SPEC_MAP_UNIT, 4).
 -define(ENV_BRDF_MAP_UNIT, 5).
+-define(MATCAP_MAP_UNIT, 7).
+-define(MATCAP_DEF_SCALE, 100).
 -define(AREA_LTC_MAT_UNIT, 8). %%
 %% Extra materials
 -define(EMISSION_MAP_UNIT, 6).
@@ -180,7 +182,7 @@
 	 vc :: array:array() | undefined,       %Connection info (=incident edge)
 						% for vertices. (undefined during re-construction)
 	 vp=array:new() :: array:array(),	%Vertex positions.
-	 pst=gb_trees:empty(),                  %Plugin State Info, 
+	 pst=gb_trees:empty(),                  %Plugin State Info,
 						%   gb_tree where key is plugin module
 	 mat=default,				%Materials.
 	 next_id=0 :: non_neg_integer(),	%Next free ID for vertices,
@@ -216,22 +218,22 @@
 
 %% Edge in a winged-edge object.
 %%
-%%                \       /           
-%%                 \     /            
-%%            ltpr  \   / rtsu        
-%%                   \ /              
-%%                   ve  b            
-%%                    |               
-%%                    |               
-%%       lf           |          rf   
-%%                    |               
-%%                    |               
-%%                 a  vs              
-%%                   / \              
-%%            ltsu  /   \ rtpr        
-%%                 /     \            
-%%                /       \           
-%%                               	   
+%%                \       /
+%%                 \     /
+%%            ltpr  \   / rtsu
+%%                   \ /
+%%                   ve  b
+%%                    |
+%%                    |
+%%       lf           |          rf
+%%                    |
+%%                    |
+%%                 a  vs
+%%                   / \
+%%            ltsu  /   \ rtpr
+%%                 /     \
+%%                /       \
+%%
 -record(edge,
 	{vs=0   :: wings_vertex:vertex_num(),     %Start vertex for edge
 	 ve=0   :: wings_vertex:vertex_num(),     %End vertex for edge
@@ -307,7 +309,7 @@
 	}).
 
 %% Vertex Buffer Objects. The name is #vab{} for historical reasons.
--record(vab, 
+-record(vab,
 	{
 	  id :: non_neg_integer(), %Unique identifier for this instance.
 	  data,			 %Copy of data in VBO (for picking).

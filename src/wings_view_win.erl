@@ -4,7 +4,7 @@
 %%     View window.
 %%
 %%  Copyright (c) 2016 Dan Gudmundsson
-%%
+%%                2026 Micheus Vieira (matcap feature)
 %%  See the file "license.terms" for information on usage and redistribution
 %%  of this file, and for a DISCLAIMER OF ALL WARRANTIES.
 %%
@@ -22,10 +22,9 @@
 
 -define(NEED_ESDL, true).
 -include("wings.hrl").
+-include_lib("wings/e3d/e3d_image.hrl").
 
--define(HEMI_LIGHT, 1000).
--define(HEMI_SKY, 1001).
--define(HEMI_GROUND, 1002).
+-define(MATCAP_LIGHT, 1003).
 -define(CAM_LIGHT, 1010).
 -define(CAM_POSX, 1013).
 -define(CAM_POSY, 1014).
@@ -36,6 +35,13 @@
 -define(CAM_BG_IMAGE, 1023).
 -define(CAM_BG_ROTATE, 1024).
 -define(SCENE_LIGHT, 1030).
+-define(MATCAP_TEXTURE, 1040).
+-define(MATCAP_ROTATE, 1041).
+-define(MATCAP_USE_DIFFUSE, 1042).
+-define(MATCAP_ADJUST, 1043).  %% First id of the matcap adjust sliders
+-define(MATCAP_RESET, 1050).
+-define(MATCAP_SAVE, 1051).
+-define(MATCAP_DEFAULT, 1052).
 
 -define(AlignSz, 80).
 -define(SPACER_SIZE, 8).
@@ -53,7 +59,7 @@ window(St) ->
 	    {DeskW, _DeskH} = wings_wm:top_size(),
 	    W = 28*?CHAR_WIDTH,
 	    Pos  = {DeskW-50, 0},
-	    Size = {W, 400},
+	    Size = {W, 550},
 	    window(Pos, Size, [], St),
 	    keep
     end.
@@ -87,8 +93,14 @@ get_init_state(#st{} = St) ->
       cam_bg_blur => wings_pref:get_value(show_bg_blur),
       cam_bg_rotate => wings_pref:get_value(show_bg_rotate),
       cam_bg_image => wings_pref:get_value(bg_image),
-      hemi_sky => wings_pref:get_value(hl_skycol),
-      hemi_ground => wings_pref:get_value(hl_groundcol)
+      matcap_texture => wings_pref:get_value(matcap_texture),
+      matcap_rotate => wings_pref:get_value(matcap_rotate),
+      matcap_scale => wings_pref:get_value(matcap_scale),
+      matcap_hue => wings_pref:get_value(matcap_hue),
+      matcap_saturation => wings_pref:get_value(matcap_saturation),
+      matcap_brightness => wings_pref:get_value(matcap_brightness),
+      matcap_contrast => wings_pref:get_value(matcap_contrast),
+      matcap_use_diffuse => wings_pref:get_value(matcap_use_diffuse)
      }.
 
 have_scene_light(St) ->
@@ -100,10 +112,9 @@ have_scene_light(St) ->
     end.
 
 use_light(HaveSceneLight, SceneLight) ->
-    CameraLight = wings_pref:get_value(number_of_lights) == 1,
-    if SceneLight andalso HaveSceneLight -> scene_light;
-       CameraLight -> camera_light;
-       true -> hemi_light
+    LightId = wings_pref:get_value(number_of_lights),
+    if SceneLight andalso HaveSceneLight -> scene_lights;
+    true -> wings_shaders:shader_light(LightId)
     end.
 
 changed_state(Key0, Val0, Window, State) ->
@@ -119,53 +130,39 @@ changed_state(Key0, Val0, Window, State) ->
 changed_state(number_of_lights, Val, #{light := Light0}) ->
     Light = case Val of
                 1 -> camera_light;
-                2 -> hemi_light
+                2 -> matcap_light
             end,
     {Light =/= Light0, {light, Light}};
 changed_state(scene_lights, Bool, #{light:=Light0, have_scene_light:=HaveSceneLight}) ->
     Light = use_light(Bool, HaveSceneLight),
     {Light =/= Light0, {light, Light}};
 changed_state(have_scene_light, Bool, #{have_scene_light:=HaveSceneLight}) ->
-    {Bool =/= HaveSceneLight, {have_scene_light, Bool}};
-changed_state(_Key, _Val, _State) ->
-    %% ?dbg("Ignore: ~p ~p in ~p~n",[_Key, _Val, _State]),
-    {false, ignored}.
+    {Bool =/= HaveSceneLight, {have_scene_light, Bool}}.
 
 change_state(Window, State) ->
     fun(Ev) -> forward_event(Ev, Window, State) end.
 
 %% Forward to view_window
-forward_event({current_state, St}, Window, State0) ->
+forward_event({current_state, St}, Window, #{have_scene_light:=HaveSceneLight0}=State0) ->
     HaveSceneLight = have_scene_light(St),
-    changed_state(have_scene_light, HaveSceneLight, Window, State0);
-forward_event({view,Key,Val}, Window, State0) ->
-    changed_state(Key, Val, Window, State0);
+    SceneLights = wings_pref:get_value(scene_lights, false),
+    if HaveSceneLight=/=HaveSceneLight0 ->
+        changed_state(have_scene_light, HaveSceneLight, Window, State0);
+    SceneLights andalso HaveSceneLight ->
+        changed_state(scene_lights, SceneLights, Window, State0);
+    true ->
+        LightId = wings_pref:get_value(number_of_lights),
+        changed_state(number_of_lights, LightId, Window, State0)
+    end;
 %% Forward to wings
 forward_event({apply, {Light, radio}, _}, _Window, #{light := Prev}) ->
-    case {Light, Prev} of
-        {_, scene_light} ->
-            CameraLight = wings_pref:get_value(number_of_lights) == 1,
-            if Light =:= camera_light, CameraLight ->
-                    wings_wm:send(geom, {action, {view, scene_lights}});
-               Light =:= hemi_light, not CameraLight ->
-                    wings_wm:send(geom, {action, {view, scene_lights}});
-               true ->
-                    wings_wm:send(geom, {action, {view, toggle_lights}})
-            end;
-        {scene_light, _} ->
-            wings_wm:psend(geom, {action, {view, scene_lights}});
-        {_, _} ->
-            wings_wm:psend(geom, {action, {view, toggle_lights}})
+    AnyEnabledLight = wings_light:any_enabled_lights(),
+    case Light of
+        Prev -> ignore;
+        scene_lights when not AnyEnabledLight -> ignore;
+        _ -> wings_wm:psend(geom, {action, {view, {light,Light}}})
     end,
     keep;
-forward_event({apply, {hemi_light, sky}, RGB}, Window, State) ->
-    wings_pref:set_value(hl_skycol, RGB),
-    wings_wm:dirty(),
-    change_state(Window, State#{hemi_sky := RGB});
-forward_event({apply, {hemi_light, ground}, RGB}, Window, State) ->
-    wings_pref:set_value(hl_groundcol, RGB),
-    wings_wm:dirty(),
-    change_state(Window, State#{hemi_ground := RGB});
 
 forward_event({apply, {camera_light, pos_x}, Val}, Window, #{cam_pos_y := PosY} = State) ->
     wings_pref:set_value(cl_lightpos, {Val/2.0, PosY, 0.0}),
@@ -215,12 +212,126 @@ forward_event({apply, {camera_opts, bg_image}, Image}, Window, State) ->
             wings_wm:dirty(),
             change_state(Window, State#{cam_bg_image := Image})
     end;
+forward_event({apply, {matcap_light, matcap_texture}, Image}, Window, State) ->
+    case wings_light:load_matcap_texture(Image) of
+        {file_error, Err} ->
+            handle_error(file, Err, Image),
+            keep;
+        ok ->
+            matcap_changed(Image, Window, State)
+    end;
+forward_event({apply, {matcap_light, matcap_default}, _}, Window, State) ->
+    case wings_light:load_default_matcap() of
+        {file_error, Err} ->
+            handle_error(file, Err, wings_pref:get_value(matcap_default)),
+            keep;
+        {ok, Image} ->
+            PickerRef = wxWindow:findWindowById(?MATCAP_TEXTURE),
+            Picker = wx:typeCast(PickerRef, wxFilePickerCtrl),
+            wxFilePickerCtrl:setPath(Picker, Image),
+            matcap_changed(Image, Window, State)
+    end;
+forward_event({apply, {matcap_light, matcap_rot_slider}, Val0}, Window, State) ->
+    Val = float(Val0),
+    wings_pref:set_value(matcap_rotate, Val),
+    wings_status:message(?MODULE, io_lib:format(?__(24,"MatCap Rotate: ~.3f"), [Val])),
+    wings_wm:dirty(),
+    change_state(Window, State#{matcap_rotate := Val});
+forward_event({apply, {matcap_light, matcap_reset}, _}, Window, State) ->
+    State1 = reset_matcap_adjusts(State, matcap_color_keys()),
+    wings_wm:dirty(),
+    change_state(Window, State1);
+forward_event({apply, {matcap_light, matcap_save}, _}, Window, State) ->
+    save_matcap(Window, State);
+forward_event({apply, {matcap_light, {adjust,Key}}, Val}, Window, State) ->
+    {_,_,_,_,Label,_} = lists:keyfind(Key, 1, matcap_adjusts()),
+    wings_status:message(?MODULE, io_lib:format(?__(25,"MatCap ~s ~p"), [Label, Val])),
+    wings_pref:set_value(Key, Val),
+    wings_wm:dirty(),
+    change_state(Window, State#{Key := Val});
+forward_event({apply, {matcap_light, matcap_use_diffuse}, Val}, Window, State) ->
+    wings_pref:set_value(matcap_use_diffuse, Val),
+    wings_wm:dirty(),
+    change_state(Window, State#{matcap_use_diffuse := Val});
 
 forward_event(redraw, _, _) ->
     keep;
 forward_event(_Ev, _Win, _State) ->
     %% ?dbg("Ignored: ~p~n",[_Ev]),
     keep.
+
+%% A new matcap image is active: rotation and look adjustments go back to the defaults.
+matcap_changed(Image, Window, State0) ->
+    SliderRef = wxWindow:findWindowById(?MATCAP_ROTATE),
+    Slider = wx:typeCast(SliderRef, wxSlider),
+    wings_pref:set_value(matcap_texture, Image),
+    wings_pref:set_value(matcap_rotate, 0.0),
+    wxSlider:setValue(Slider, 0),
+    State1 = reset_matcap_adjusts(State0, all),
+    wings_wm:dirty(),
+    change_state(Window, State1#{matcap_texture := Image, matcap_rotate := 0.0}).
+
+%% save_matcap(Window, State) -> keep | fun()
+%% Asks for a file name and saves the matcap image with the colour sliders applied.
+save_matcap(Window, #{matcap_texture:=Image}=State) ->
+    Ext = string:lowercase(filename:extension(Image)),
+    ExtDesc = proplists:get_value(Ext, wings_image:image_formats(), ?__(1, "Image File")),
+    Props = [{title,?__(2, "Save MatCap")},
+             {directory,matcap_save_dir()},
+             {default_filename,filename:basename(Image)},
+             {ext,Ext},{ext_desc,ExtDesc}],
+    Save = fun(FileName) -> save_matcap_image(FileName, Window, State) end,
+    wings_plugin:call_ui({file,save_dialog,Props,Save}).
+
+matcap_save_dir() ->
+    Lib = wings_pref:get_value(matcap_lib, ""),
+    case filelib:is_dir(Lib) of
+        true -> Lib;
+        false -> home_dir()
+    end.
+
+home_dir() ->
+    case init:get_argument(home) of
+        {ok, [[Dir|_]|_]} -> Dir;
+        error -> wings_pref:get_value(current_directory)
+    end.
+
+save_matcap_image(FileName, Window, #{matcap_texture:=Image}=State) ->
+    #{matcap_hue:=Hue, matcap_saturation:=Sat,
+      matcap_brightness:=Bri, matcap_contrast:=Con} = State,
+    case wings_image:image_read([{filename,Image}]) of
+        #e3d_image{}=Img ->
+            Adjusted = wings_light:adjust_matcap_image(Img, {Hue,Sat,Bri,Con}),
+            case wpa:image_write([{image,Adjusted},{filename,FileName}]) of
+                ok ->
+                    matcap_saved(FileName, Window, State);
+                Error ->
+                    Msg = io_lib:format(?__(1, "Could not save image file: ~s\n Reason: ~p"),
+                                        [FileName, Error]),
+                    wings_u:message(Msg),
+                    keep
+            end;
+        ReadError ->
+            handle_error(file, ReadError, Image),
+            keep
+    end.
+
+%% The saved image becomes the matcap, so the colour sliders go back to zero.
+matcap_saved(FileName, Window, State0) ->
+    wings_pref:set_value(matcap_lib, filename:dirname(FileName)),
+    case wings_light:load_matcap_texture(FileName) of
+        {file_error, Err} ->
+            handle_error(file, Err, FileName),
+            keep;
+        ok ->
+            wings_pref:set_value(matcap_texture, FileName),
+%            PickerRef = wxWindow:findWindowById(?MATCAP_TEXTURE),
+%            Picker = wx:typeCast(PickerRef, wxFilePickerCtrl),
+%            wxFilePickerCtrl:setPath(Picker, FileName),
+            State1 = reset_matcap_adjusts(State0, matcap_color_keys()),
+            wings_wm:dirty(),
+            change_state(Window, State1#{matcap_texture := FileName})
+    end.
 
 handle_error(opencl, {error, Reason}, _Image) ->
     wings_u:message(io_lib:format(?__(1, "Can not use OpenCL, environment map will not be loaded\n Reason: ~p"),
@@ -243,8 +354,8 @@ init([Frame, _Ps, Os]) ->
     SubFlags = [{border, BSz}, {flag, ?wxEXPAND bor ?wxLEFT}],
 
     LightSz = wxStaticBoxSizer:new(?wxVERTICAL, Panel, [{label, ?__(1, "Light Settings")}]),
-    HemL = create_hemilight(Panel, LightSz, SubFlags),
     CamL = create_cameralight(Panel, LightSz, SubFlags),
+    MatCapL = create_matcap(Panel, LightSz, SubFlags),
     SceneL = create_scenelight(Panel, LightSz, SubFlags),
     wxSizer:add(Szr, LightSz, [{border, 5}, {flag, ?wxEXPAND bor ?wxALL}]),
 
@@ -253,7 +364,8 @@ init([Frame, _Ps, Os]) ->
     wxSizer:add(Szr, CameraSz, [{border, 5}, {flag, ?wxEXPAND bor ?wxALL}]),
 
     wxPanel:setSizer(Panel, Szr),
-    State0 = #{camera_light => CamL, hemi_light => HemL, scene_light => SceneL, camera_opts => CamS},
+    State0 = #{camera_light => CamL, scene_lights => SceneL,
+               matcap_light => MatCapL, camera_opts => CamS},
     State = ids_to_path(State0),
     wxWindow:connect(Panel, command_radiobutton_selected),
     wxWindow:connect(Panel, command_slider_updated),
@@ -268,30 +380,8 @@ init([Frame, _Ps, Os]) ->
     [setup_gui(Key,Val,State) || {Key,Val} <- Os],
     {Panel, State}.
 
-create_hemilight(Panel, LightSz, SubFlags) ->
-    HemiLB   = wxRadioButton:new(Panel, ?HEMI_LIGHT, ?__(2, "Hemilight"), [{style, ?wxRB_GROUP}]),
-    Desc = ?__(3, "Simple light for modelling, only uses diffuse, emission and occlusion material properties, no highlights"),
-    wxWindow:setToolTip(HemiLB, wxToolTip:new(Desc)),
-    HemiSz   = wxBoxSizer:new(?wxVERTICAL),
-
-    SkyCtrl    = ww_color_ctrl:new(Panel, ?HEMI_SKY, [{col, {1.0,1.0,1.0}}]),
-    SkySz = pre_text(?__(4, "Sky:"), SkyCtrl, Panel),
-
-    GroundCtrl = ww_color_ctrl:new(Panel, ?HEMI_GROUND, [{col, {0.2,0.2,0.2}}]),
-    GroundSz = pre_text(?__(5, "Ground:"), GroundCtrl, Panel),
-
-    wxSizer:add(LightSz, HemiLB),
-    wxSizer:add(HemiSz, SkySz),
-    wxSizer:add(HemiSz, GroundSz),
-    wxSizer:add(LightSz, HemiSz, SubFlags),
-    wxSizer:addSpacer(LightSz, ?SPACER_SIZE),
-    ok = ww_color_ctrl:connect(SkyCtrl, col_changed),
-    ok = ww_color_ctrl:connect(GroundCtrl, col_changed),
-    #{radio => HemiLB, sz => HemiSz, sky=>SkyCtrl, ground=>GroundCtrl,
-      ids => [{radio, ?HEMI_LIGHT}, {sky, ?HEMI_SKY}, {ground, ?HEMI_GROUND}]}.
-
 create_cameralight(Panel, LightSz, SubFlags) ->
-    CamLiLB = wxRadioButton:new(Panel, ?CAM_LIGHT, ?__(2, "Camera Light"), []),
+    CamLiLB = wxRadioButton:new(Panel, ?CAM_LIGHT, ?__(2, "Camera Light"), [{style, ?wxRB_GROUP}]),
     Desc = ?__(3, "Camera light, emulates a physically based renderer, uses all material properties"),
     wxWindow:setToolTip(CamLiLB, wxToolTip:new(Desc)),
     CamLiSz = wxBoxSizer:new(?wxVERTICAL),
@@ -319,6 +409,102 @@ create_cameralight(Panel, LightSz, SubFlags) ->
       x_slider => PosCtrlX, y_slider => PosCtrlY, col => ColCtrl,
       ids => [{radio, ?CAM_LIGHT}, {pos_x, ?CAM_POSX}, {pos_y, ?CAM_POSY}, {col, ?CAM_COL}]}.
 
+create_matcap(Panel, LightSz, SubFlags) ->
+    MatCapLB = wxRadioButton:new(Panel, ?MATCAP_LIGHT, ?__(1, "MatCap"), []),
+    Desc = ?__(2, "Baked lighting texture, ignores scene lights and projects a pre-rendered sphere onto the model."),
+    wxWindow:setToolTip(MatCapLB, wxToolTip:new(Desc)),
+    MatCapSz   = wxBoxSizer:new(?wxVERTICAL),
+
+    MatPath = filename:join([wings_util:lib_dir(wings), "textures", "matcap"]),
+    ImageCtrl = wxFilePickerCtrl:new(Panel, ?MATCAP_TEXTURE, [{path, MatPath},{message, "Select MatCap Image"}, {wildcard, "Image files (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|All files (*.*)|*.*"}]),
+    ImageSz = pre_text(?__(3, "Image:"), ImageCtrl, Panel),
+    wxSizer:add(MatCapSz, ImageSz, [{flag, ?wxEXPAND}]),
+
+    MatcapRotate = wxSlider:new(Panel, ?MATCAP_ROTATE, 0, -180, 180, [{style, ?wxSL_HORIZONTAL}]),
+    wxWindow:setToolTip(MatcapRotate, wxToolTip:new(?__(5, "Set MatCap texture Rotation"))),
+    RotateSz = pre_text(?__(6, "Rotation:"), MatcapRotate, Panel),
+    wxSizer:add(MatCapSz, RotateSz, [{flag, ?wxEXPAND}]),
+
+    AddSlider =
+        fun({Key,Min,Max,Def,Label,Tip}, {Id,Ctrls,Ids}) ->
+            Slider = wxSlider:new(Panel, Id, Def, Min, Max, [{style, ?wxSL_HORIZONTAL}]),
+            wxWindow:setToolTip(Slider, wxToolTip:new(Tip)),
+            SliderSz = pre_text(Label, Slider, Panel),
+            wxSizer:add(MatCapSz, SliderSz, [{flag, ?wxEXPAND}]),
+            {Id+1, Ctrls#{Key => Slider}, [{{adjust,Key}, Id}|Ids]}
+        end,
+    {_, AdjustCtrls, AdjustIds} = lists:foldl(AddSlider, {?MATCAP_ADJUST, #{}, []}, matcap_adjusts()),
+
+    DefaultBtn = wxButton:new(Panel, ?MATCAP_DEFAULT, [{label, ?__(15, "Default")}]),
+    wxWindow:setToolTip(DefaultBtn, wxToolTip:new(?__(16, "Use the default MatCap image set in the Preferences"))),
+    SaveBtn = wxButton:new(Panel, ?MATCAP_SAVE, [{label, ?__(13, "Save MatCap...")}]),
+    wxWindow:setToolTip(SaveBtn, wxToolTip:new(?__(14, "Save the MatCap image with the hue, saturation, brightness and contrast applied"))),
+    ResetBtn = wxButton:new(Panel, ?MATCAP_RESET, [{label, ?__(11, "Reset colors")}]),
+    wxWindow:setToolTip(ResetBtn, wxToolTip:new(?__(12, "Reset hue, saturation, brightness and contrast"))),
+    BtnSz = wxBoxSizer:new(?wxHORIZONTAL),
+    wxSizer:add(BtnSz, DefaultBtn),
+    wxSizer:addSpacer(BtnSz, ?SPACER_SIZE),
+    wxSizer:add(BtnSz, SaveBtn),
+    wxSizer:addSpacer(BtnSz, ?SPACER_SIZE),
+    wxSizer:add(BtnSz, ResetBtn),
+    wxSizer:add(MatCapSz, BtnSz, [{flag, ?wxALIGN_RIGHT}]),
+
+    UseDiffuse = wxCheckBox:new(Panel, ?MATCAP_USE_DIFFUSE, ?__(4, "Blend the material maps (diffuse, occlusion, emission)"), [{style,?wxALIGN_LEFT}]),
+    wxSizer:add(MatCapSz, UseDiffuse, [{flag, ?wxEXPAND}]),
+
+    wxSizer:add(LightSz, MatCapLB),
+    wxSizer:add(LightSz, MatCapSz, SubFlags),
+    wxSizer:addSpacer(LightSz, ?SPACER_SIZE),
+    wxCheckBox:connect(UseDiffuse, command_checkbox_clicked),
+    wxButton:connect(DefaultBtn, command_button_clicked),
+    wxButton:connect(SaveBtn, command_button_clicked),
+    wxButton:connect(ResetBtn, command_button_clicked),
+    wxFilePickerCtrl:connect(ImageCtrl, command_filepicker_changed),
+    #{radio => MatCapLB, sz => MatCapSz, matcap_texture => ImageCtrl,
+        matcap_use_diffuse => UseDiffuse, matcap_rot_slider => MatcapRotate,
+        adjust => AdjustCtrls,
+        ids => [{radio, ?MATCAP_LIGHT}, {matcap_texture, ?MATCAP_TEXTURE},
+            {matcap_use_diffuse, ?MATCAP_USE_DIFFUSE}, {matcap_rot_slider, ?MATCAP_ROTATE},
+            {matcap_reset, ?MATCAP_RESET}, {matcap_save, ?MATCAP_SAVE},
+            {matcap_default, ?MATCAP_DEFAULT} | AdjustIds]}.
+
+%% matcap_adjusts() -> [{Key, Min, Max, Default, Label, ToolTip}]
+%% The sliders that change the matcap texture look, in the order they are shown.
+matcap_adjusts() ->
+    [{matcap_scale, 80, 100, ?MATCAP_DEF_SCALE, ?__(1, "Scale:"),
+      ?__(2, "Set the part of the MatCap texture that is used, a smaller value hides a dark border")},
+     {matcap_hue, -180, 180, 0, ?__(3, "Hue:"),
+      ?__(4, "Shift the MatCap texture hue, in degrees")},
+     {matcap_saturation, -100, 100, 0, ?__(5, "Saturation:"),
+      ?__(6, "Set the MatCap texture saturation")},
+     {matcap_brightness, -50, 50, 0, ?__(7, "Brightness:"),
+      ?__(8, "Set the MatCap texture brightness")},
+     {matcap_contrast, -50, 50, 0, ?__(9, "Contrast:"),
+      ?__(10, "Set the MatCap texture contrast")}].
+
+matcap_color_keys() ->
+    [matcap_hue, matcap_saturation, matcap_brightness, matcap_contrast].
+
+%% reset_matcap_adjusts(State, Keys) -> State
+%% Puts the sliders in Keys (or all of them with 'all') back to the default value.
+reset_matcap_adjusts(State0, Keys) ->
+    Reset =
+        fun({Key,_,_,Def,_,_}, {Id,State}) ->
+            Selected = (Keys =:= all) orelse lists:member(Key, Keys),
+            case Selected of
+                true ->
+                    SliderRef = wxWindow:findWindowById(Id),
+                    Slider = wx:typeCast(SliderRef, wxSlider),
+                    wxSlider:setValue(Slider, Def),
+                    wings_pref:set_value(Key, Def),
+                    {Id+1, State#{Key := Def}};
+                false ->
+                    {Id+1, State}
+            end
+        end,
+    {_, State1} = lists:foldl(Reset, {?MATCAP_ADJUST, State0}, matcap_adjusts()),
+    State1.
+
 create_scenelight(Panel, LightSz, SubFlags) ->
     SceneLB = wxRadioButton:new(Panel, ?SCENE_LIGHT, ?__(10, "Scene Light"), []),
     Desc = ?__(3, "Scene light, uses the scene lights, emulates a physically based renderer, uses all material properties"),
@@ -343,7 +529,7 @@ create_camera(Panel, TopSz, SubFlags) ->
     wxWindow:setToolTip(SeeBgRotate, wxToolTip:new(?__(22, "Set Environment Rotation"))),
     RotateSz = pre_text(?__(4, "Env Rotation:"), SeeBgRotate, Panel),
 
-    ImageCtrl = wxFilePickerCtrl:new(Panel, ?CAM_BG_IMAGE, []),
+    ImageCtrl = wxFilePickerCtrl:new(Panel, ?CAM_BG_IMAGE, [{message, "Select Environment Image"}, {wildcard, "Image files (*.png;*.jpg;*.jpeg)|*.png;*.jpg;*.jpeg|All files (*.*)|*.*"}]),
     ImageSz = pre_text(?__(3, "Env Image:"), ImageCtrl, Panel),
 
     wxSizer:add(CamSz, ExpSz, [{flag, ?wxEXPAND}]),
@@ -373,14 +559,14 @@ pre_text(String, Ctrl, Parent) ->
 setup_gui(light, camera_light, #{camera_light:=Cam}) ->
     #{radio:=Button} = Cam,
     wxRadioButton:setValue(Button, true);
-setup_gui(light, scene_light, #{scene_light:=Cam}) ->
+setup_gui(light, scene_lights, #{scene_lights:=Cam}) ->
     #{radio:=Button} = Cam,
     wxRadioButton:setValue(Button, true);
-setup_gui(light, hemi_light, #{hemi_light:=Cam}) ->
+setup_gui(light, matcap_light, #{matcap_light:=Cam}) ->
     #{radio:=Button} = Cam,
     wxRadioButton:setValue(Button, true);
 
-setup_gui(have_scene_light, Bool, #{scene_light:=Cam}) ->
+setup_gui(have_scene_light, Bool, #{scene_lights:=Cam}) ->
     %% Scene light is available
     #{radio:=Button} = Cam,
     wxRadioButton:enable(Button, [{enable, Bool}]);
@@ -412,12 +598,18 @@ setup_gui(cam_col, RGB, #{camera_light:=Cam}) ->
     #{col:=Ctrl} = Cam,
     ww_color_ctrl:setColor(Ctrl, RGB);
 
-setup_gui(hemi_sky, RGB, #{hemi_light:=Hemi}) ->
-    #{sky:=Ctrl} = Hemi,
-    ww_color_ctrl:setColor(Ctrl, RGB);
-setup_gui(hemi_ground, RGB, #{hemi_light:=Hemi}) ->
-    #{ground:=Ctrl} = Hemi,
-    ww_color_ctrl:setColor(Ctrl, RGB);
+setup_gui(matcap_texture, FileName, #{matcap_light:=Cam}) ->
+    #{matcap_texture:=Slider} = Cam,
+    wxFilePickerCtrl:setPath(Slider, FileName);
+setup_gui(matcap_rotate, Val, #{matcap_light:=Cam}) ->
+    #{matcap_rot_slider:=Slider} = Cam,
+    wxSlider:setValue(Slider, round(Val));
+setup_gui(Key, Val, #{matcap_light:=#{adjust:=Adjust}}) when is_map_key(Key, Adjust) ->
+    #{Key:=Slider} = Adjust,
+    wxSlider:setValue(Slider, Val);
+setup_gui(matcap_use_diffuse, Bool, #{matcap_light:=Cam}) ->
+    #{matcap_use_diffuse:=Ctrl} = Cam,
+    wxCheckBox:setValue(Ctrl, Bool);
 setup_gui(_Key, _Val, _) ->
     ?dbg("Missing impl: ~p ~p~n",[_Key,_Val]),
     ok.
@@ -432,9 +624,12 @@ handle_event(#wx{id=?CAM_BG,event=#wxCommand{type=command_checkbox_clicked, comm
     #{bg_slider:=Slider} = Cam,
     wxSlider:enable(Slider, [{enable, Val == 1}]),
     {noreply, State};
+handle_event(#wx{id=?MATCAP_USE_DIFFUSE,event=#wxCommand{type=command_checkbox_clicked}=Ev}, #{ids:=Ids} = State) ->
+    What = maps:get(?MATCAP_USE_DIFFUSE, Ids),
+    forward_setting(What, Ev),
+    {noreply, State};
 handle_event(#wx{id=Id, event=#wxMouse{type=enter_window}}=Ev, #{ids:=Ids} = State) ->
     Msg = case maps:get(Id, Ids, none) of
-              {hemi_light, _} -> ?__(2, "Change light color");
               {camera_light, col} -> ?__(2, "Change light color");
               {camera_light, _} -> ?__(3, "Change light position");
               {camera_opts, exp_slider} -> ?__(10, "Change exposure");
@@ -442,6 +637,13 @@ handle_event(#wx{id=Id, event=#wxMouse{type=enter_window}}=Ev, #{ids:=Ids} = Sta
               {camera_opts, bg_slider} -> ?__(12, "Blur environment");
               {camera_opts, bg_rot_slider} -> ?__(14, "Rotate environment");
               {camera_opts, bg_image} -> ?__(13, "Change environment image");
+              {matcap_light, matcap_texture} -> ?__(15, "Change matcap texture");
+              {matcap_light, matcap_rot_slider} -> ?__(16, "Rotate matcap texture");
+              {matcap_light, {adjust,_}} -> ?__(18, "Adjust matcap texture look");
+              {matcap_light, matcap_reset} -> ?__(19, "Reset matcap color adjustments");
+              {matcap_light, matcap_default} -> ?__(21, "Use the default matcap image");
+              {matcap_light, matcap_save} -> ?__(20, "Save matcap image with the color adjustments");
+              {matcap_light, matcap_use_diffuse} -> ?__(17, "Blend material colors and maps with the matcap texture");
               _What -> ?__(1, "Edit camera and light settings")
           end,
     wings_status:message(?MODULE, Msg),
