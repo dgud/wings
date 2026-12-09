@@ -1140,10 +1140,10 @@ views_move(J, St, CurrentView, Views) ->
 select_light(scene_lights) ->
     SceneLights = wings_pref:get_value(scene_lights, false),
     EnabledLight = wings_light:any_enabled_lights(),
-    if EnabledLight and not SceneLights ->
+    if EnabledLight andalso not SceneLights ->
         wings_pref:set_value(scene_lights, true),
         update_light_menu(scene_lights);
-    EnabledLight and SceneLights ->
+    EnabledLight andalso SceneLights ->
         ok;
     true ->
         OldId = wings_pref:get_value(number_of_lights),
