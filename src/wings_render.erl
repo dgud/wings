@@ -253,7 +253,19 @@ render_smooth_objects(Open, Closed, SceneLights, RS0) ->
             gl:depthFunc(?GL_LESS),
 
             gl:depthMask(?GL_FALSE),
-            RS9 = render_smooth_objects_0(Closed, true, SceneLights, RS6),
+            %% Closed objects: with "Show Backfaces", draw the far side
+            %% (back faces) first and then the near side, so the inside
+            %% shows through.
+            RS8 = case wings_pref:get_value(show_backfaces) of
+                      true ->
+                          gl:cullFace(?GL_FRONT),
+                          RS7 = render_smooth_objects_0(Closed, true, SceneLights, RS6),
+                          gl:cullFace(?GL_BACK),
+                          RS7;
+                      false ->
+                          RS6
+                  end,
+            RS9 = render_smooth_objects_0(Closed, true, SceneLights, RS8),
             wings_pref:get_value(show_backfaces) andalso gl:disable(?GL_CULL_FACE),
             RS10 = render_smooth_objects_0(Open, true, SceneLights, RS9),
             RS = disable_lighting(RS10),
