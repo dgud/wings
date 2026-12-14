@@ -234,14 +234,21 @@ render_smooth_objects(Open, Closed, SceneLights, RS0) ->
     RS3 = render_smooth_objects_0(Open, false, SceneLights, RS2),
     case maps:get(transparent, RS3, false) of
         true ->
+            %% With scene lights, the ambient call has already blended
+            %% the transparent faces over the background. Each light
+            %% pass must then add its contribution (Alpha*Light), not
+            %% blend over what the previous passes wrote.
+            gl:enable(?GL_BLEND),
+            case SceneLights of
+                [_|_] -> gl:blendFunc(?GL_SRC_ALPHA, ?GL_ONE);
+                _ -> gl:blendFunc(?GL_SRC_ALPHA, ?GL_ONE_MINUS_SRC_ALPHA)
+            end,
             %% Render a alpha test pass for almost opaque fragments
             gl:enable(?GL_ALPHA_TEST),
             gl:alphaFunc(?GL_GEQUAL, wings_pref:get_value(smooth_alpha)),
-            gl:enable(?GL_BLEND),
-            gl:blendFunc(?GL_SRC_ALPHA, ?GL_ONE_MINUS_SRC_ALPHA),
-            RS5 = render_smooth_objects_0(Open, true, false, RS3),
+            RS5 = render_smooth_objects_0(Open, true, SceneLights, RS3),
             gl:enable(?GL_CULL_FACE),
-            RS6 = render_smooth_objects_0(Closed, true, false, RS5),
+            RS6 = render_smooth_objects_0(Closed, true, SceneLights, RS5),
             gl:disable(?GL_ALPHA_TEST),
             gl:depthFunc(?GL_LESS),
 
