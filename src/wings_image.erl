@@ -301,12 +301,19 @@ handle_call({filter_images, Bool}, _From, #ist{images=Images}=S) ->
 handle_call(next_id, _From, #ist{next=Id}=S) ->
     {reply,Id,S};
 handle_call({delete,Id}, _From, #ist{images=Images0}=S) ->
-    delete_normal(Id),
-    #img{partof=Combs} = gb_trees:get(Id, Images0),
-    Ids = [erase(Comb)|| Comb <- [Id|Combs]],
-    gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
-    Images = gb_trees:delete(Id, Images0),
-    {reply, ok, S#ist{images=remove_all_combs(Combs, Images)}};
+    case gb_trees:lookup(Id, Images0) of
+        none ->
+            %% Unknown or already deleted, nothing to do. Crashing here
+            %% would take all images of the session with it.
+            ?dbg("Tried to delete unknown image ~p~n", [Id]),
+            {reply, ok, S};
+        {value, #img{partof=Combs}} ->
+            delete_normal(Id),
+            Ids = [erase(Comb)|| Comb <- [Id|Combs]],
+            gl:deleteTextures([Tex || Tex <- Ids, is_integer(Tex)]),
+            Images = gb_trees:delete(Id, Images0),
+            {reply, ok, S#ist{images=remove_all_combs(Combs, Images)}}
+    end;
 handle_call({delete_older,Id}, _From, #ist{images=Images0}=S) ->
     Images1 = delete_older_1(gb_trees:to_list(Images0), Id),
     Images = gb_trees:from_orddict(Images1),
