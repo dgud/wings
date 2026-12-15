@@ -253,22 +253,8 @@ render_smooth_objects(Open, Closed, SceneLights, RS0) ->
             gl:depthFunc(?GL_LESS),
 
             gl:depthMask(?GL_FALSE),
-            %% Closed objects: with "Show Backfaces", draw the far side
-            %% (back faces) first and then the near side, so the inside
-            %% shows through.
-            RS8 = case wings_pref:get_value(show_backfaces) of
-                      true ->
-                          gl:cullFace(?GL_FRONT),
-                          RS7 = render_smooth_objects_0(Closed, true, SceneLights, RS6),
-                          gl:cullFace(?GL_BACK),
-                          RS7;
-                      false ->
-                          RS6
-                  end,
-            RS9 = render_smooth_objects_0(Closed, true, SceneLights, RS8),
-            wings_pref:get_value(show_backfaces) andalso gl:disable(?GL_CULL_FACE),
-            RS10 = render_smooth_objects_0(Open, true, SceneLights, RS9),
-            RS = disable_lighting(RS10),
+            RS9 = render_transparent_sorted(Open, Closed, SceneLights, RS6),
+            RS = disable_lighting(RS9),
             gl:enable(?GL_CULL_FACE),
             gl:disable(?GL_BLEND),
             gl:depthMask(?GL_TRUE),
@@ -295,32 +281,120 @@ render_smooth_objects_1([D|Dls], RenderTrans, SceneLights, RS0) ->
     render_smooth_objects_1(Dls, RenderTrans, SceneLights, RS);
 render_smooth_objects_1([], _, _, RS) -> RS.
 
-render_object(#dlo{drag={matrix,_,_,DragMat}}=D, Work, RT, SceneLights, RS0) ->
+render_object(D, Work, RT, SceneLights, RS0) ->
+    with_drag(D, fun(RS) -> render_object_1(D, Work, RT, SceneLights, RS) end, RS0).
+
+render_object_1(#dlo{mirror=Mirror}=D, Work, RenderTrans, SceneLights, RS0) ->
+    Draw = fun(RS) -> render_object_2(D, Work, RenderTrans, SceneLights, RS) end,
+    RS1 = Draw(RS0),
+    case Mirror of
+        none -> RS1;
+        _ -> with_mirror(D, true, Draw, RS1)
+    end.
+
+%% Apply the drag matrix of an object (if any) around Fun.
+with_drag(#dlo{drag={matrix,_,_,DragMat}}, Fun, RS0) ->
     gl:pushMatrix(),
     gl:multMatrixf(DragMat),
     Prev = wings_shaders:get_state(ws_matrix, RS0),
     RS1 = wings_shaders:set_uloc(ws_matrix, e3d_mat:compress(e3d_mat:mul(DragMat, Prev)), RS0),
-    RS2 = render_object_1(D, Work, RT, SceneLights, RS1),
+    RS2 = Fun(RS1),
     RS  = wings_shaders:set_uloc(ws_matrix, Prev, RS2),
     gl:popMatrix(),
     RS;
-render_object(D, Work, RT, SceneLights, RS) ->
-    render_object_1(D, Work, RT, SceneLights, RS).
+with_drag(_, Fun, RS) ->
+    Fun(RS).
 
-render_object_1(#dlo{mirror=none}=D, Work, RenderTrans, SceneLights, RS) ->
-    render_object_2(D, Work, RenderTrans, SceneLights, RS);
-render_object_1(#dlo{mirror=MirrorMat}=DL, Work, RenderTrans, SceneLights, RS0) ->
-    RS1 = render_object_2(DL, Work, RenderTrans, SceneLights, RS0),
+%% Draw the virtual mirror copy of an object with Fun.
+with_mirror(_, false, Fun, RS) ->
+    Fun(RS);
+with_mirror(#dlo{mirror=MirrorMat}, true, Fun, RS0) ->
     gl:frontFace(?GL_CW),
     gl:pushMatrix(),
     gl:multMatrixf(MirrorMat),
     Prev = wings_shaders:get_state(ws_matrix, RS0),
-    RS2 = wings_shaders:set_uloc(ws_matrix, e3d_mat:mul(MirrorMat, Prev), RS1),
-    RS3 = render_object_2(DL, Work, RenderTrans, SceneLights, RS2),
-    RS  = wings_shaders:set_uloc(ws_matrix, Prev, RS3),
+    RS1 = wings_shaders:set_uloc(ws_matrix, e3d_mat:mul(MirrorMat, Prev), RS0),
+    RS2 = Fun(RS1),
+    RS  = wings_shaders:set_uloc(ws_matrix, Prev, RS2),
     gl:popMatrix(),
     gl:frontFace(?GL_CCW),
     RS.
+
+%% Blend pass for transparent faces. Every transparent material group
+%% of every object (and of its mirror copy) is drawn back to front,
+%% sorted on the eye-space depth of the group centre, see
+%% wings_draw_setup:transparent_centers/3.
+render_transparent_sorted(Open, Closed, SceneLights, RS0) ->
+    ViewFromWorld = e3d_transform:matrix(maps:get(view_from_world, RS0)),
+    Items = lists:keysort(1, tr_items(Closed, true, ViewFromWorld) ++
+                              tr_items(Open, false, ViewFromWorld)),
+    BackFaces = wings_pref:get_value(show_backfaces),
+    gl:enable(?GL_CULL_FACE),
+    render_tr_lights(SceneLights, Items, BackFaces, RS0).
+
+render_tr_lights([Light|SLs], Items, BackFaces, RS0) ->
+    RS1 = wings_light:setup_light(Light, RS0),
+    RS = render_tr_items(Items, BackFaces, RS1),
+    render_tr_lights(SLs, Items, BackFaces, RS);
+render_tr_lights([], _, _, RS) ->
+    RS;
+render_tr_lights(_, Items, BackFaces, RS) ->
+    render_tr_items(Items, BackFaces, RS).
+
+render_tr_items([{_Depth,{D,Mirror,Closed,Group}}|Items], BackFaces, RS0) ->
+    Draw = fun(RS) -> render_tr_group(Group, Closed, BackFaces, RS) end,
+    RS = with_drag(D, fun(RS1) -> with_mirror(D, Mirror, Draw, RS1) end, RS0),
+    render_tr_items(Items, BackFaces, RS);
+render_tr_items([], _, RS) ->
+    RS.
+
+render_tr_group(Group, true, true, RS0) ->
+    %% Closed object with "Show Backfaces": far side first.
+    gl:cullFace(?GL_FRONT),
+    RS = wings_dl:call(Group, RS0),
+    gl:cullFace(?GL_BACK),
+    wings_dl:call(Group, RS);
+render_tr_group(Group, false, true, RS0) ->
+    %% Open object with "Show Backfaces".
+    gl:disable(?GL_CULL_FACE),
+    RS = wings_dl:call(Group, RS0),
+    gl:enable(?GL_CULL_FACE),
+    RS;
+render_tr_group(Group, _, false, RS) ->
+    wings_dl:call(Group, RS).
+
+%% Depth = eye-space z of the group centre; the most negative z is
+%% the farthest away, so an ascending sort draws back to front.
+tr_items(Dls, Closed, ViewFromWorld) ->
+    [{tr_depth(D, Mirror, Center, ViewFromWorld),{D,Mirror,Closed,Group}} ||
+        D <- Dls,
+        {call,{tr_group,Center,_},_}=Group <- tr_groups(D),
+        Mirror <- tr_mirrors(D)].
+
+tr_groups(#dlo{proxy=false,smooth=[_,Tr]}) when is_list(Tr) ->
+    Tr;
+tr_groups(#dlo{proxy=true,proxy_data=PD}) ->
+    case wings_proxy:smooth_dl(PD) of
+        {[_,Tr],_} when is_list(Tr) -> Tr;
+        _ -> []
+    end;
+tr_groups(_) ->
+    [].
+
+tr_mirrors(#dlo{mirror=none}) -> [false];
+tr_mirrors(_) -> [false,true].
+
+tr_depth(#dlo{mirror=MirrorMat,drag=Drag}, Mirror, Center, ViewFromWorld) ->
+    P0 = case Mirror of
+             true -> e3d_mat:mul_point(MirrorMat, Center);
+             false -> Center
+         end,
+    P = case Drag of
+            {matrix,_,_,DragMat} -> e3d_mat:mul_point(DragMat, P0);
+            _ -> P0
+        end,
+    {_,_,Z} = e3d_mat:mul_point(ViewFromWorld, P),
+    Z.
 
 render_object_2(D, true, _, SceneLights, RS) ->
     render_plain(D, SceneLights, RS);
