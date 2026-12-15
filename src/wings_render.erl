@@ -218,7 +218,7 @@ render_work_objects_0(Dls, _, RS0) ->
 
 
 render_work_objects_1([D|Dls], SceneLights, RS0) ->
-    RS = render_object(D, true, false, SceneLights, RS0),
+    RS = render_object(D, true, SceneLights, RS0),
     render_work_objects_1(Dls, SceneLights, RS);
 render_work_objects_1([], _, RS) -> RS.
 
@@ -229,9 +229,9 @@ render_smooth_objects(Open, Closed, SceneLights, RS0) ->
     gl:enable(?GL_POLYGON_OFFSET_FILL),
     polygonOffset(2.0),
     gl:enable(?GL_CULL_FACE),
-    RS2 = render_smooth_objects_0(Closed, false, SceneLights, RS1),
+    RS2 = render_smooth_objects_0(Closed, SceneLights, RS1),
     wings_pref:get_value(show_backfaces) andalso gl:disable(?GL_CULL_FACE),
-    RS3 = render_smooth_objects_0(Open, false, SceneLights, RS2),
+    RS3 = render_smooth_objects_0(Open, SceneLights, RS2),
     case maps:get(transparent, RS3, false) of
         true ->
             Items = transparent_items(Open, Closed, RS3),
@@ -271,27 +271,27 @@ render_smooth_objects(Open, Closed, SceneLights, RS0) ->
             RS
     end.
 
-render_smooth_objects_0([], _, _, RS0) ->
+render_smooth_objects_0([], _, RS0) ->
     RS0;
-render_smooth_objects_0(Dls, RenderTrans, [Light|SLs], RS0) ->
+render_smooth_objects_0(Dls, [Light|SLs], RS0) ->
     RS1 = wings_light:setup_light(Light, RS0),
-    RS = render_smooth_objects_1(Dls, RenderTrans, true, RS1),
-    render_smooth_objects_0(Dls, RenderTrans, SLs, RS);
-render_smooth_objects_0(_, _, [], RS0) ->
+    RS = render_smooth_objects_1(Dls, true, RS1),
+    render_smooth_objects_0(Dls, SLs, RS);
+render_smooth_objects_0(_, [], RS0) ->
     RS0;
-render_smooth_objects_0(Dls, RenderTrans, _, RS0) ->
-    render_smooth_objects_1(Dls, RenderTrans, false, RS0).
+render_smooth_objects_0(Dls, _, RS0) ->
+    render_smooth_objects_1(Dls, false, RS0).
 
-render_smooth_objects_1([D|Dls], RenderTrans, SceneLights, RS0) ->
-    RS = render_object(D, false, RenderTrans, SceneLights, RS0),
-    render_smooth_objects_1(Dls, RenderTrans, SceneLights, RS);
-render_smooth_objects_1([], _, _, RS) -> RS.
+render_smooth_objects_1([D|Dls], SceneLights, RS0) ->
+    RS = render_object(D, false, SceneLights, RS0),
+    render_smooth_objects_1(Dls, SceneLights, RS);
+render_smooth_objects_1([], _, RS) -> RS.
 
-render_object(D, Work, RT, SceneLights, RS0) ->
-    with_drag(D, fun(RS) -> render_object_1(D, Work, RT, SceneLights, RS) end, RS0).
+render_object(D, Work, SceneLights, RS0) ->
+    with_drag(D, fun(RS) -> render_object_1(D, Work, SceneLights, RS) end, RS0).
 
-render_object_1(#dlo{mirror=Mirror}=D, Work, RenderTrans, SceneLights, RS0) ->
-    Draw = fun(RS) -> render_object_2(D, Work, RenderTrans, SceneLights, RS) end,
+render_object_1(#dlo{mirror=Mirror}=D, Work, SceneLights, RS0) ->
+    Draw = fun(RS) -> render_object_2(D, Work, SceneLights, RS) end,
     RS1 = Draw(RS0),
     case Mirror of
         none -> RS1;
@@ -400,10 +400,10 @@ tr_depth(#dlo{mirror=MirrorMat,drag=Drag}, Mirror, Center, ViewFromWorld) ->
     {_,_,Z} = e3d_mat:mul_point(ViewFromWorld, P),
     Z.
 
-render_object_2(D, true, _, SceneLights, RS) ->
+render_object_2(D, true, SceneLights, RS) ->
     render_plain(D, SceneLights, RS);
-render_object_2(D, false, RenderTrans, SceneLights, RS) ->
-    render_smooth(D, RenderTrans, SceneLights, RS).
+render_object_2(D, false, SceneLights, RS) ->
+    render_smooth(D, SceneLights, RS).
 
 render_plain(#dlo{work=Faces,src_we=We,proxy=false}, _SceneLights, RS) ->
     case wire(We) of
@@ -438,22 +438,22 @@ render_plain(#dlo{proxy_data=PD, drag=Drag}, SceneLights, RS0) ->
     end.
 
 render_smooth(#dlo{work=Work,smooth=Smooth0, proxy=Proxy,proxy_data=PD, transparent=Trans0},
-	      RenderTrans, _SceneLights, RS) ->
+              _SceneLights, RS) ->
     {Smooth, Trans} = case Proxy of
                           false -> {Smooth0, Trans0};
                           true -> wings_proxy:smooth_dl(PD)
                       end,
-    case {Smooth,RenderTrans} of
-        {none,false}   ->
+    %% Only the opaque list; the transparent list (second element)
+    %% is drawn sorted from render_tr_items/3.
+    case Smooth of
+        none ->
             wings_dl:call(Work, RS);
-        {[Op,_],false} ->
+        [Op,_] ->
             RS1 = if Trans -> RS#{transparent=>Trans};
                      true -> RS
                   end,
             wings_dl:call(Op, RS1);
-        {[_,Tr],true}  ->
-            wings_dl:call(Tr, RS);
-        {_,_} ->
+        _ ->
             RS
     end.
 
