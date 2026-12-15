@@ -41,5 +41,5 @@ void main(void)
     // Obtain final intensity as reflectance (BRDF) scaled by the energy of the light (cosine law)
     vec3 frag_color = pbr.NdotL * (diffuseContrib + specContrib);
     frag_color *= Exposure;
-    gl_FragColor = vec4(pow(frag_color,vec3(1.0/2.2)), pbr.opaque);
+    gl_FragColor = vec4(output_color(frag_color), pbr.opaque);
 }

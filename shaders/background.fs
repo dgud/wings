@@ -31,5 +31,5 @@ void main(void)
   vec3 col = SRGBtoLINEAR(texture2D(EnvSpecMap, index, lod)).rgb;
 #endif // GL_ARB_shader_texture_lod
   col *= Exposure;
-  gl_FragColor = vec4(pow(col, vec3(1.0/2.2)), 1.0);
+  gl_FragColor = vec4(output_color(col), 1.0);
 }

@@ -52,13 +52,15 @@ render(#st{selmode=Mode}=St) ->
     end,
     {PM,MM,SceneLights} = wings_view:load_matrices(true),
     View = wings_view:current(),
-    draw_background(MM),
-    mini_axis_icon(View, MM),
-    show_saved_bb(St),
-    show_bb_center(St),
+    %% With scene lights the lit passes are summed in a linear buffer,
+    %% which is copied to the window at the end of the lit passes.
+    Linear = linear_begin(SceneLights),
+    draw_background(MM, Linear),
+    Linear =:= false andalso draw_helpers(View, MM, St),
     user_clipping_planes(on),
-    RS = render_objects(Mode, PM, MM, SceneLights),
+    RS = render_objects(Mode, PM, MM, SceneLights, Linear),
     user_clipping_planes(off),
+    Linear =/= false andalso draw_helpers(View, MM, St),
     call_post_hook(St),
     ground_and_axes(View, PM,MM, RS),
     show_camera_image_plane(),
@@ -82,6 +84,11 @@ call_post_hook(St) ->
         none -> ok;
         {value,{_Id,Fun}} -> Fun(St)
     end.
+
+draw_helpers(View, MM, St) ->
+    mini_axis_icon(View, MM),
+    show_saved_bb(St),
+    show_bb_center(St).
 
 polygonOffset(M) ->
     case get(polygon_offset) of
@@ -142,21 +149,32 @@ setup_scene_lights(true, Lights, RS0) ->
             {RestAmb ++ SL, RS}
     end.
 
-render_objects(Mode, PM, MM, UseSceneLights) ->
+render_objects(Mode, PM, MM, UseSceneLights, Linear) ->
     Dls = wings_dl:display_lists(),
     {Open,Closed,Lights} = split_objects(Dls, [], [], []),
     NonLights = Open ++ Closed,
-    RS0 = #{ws_eyepoint => e3d_mat:mul_point(e3d_transform:inv_matrix(MM), {0.0,0.0,0.0}),
-            view_from_world => MM},
-    RS1 = render_lights(Lights, Mode, PM, RS0),
+    RS00 = #{ws_eyepoint => e3d_mat:mul_point(e3d_transform:inv_matrix(MM), {0.0,0.0,0.0}),
+             view_from_world => MM},
+    RS0 = case Linear of
+              false -> RS00;
+              _ -> RS00#{linear_out => 1}
+          end,
+    %% Light icons are drawn in sRGB colors; with the linear buffer they
+    %% are drawn in the window after it, see linear_end/6.
+    RS1 = case Linear of
+              false -> render_lights(Lights, Mode, PM, RS0);
+              _ -> RS0
+          end,
     {SL, RS2} = setup_scene_lights(UseSceneLights, Lights, RS1),
-    case wings_wm:get_prop(workmode) of
+    WorkMode = wings_wm:get_prop(workmode),
+    case WorkMode of
 	false ->
             RS10 = case UseSceneLights of
                        true -> render_smooth_objects(Open, Closed, ambient, RS2); %% amb pass
                        false -> RS2
                    end,
-            RS21 = render_smooth_objects(Open, Closed, SL, RS10),
+            RS20 = render_smooth_objects(Open, Closed, SL, RS10),
+            RS21 = linear_end(Linear, {Open, Closed, Lights}, WorkMode, Mode, PM, RS20),
             RS22 = render_wire(NonLights, Mode, true, RS21),
             render_sel_highlight(NonLights, Mode, true, PM, RS22);
 	true ->
@@ -164,7 +182,8 @@ render_objects(Mode, PM, MM, UseSceneLights) ->
                        true -> render_work_objects(Open, Closed, ambient, RS2); %% amb pass
                        false -> RS2
                   end,
-            RS21 = render_work_objects(Open, Closed, SL, RS10),
+            RS20 = render_work_objects(Open, Closed, SL, RS10),
+            RS21 = linear_end(Linear, {Open, Closed, Lights}, WorkMode, Mode, PM, RS20),
             RS22 = render_wire(NonLights, Mode, false, RS21),
             render_sel_highlight(NonLights, Mode, false, PM, RS22)
     end.
@@ -773,15 +792,15 @@ edge_width(_) -> 1.0.
 hard_edge_width(edge) -> float(wings_pref:get_value(hard_edge_width));
 hard_edge_width(_) -> max(wings_pref:get_value(hard_edge_width) - 1.0, 1.0).
 
-draw_background(MM) ->
+draw_background(MM, Linear) ->
     case wings_wm:is_geom() of
         false ->
             ignore;
         true ->
-            wings_pref:get_value(show_bg) andalso draw_background_1(MM)
+            wings_pref:get_value(show_bg) andalso draw_background_1(MM, Linear)
     end.
 
-draw_background_1(MM) ->
+draw_background_1(MM, Linear) ->
     gl:disable(?GL_CULL_FACE),
     gl:polygonMode(?GL_FRONT_AND_BACK, ?GL_FILL),
     gl:depthFunc(?GL_LEQUAL),
@@ -789,7 +808,8 @@ draw_background_1(MM) ->
     gl:pushMatrix(),
     load_perspectiv(),
     RS0 = #{ws_eyepoint => e3d_mat:mul_point(e3d_transform:inv_matrix(MM), {0.0,0.0,0.0}),
-            view_from_world => MM},
+            view_from_world => MM,
+            linear_out => case Linear of false -> 0; _ -> 1 end},
 
     Update = fun(_) ->
                      #{size:=NoFs, tris:=Data} = wings_shapes:tri_cube(#{}),
@@ -809,6 +829,200 @@ draw_background_1(MM) ->
     gl:depthFunc(?GL_LESS),
     wings_shaders:use_prog(0, RS),
     ok.
+
+%%%
+%%% Linear buffer for scene lights.
+%%%
+%%% The ambient pass and one pass per scene light are added with
+%%% blending. Adding gamma encoded colors gives a too bright result,
+%%% so with scene lights the passes are drawn into a float buffer in
+%%% linear space and encoded once when copied to the window. Without
+%%% scene lights there is one pass, and nothing of this is used.
+%%%
+
+-record(lfb, {size :: {integer(), integer(), integer()}, % W, H, Samples
+              draw :: non_neg_integer(),       % FBO drawn into
+              resolve :: non_neg_integer(),    % FBO with the texture
+              tex :: non_neg_integer(),        % RGBA16F color texture
+              fbos :: [non_neg_integer()],
+              rbs :: [non_neg_integer()],
+              viewport = [] :: [integer()]     % Window viewport, set per frame
+             }).
+
+linear_begin(false) ->
+    false;
+linear_begin(true) ->
+    case wings_wm:is_geom() andalso have_linear_fbo() of
+        true -> linear_begin_1();
+        false -> false
+    end.
+
+have_linear_fbo() ->
+    wings_gl:is_ext({3,0}, ['GL_ARB_framebuffer_object', 'GL_ARB_texture_float']).
+
+linear_begin_1() ->
+    [X,Y,W,H|_] = gl:getIntegerv(?GL_VIEWPORT),
+    Samples = linear_samples(),
+    case linear_fbo({W,H,Samples}) of
+        #lfb{draw=Draw}=Lfb ->
+            gl:bindFramebuffer(?GL_FRAMEBUFFER, Draw),
+            gl:viewport(0, 0, W, H),
+            {R,G,B} = wings_color:srgb_to_linear(wings_pref:get_value(background_color)),
+            gl:clearColor(R, G, B, 1.0),
+            gl:clear(?GL_COLOR_BUFFER_BIT bor ?GL_DEPTH_BUFFER_BIT),
+            {R0,G0,B0} = wings_pref:get_value(background_color),
+            gl:clearColor(R0, G0, B0, 1.0),
+            Lfb#lfb{viewport=[X,Y,W,H]};
+        false ->
+            false
+    end.
+
+linear_samples() ->
+    case wings_pref:get_value(multisample) of
+        true ->
+            [Samples|_] = gl:getIntegerv(?GL_SAMPLES),
+            [Max|_] = gl:getIntegerv(?GL_MAX_SAMPLES),
+            min(Samples, Max);
+        _ ->
+            0
+    end.
+
+%% The buffers are kept between frames and rebuilt when the size or
+%% the number of samples change.
+linear_fbo(Size) ->
+    case ?GET(linear_fbo) of
+        #lfb{size=Size}=Lfb ->
+            Lfb;
+        {failed, Size} ->
+            false;
+        Old ->
+            linear_fbo_delete(Old),
+            case linear_fbo_create(Size) of
+                #lfb{}=Lfb ->
+                    ?SET(linear_fbo, Lfb),
+                    Lfb;
+                false ->
+                    %% Remember the failure, do not retry every frame.
+                    ?SET(linear_fbo, {failed, Size}),
+                    false
+            end
+    end.
+
+linear_fbo_delete(#lfb{tex=Tex, fbos=Fbos, rbs=Rbs}) ->
+    gl:deleteFramebuffers(Fbos),
+    gl:deleteRenderbuffers(Rbs),
+    gl:deleteTextures([Tex]),
+    ok;
+linear_fbo_delete(_) ->
+    ok.
+
+linear_fbo_create({W,H,Samples}=Size) ->
+    [Tex] = gl:genTextures(1),
+    gl:bindTexture(?GL_TEXTURE_2D, Tex),
+    gl:texImage2D(?GL_TEXTURE_2D, 0, ?GL_RGBA16F, W, H, 0, ?GL_RGBA, ?GL_FLOAT, 0),
+    gl:texParameteri(?GL_TEXTURE_2D, ?GL_TEXTURE_MIN_FILTER, ?GL_NEAREST),
+    gl:texParameteri(?GL_TEXTURE_2D, ?GL_TEXTURE_MAG_FILTER, ?GL_NEAREST),
+    gl:texParameteri(?GL_TEXTURE_2D, ?GL_TEXTURE_WRAP_S, ?GL_CLAMP_TO_EDGE),
+    gl:texParameteri(?GL_TEXTURE_2D, ?GL_TEXTURE_WRAP_T, ?GL_CLAMP_TO_EDGE),
+    gl:bindTexture(?GL_TEXTURE_2D, 0),
+    [Resolve] = gl:genFramebuffers(1),
+    gl:bindFramebuffer(?GL_FRAMEBUFFER, Resolve),
+    gl:framebufferTexture2D(?GL_FRAMEBUFFER, ?GL_COLOR_ATTACHMENT0, ?GL_TEXTURE_2D, Tex, 0),
+    Lfb = case Samples > 0 of
+              false ->
+                  %% Draw directly into the texture.
+                  [Depth] = gl:genRenderbuffers(1),
+                  linear_rb(Depth, 0, ?GL_DEPTH_COMPONENT24, W, H),
+                  gl:framebufferRenderbuffer(?GL_FRAMEBUFFER, ?GL_DEPTH_ATTACHMENT,
+                                             ?GL_RENDERBUFFER, Depth),
+                  #lfb{size=Size, draw=Resolve, resolve=Resolve, tex=Tex,
+                       fbos=[Resolve], rbs=[Depth]};
+              true ->
+                  %% Draw into multisampled buffers, resolved with a blit.
+                  [Ms] = gl:genFramebuffers(1),
+                  [Col,Depth] = gl:genRenderbuffers(2),
+                  gl:bindFramebuffer(?GL_FRAMEBUFFER, Ms),
+                  linear_rb(Col, Samples, ?GL_RGBA16F, W, H),
+                  gl:framebufferRenderbuffer(?GL_FRAMEBUFFER, ?GL_COLOR_ATTACHMENT0,
+                                             ?GL_RENDERBUFFER, Col),
+                  linear_rb(Depth, Samples, ?GL_DEPTH_COMPONENT24, W, H),
+                  gl:framebufferRenderbuffer(?GL_FRAMEBUFFER, ?GL_DEPTH_ATTACHMENT,
+                                             ?GL_RENDERBUFFER, Depth),
+                  #lfb{size=Size, draw=Ms, resolve=Resolve, tex=Tex,
+                       fbos=[Ms,Resolve], rbs=[Col,Depth]}
+          end,
+    Complete = lists:all(fun(Fbo) ->
+                                 gl:bindFramebuffer(?GL_FRAMEBUFFER, Fbo),
+                                 gl:checkFramebufferStatus(?GL_FRAMEBUFFER)
+                                     =:= ?GL_FRAMEBUFFER_COMPLETE
+                         end, Lfb#lfb.fbos),
+    gl:bindFramebuffer(?GL_FRAMEBUFFER, 0),
+    case Complete of
+        true ->
+            Lfb;
+        false ->
+            io:format("Scene lights: linear frame buffer not supported, "
+                      "lights are added gamma encoded~n"),
+            linear_fbo_delete(Lfb),
+            false
+    end.
+
+linear_rb(Rb, Samples, Format, W, H) ->
+    gl:bindRenderbuffer(?GL_RENDERBUFFER, Rb),
+    gl:renderbufferStorageMultisample(?GL_RENDERBUFFER, Samples, Format, W, H),
+    gl:bindRenderbuffer(?GL_RENDERBUFFER, 0).
+
+%% Copy the linear buffer to the window, then give the window the depth
+%% of the objects (wireframe, selection, lights and axes are drawn there
+%% and depth tested), and draw the light icons.
+linear_end(false, _, _, _, _, RS) ->
+    RS;
+linear_end(#lfb{size={W,H,_}, draw=Draw, resolve=Resolve, tex=Tex, viewport=[X,Y,_,_]},
+           {Open, Closed, Lights}, WorkMode, Mode, PM, RS0) ->
+    case Draw =:= Resolve of
+        true ->
+            ok;
+        false ->
+            gl:bindFramebuffer(?GL_READ_FRAMEBUFFER, Draw),
+            gl:bindFramebuffer(?GL_DRAW_FRAMEBUFFER, Resolve),
+            gl:blitFramebuffer(0, 0, W, H, 0, 0, W, H, ?GL_COLOR_BUFFER_BIT, ?GL_NEAREST)
+    end,
+    gl:bindFramebuffer(?GL_FRAMEBUFFER, 0),
+    gl:viewport(X, Y, W, H),
+    RS1 = linear_resolve(Tex, RS0#{linear_out => 0}),
+    gl:colorMask(?GL_FALSE, ?GL_FALSE, ?GL_FALSE, ?GL_FALSE),
+    RS2 = case WorkMode of
+              false -> render_smooth_objects(Open, Closed, false, RS1);
+              true -> render_work_objects(Open, Closed, false, RS1)
+          end,
+    gl:colorMask(?GL_TRUE, ?GL_TRUE, ?GL_TRUE, ?GL_TRUE),
+    RS = render_lights(Lights, Mode, PM, RS2),
+    gl:enable(?GL_CULL_FACE),
+    RS.
+
+linear_resolve(Tex, RS0) ->
+    Clip = gl:isEnabled(?GL_CLIP_PLANE0),
+    gl:disable(?GL_CLIP_PLANE0),
+    gl:disable(?GL_DEPTH_TEST),
+    gl:disable(?GL_BLEND),
+    gl:disable(?GL_CULL_FACE),
+    gl:polygonMode(?GL_FRONT_AND_BACK, ?GL_FILL),
+    gl:activeTexture(?GL_TEXTURE0),
+    gl:bindTexture(?GL_TEXTURE_2D, Tex),
+    RS1 = wings_shaders:use_prog(linear_resolve, RS0),
+    Update = fun(_) ->
+                     Quad = [{-1.0,-1.0,0.0},{1.0,-1.0,0.0},{1.0,1.0,0.0},
+                             {-1.0,-1.0,0.0},{1.0,1.0,0.0},{-1.0,1.0,0.0}],
+                     D = fun(RS) -> gl:drawArrays(?GL_TRIANGLES, 0, 6), RS end,
+                     wings_vbo:new(D, Quad)
+             end,
+    RS2 = wings_dl:draw(linear_resolve, ignore, Update, RS1),
+    RS = wings_shaders:use_prog(0, RS2),
+    gl:bindTexture(?GL_TEXTURE_2D, 0),
+    gl:enable(?GL_CULL_FACE),
+    gl:enable(?GL_DEPTH_TEST),
+    Clip =:= ?GL_TRUE andalso gl:enable(?GL_CLIP_PLANE0),
+    RS.
 
 load_perspectiv() ->
     {W,H} = wings_wm:win_size(),

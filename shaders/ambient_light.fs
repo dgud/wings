@@ -25,5 +25,5 @@ void main(void)
     vec3 frag_color = light_diffuse.rgb * background_lighting(pbr, n, normalize(reflect(v, n)));
     frag_color += get_emission();
     frag_color *= Exposure;
-    gl_FragColor = vec4(pow(frag_color, vec3(1.0/2.2)), pbr.opaque); // Should be 2.2
+    gl_FragColor = vec4(output_color(frag_color), pbr.opaque);
 }
