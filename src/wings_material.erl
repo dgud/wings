@@ -17,7 +17,7 @@
 	 update_materials/2,
 	 update_image/4,used_images/1,
 	 used_materials/1,has_texture/2,
-	 apply_material/4,is_transparent/2,
+	 apply_material/4,is_transparent/2,max_alpha/2,
 	 needed_attributes/2,
          specular_to_metal/1, specular_from_metal/1
         ]).
@@ -623,6 +623,18 @@ used_images_1([], Acc) -> gb_sets:from_list(Acc).
 is_transparent(Name, Mtab) ->
     Mat = gb_trees:get(Name, Mtab),
     is_mat_transparent(Mat).
+
+%% max_alpha(Name, Mtab) -> float()
+%%  The highest alpha a fragment of the material can get. The shaders
+%%  multiply the diffuse alpha with the texture alpha (lib_material.glsl)
+%%  and vertex colors have no alpha, so it is the diffuse alpha.
+-spec max_alpha(atom(), gb_trees:tree(atom(), [{atom(), term()}])) -> float().
+max_alpha(Name, Mtab) ->
+    OpenGL = proplists:get_value(opengl, gb_trees:get(Name, Mtab), []),
+    case proplists:get_value(diffuse, OpenGL) of
+        {_,_,_,Alpha} when is_float(Alpha) -> Alpha;
+        _ -> 1.0
+    end.
 
 is_mat_transparent(Mat) ->
     OpenGL = proplists:get_value(opengl, Mat, []),

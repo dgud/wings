@@ -54,7 +54,7 @@
                  | {'call',draw_fun()|tr_group()|'none',vab()|vbo()}
                  | {'call_in_this_win',_,draw_fun()}
                  | [real_dl()].
--type tr_group() :: {'tr_group',e3d_vec:point(),draw_fun()}.
+-type tr_group() :: {'tr_group',e3d_vec:point(),float(),draw_fun()}.
 -type dl() :: 'none' | real_dl().
 -type sel_dl() :: 'none' | vab() | vbo() | draw_fun()
                 | {'call',draw_fun()|'none',vab()|vbo()}.
@@ -164,7 +164,7 @@ call(none, State) -> State;
 call({call,Dl,_}, State) ->
     %%    erlang:display({call, element(2, _Vbo)}),
     call(Dl, State);
-call({tr_group,_Center,Dl}, State) ->
+call({tr_group,_Center,_MaxAlpha,Dl}, State) ->
     %% A transparent material group, see wings_draw:draw_smooth_faces/2.
     call(Dl, State);
 call({call_in_this_win,Win,Dl}, State) ->

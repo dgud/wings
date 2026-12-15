@@ -234,6 +234,8 @@ render_smooth_objects(Open, Closed, SceneLights, RS0) ->
     RS3 = render_smooth_objects_0(Open, false, SceneLights, RS2),
     case maps:get(transparent, RS3, false) of
         true ->
+            Items = transparent_items(Open, Closed, RS3),
+            BackFaces = wings_pref:get_value(show_backfaces),
             %% With scene lights, the ambient call has already blended
             %% the transparent faces over the background. Each light
             %% pass must then add its contribution (Alpha*Light), not
@@ -243,17 +245,21 @@ render_smooth_objects(Open, Closed, SceneLights, RS0) ->
                 [_|_] -> gl:blendFunc(?GL_SRC_ALPHA, ?GL_ONE);
                 _ -> gl:blendFunc(?GL_SRC_ALPHA, ?GL_ONE_MINUS_SRC_ALPHA)
             end,
-            %% Render a alpha test pass for almost opaque fragments
+            %% Alpha test pass: almost opaque fragments write depth. Only
+            %% groups whose material can reach the limit are drawn; the
+            %% fragment alpha is never above the diffuse alpha.
+            SmoothAlpha = wings_pref:get_value(smooth_alpha),
+            AlphaItems = [Item || {_,{_,_,_,{call,{tr_group,_,MaxAlpha,_},_}}}=Item <- Items,
+                                  MaxAlpha >= SmoothAlpha],
             gl:enable(?GL_ALPHA_TEST),
-            gl:alphaFunc(?GL_GEQUAL, wings_pref:get_value(smooth_alpha)),
-            RS5 = render_smooth_objects_0(Open, true, SceneLights, RS3),
+            gl:alphaFunc(?GL_GEQUAL, SmoothAlpha),
             gl:enable(?GL_CULL_FACE),
-            RS6 = render_smooth_objects_0(Closed, true, SceneLights, RS5),
+            RS6 = render_tr_lights(SceneLights, AlphaItems, BackFaces, RS3),
             gl:disable(?GL_ALPHA_TEST),
+            %% The blend pass skips the fragments drawn above (same depth).
             gl:depthFunc(?GL_LESS),
-
             gl:depthMask(?GL_FALSE),
-            RS9 = render_transparent_sorted(Open, Closed, SceneLights, RS6),
+            RS9 = render_tr_lights(SceneLights, Items, BackFaces, RS6),
             RS = disable_lighting(RS9),
             gl:enable(?GL_CULL_FACE),
             gl:disable(?GL_BLEND),
@@ -320,17 +326,15 @@ with_mirror(#dlo{mirror=MirrorMat}, true, Fun, RS0) ->
     gl:frontFace(?GL_CCW),
     RS.
 
-%% Blend pass for transparent faces. Every transparent material group
-%% of every object (and of its mirror copy) is drawn back to front,
-%% sorted on the eye-space depth of the group centre, see
-%% wings_draw_setup:transparent_centers/3.
-render_transparent_sorted(Open, Closed, SceneLights, RS0) ->
-    ViewFromWorld = e3d_transform:matrix(maps:get(view_from_world, RS0)),
-    Items = lists:keysort(1, tr_items(Closed, true, ViewFromWorld) ++
-                              tr_items(Open, false, ViewFromWorld)),
-    BackFaces = wings_pref:get_value(show_backfaces),
-    gl:enable(?GL_CULL_FACE),
-    render_tr_lights(SceneLights, Items, BackFaces, RS0).
+%% Transparent faces. Every transparent material group of every object
+%% (and of its mirror copy) becomes one item, sorted back to front on
+%% the eye-space depth of the group centre, see
+%% wings_draw_setup:transparent_centers/3. Opaque objects give no
+%% items, so they cost nothing in the transparent passes.
+transparent_items(Open, Closed, RS) ->
+    ViewFromWorld = e3d_transform:matrix(maps:get(view_from_world, RS)),
+    lists:keysort(1, tr_items(Closed, true, ViewFromWorld) ++
+                      tr_items(Open, false, ViewFromWorld)).
 
 render_tr_lights([Light|SLs], Items, BackFaces, RS0) ->
     RS1 = wings_light:setup_light(Light, RS0),
@@ -368,7 +372,7 @@ render_tr_group(Group, _, false, RS) ->
 tr_items(Dls, Closed, ViewFromWorld) ->
     [{tr_depth(D, Mirror, Center, ViewFromWorld),{D,Mirror,Closed,Group}} ||
         D <- Dls,
-        {call,{tr_group,Center,_},_}=Group <- tr_groups(D),
+        {call,{tr_group,Center,_,_},_}=Group <- tr_groups(D),
         Mirror <- tr_mirrors(D)].
 
 tr_groups(#dlo{proxy=false,smooth=[_,Tr]}) when is_list(Tr) ->

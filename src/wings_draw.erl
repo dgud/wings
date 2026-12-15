@@ -911,7 +911,9 @@ draw_tr_group(#vab{tr_centers=Centers}=Vab, Extra, {Mat,_,_,_}=Group, Mtab) ->
     {call,Draw,Vab} = draw_mat_faces(Vab, Extra, [Group], Mtab),
     %% See wings_draw_setup:transparent_centers/3.
     Center = maps:get(Mat, Centers, e3d_vec:zero()),
-    {call,{tr_group,Center,Draw},Vab}.
+    %% Used to skip the group in the alpha test pass (wings_render).
+    MaxAlpha = wings_material:max_alpha(Mat, Mtab),
+    {call,{tr_group,Center,MaxAlpha,Draw},Vab}.
 
 draw_mat_faces(Vab, Extra, MatGroups, Mtab) ->
     ActiveColor = wings_draw_setup:has_active_color(Vab),
