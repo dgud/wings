@@ -17,6 +17,7 @@
 	 screenshot/2,viewport_screenshot/1,
 	 txid/1,bumpid/1, combid/1,
 	 is_normalmap/1,
+         is_transparent/1,
 	 next_id/0,delete_older/1,delete_from/1,delete/1,
          filter_images/1,
 	 update/2,update_filename/2,find_image/2,
@@ -113,6 +114,9 @@ combid(Id) ->
 
 is_normalmap(Id) ->
     req({is_normalmap,Id},false).
+
+is_transparent(Id) ->
+    req({is_transparent,Id},false).
 
 info(Id) ->
     req({info,Id}, false).
@@ -212,6 +216,7 @@ viewport_screenshot(Name) ->
 
 -record(img, {e3d :: #e3d_image{},               % The image
               hidden :: boolean(),               % is_hidden?
+              min_alpha :: float(),              % Lowest alpha value, 1.0 if opaque
               partof=[] :: list()                % Used in a combined textures
              }).
 
@@ -225,7 +230,8 @@ handle_call({new,#e3d_image{name=Name0}=Im0,false,Hide}, _From, #ist{next=Id,ima
         _ ->
             Name = make_unique(Name0, Images0),
             Im = maybe_convert(Im0#e3d_image{name=Name}),
-            Images = gb_trees:insert(Id, #img{e3d=Im, hidden=Hide}, Images0),
+            MinA = e3d_image:min_alpha(Im),
+            Images = gb_trees:insert(Id, #img{e3d=Im, hidden=Hide, min_alpha = MinA}, Images0),
             case make_texture(Id, Im) of
                 {error,_GlErr}=Err ->
                     {reply, Err, S};
@@ -276,6 +282,12 @@ handle_call({is_normalmap,Id}, _From, S) ->
         {undefined, ImId} -> {reply, create_normal(Id,ImId,S), S};
         {TxId,_} -> {reply, TxId, S}
     end;
+handle_call({is_transparent,Id}, _From, #ist{images=Images}=S) ->
+    case gb_trees:lookup(Id, Images) of
+	{value,#img{min_alpha = Alpha}} -> {reply, Alpha =< 0.99, S};
+	none -> {reply, false, S}
+    end;
+
 handle_call({info,Id}, _From, #ist{images=Images}=S) ->
     case gb_trees:lookup(Id, Images) of
 	{value,#img{e3d=E3D}} -> {reply, E3D, S};
@@ -435,8 +447,9 @@ do_update(Id, In = #e3d_image{name=NewName}, #ist{images=Images0}=S) ->
               true -> OldName
            end,
     Im   = maybe_convert(In#e3d_image{filename=File, name=Name}),
+    MinA = e3d_image:min_alpha(Im),
     TxId = get(Id),
-    Images = gb_trees:update(Id, Image#img{e3d=Im, partof=[]}, Images1),
+    Images = gb_trees:update(Id, Image#img{e3d=Im, min_alpha = MinA, partof=[]}, Images1),
     init_texture_1(Im, TxId),
     case get({Id,normal}) of
         undefined ->

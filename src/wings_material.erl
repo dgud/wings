@@ -635,9 +635,7 @@ is_mat_transparent(Mat) ->
         Maps ->
             case proplists:get_value(diffuse,Maps,undefined) of
                 undefined -> false ;
-                DiffMap ->
-                    #e3d_image{bytes_pp=Bpp} = wings_image:info(DiffMap),
-                    Bpp == 4
+                DiffMap -> wings_image:is_transparent(DiffMap)
             end
     end.
 
