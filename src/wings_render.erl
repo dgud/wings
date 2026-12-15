@@ -229,9 +229,13 @@ render_smooth_objects(Open, Closed, SceneLights, RS0) ->
     gl:enable(?GL_POLYGON_OFFSET_FILL),
     polygonOffset(2.0),
     gl:enable(?GL_CULL_FACE),
-    RS2 = render_smooth_objects_0(Closed, SceneLights, RS1),
+    %% A closed object with transparent faces is not closed to the eye:
+    %% its opaque inside can be seen through them, so draw its opaque
+    %% faces like an open object.
+    {SeeThrough, Solid} = lists:partition(fun has_transparency/1, Closed),
+    RS2 = render_smooth_objects_0(Solid, SceneLights, RS1),
     wings_pref:get_value(show_backfaces) andalso gl:disable(?GL_CULL_FACE),
-    RS3 = render_smooth_objects_0(Open, SceneLights, RS2),
+    RS3 = render_smooth_objects_0(SeeThrough ++ Open, SceneLights, RS2),
     case maps:get(transparent, RS3, false) of
         true ->
             Items = transparent_items(Open, Closed, RS3),
@@ -456,6 +460,12 @@ render_smooth(#dlo{work=Work,smooth=Smooth0, proxy=Proxy,proxy_data=PD, transpar
         _ ->
             RS
     end.
+
+has_transparency(#dlo{proxy=true, proxy_data=PD}) ->
+    {_, Trans} = wings_proxy:smooth_dl(PD),
+    Trans =:= true;
+has_transparency(#dlo{transparent=Trans}) ->
+    Trans =:= true.
 
 enable_lighting(false, #{}=RS0) ->
     Lighting = wings_pref:get_value(number_of_lights),
