@@ -372,35 +372,45 @@ options_1(Opt, Vals0, _, _, #sh{preview=false}=Shader) ->
     [{vframe, FrmShader}];
 
 options_1(Opt, Vals0, Sh, {Ts,Vbo,TxId}, Shader) ->
-    Preview =
-        fun(GLCanvas, _Fields) ->
-            wings_light:init_opengl(),
-            tex_preview(GLCanvas,Vbo,TxId)
-        end,
+    Preview = fun(GLCanvas, _Fields) ->
+                      wings_light:init_opengl(),
+                      tex_preview(GLCanvas,Vbo,TxId)
+              end,
 
     Refresh =
         fun(Key, Value, Fields) ->
-            GLCanvas = wings_dialog:get_widget(preview, Fields),
-            case wxWindow:isShown(GLCanvas) of
-                false -> ok;
-                true ->
-                    %% update the Vals list with the content of Fields plus
-                    %% the current field changed (Key) which is not updated
-                    %% in Fields
-                    Vals = update_values(Key,Value,Vals0,Fields),
-                    %% creating the texture preview image
-                    wings_gl:setCurrent(GLCanvas, ?GET(gl_context)),
-                    PrwImg = get_texture_preview({Opt,Vals},Sh,Ts),
-                    %% updating the image
-                    init_texture(PrwImg, TxId),
-                    case os:type() of
-                        {_, darwin} -> %% workaround wxWidgets 3.0.4 and mojave
-                            Preview(GLCanvas, Fields),
-                            wxGLCanvas:swapBuffers(GLCanvas);
-                        _ ->
-                            wxWindow:refresh(GLCanvas)
-                    end
-            end
+                GLCanvas = wings_dialog:get_widget(preview, Fields),
+                %% update the Vals list with the content of Fields plus
+                %% the current field changed (Key) which is not updated
+                %% in Fields
+                Vals = update_values(Key,Value,Vals0,Fields),
+                %% The hooks also run while the dialog is built, before the
+                %% canvas has a window (GTK) and setCurrent on it fails. The
+                %% texture is rendered offscreen in the shared context, so
+                %% render it anyway, with the main canvas current (it is
+                %% always shown); the first paint then shows it.
+                OnScreen = wxWindow:isShownOnScreen(GLCanvas),
+                Current = case OnScreen of
+                              true -> GLCanvas;
+                              false -> ?GET(gl_canvas)
+                          end,
+                wings_gl:setCurrent(Current, ?GET(gl_context)),
+                %% creating the texture preview image
+                PrwImg = get_texture_preview({Opt,Vals},Sh,Ts),
+                %% updating the image
+                init_texture(PrwImg, TxId),
+                case OnScreen of
+                    false ->
+                        ok;
+                    true ->
+                        case os:type() of
+                            {_, darwin} -> %% workaround wxWidgets 3.0.4 and mojave
+                                Preview(GLCanvas, Fields),
+                                wxGLCanvas:swapBuffers(GLCanvas);
+                            _ ->
+                                wxWindow:refresh(GLCanvas)
+                        end
+                end
         end,
 
     FrmShader =
@@ -1797,11 +1807,11 @@ compile_shader(Id, {value,#sh{name=Name,vs=VsF,fs=FsF}}, Acc) ->
 	%% io:format("AUV: Shader ´~s´ ok~n", [Name]),
 	[{Id,Prog}|Acc]
     catch throw:What ->
-	    io:format("AUV: Error ~p ~s ~n",[Name, What]),
-	    Acc;
-	_:Err:Stack ->
-	    io:format("AUV: Internal Error ~s in~n ~p~n",[Err,Stack]),
-	    Acc
+            io:format("AUV: Error ~ts ~p~n",[Name, What]),
+            Acc;
+        _:Err:Stack ->
+            io:format("AUV: Internal Error ~p in~n ~p~n",[Err,Stack]),
+            Acc
     end;
 compile_shader(Id, false, Acc) ->
     io:format("AUV: Error did not find shader ~p ~n",[Id]),

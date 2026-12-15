@@ -45,7 +45,7 @@ done(Ret) ->
     Stat = done(),
     case wings_pref:get_value(develop_time_commands, false) of
 	false -> ok;
-        true -> Stat()
+        true -> is_function(Stat,0) andalso Stat()
     end,
     Ret.
 
