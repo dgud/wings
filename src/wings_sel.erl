@@ -593,7 +593,7 @@ map_1(F, [{Id,Items}|Sel], [{Id,Obj0}|Shs], St, Acc) ->
                      #we{es=Etab} = We = F(Items, We0),
                      {We, wings_util:array_is_empty(Etab)}
              end,
-    case wings_obj:update(Update, Obj0) of
+    case wings_obj:update_ret(Update, Obj0) of
 	{_, true} -> map_1(F, Sel, Shs, St, Acc);
 	{Obj, false} -> map_1(F, Sel, Shs, St, [{Id,Obj}|Acc])
     end;
@@ -645,7 +645,7 @@ mapfold_1(F, Acc0, [{Id,Items}|Sel], [{Id,Obj0}|Shs], St, ShsAcc) ->
                      {#we{es=Etab}=We,Acc} = F(Items, We0, Acc0),
                      {We, {wings_util:array_is_empty(Etab), Acc}}
              end,
-    case wings_obj:update(Update, Obj0) of
+    case wings_obj:update_ret(Update, Obj0) of
 	{_, {true, _Acc}} -> mapfold_1(F, Acc0, Sel, Shs, St, ShsAcc);
 	{Obj, {false, Acc}} -> mapfold_1(F, Acc, Sel, Shs, St, [{Id,Obj}|ShsAcc])
     end;
@@ -677,7 +677,7 @@ clone_fun(F, Items0, #{id:=Id}=Obj0, #st{shapes=Shs0}=St0) ->
                  {We, {Items,New}}
          end,
     %% todo New exports out the we !!!
-    {Obj,{Items,New}} = wings_obj:update(Do, Obj0),
+    {Obj,{Items,New}} = wings_obj:update_ret(Do, Obj0),
     Shs = gb_trees:update(Id,Obj, Shs0),
     St1 = St0#st{shapes=Shs},
     St = clone_add_sel(Items, Id, St1),

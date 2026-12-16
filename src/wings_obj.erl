@@ -14,7 +14,7 @@
 
 -export([new/3,
          delete/2,dfold/4,get/2,fold/3,map/2,num_objects/1,
-         put/2,update/2,update/3,we_map/2,with_we/2,with_we/3,
+         put/2,update/2,update/3,update_ret/2,we_map/2,with_we/2,with_we/3,
          hide/2,unhide/2,lock/2,unlock/2,
          create_folder_system/1,recreate_folder_system/1, get_folder/1, set_folder/2]).
 
@@ -161,14 +161,25 @@ we_map(F, #st{shapes=Shs0}=St) when is_function(F, 1) ->
     Shs = gb_trees:map(fun(_, #{we:=We}=Obj) -> Obj#{we:=F(We)} end, Shs0),
     St#st{shapes=Shs}.
 
--spec update(Fun, obj()) -> Ret when
-      Ret :: obj() | {obj(),term()},
-      Fun :: fun((#we{}) -> #we{} | {#we{},term()}).
+%% update(Fun, Obj) -> Obj
+%%  Replace the #we{} of the object with the result of Fun.
+
+-spec update(Fun, obj()) -> obj() when
+      Fun :: fun((#we{}) -> #we{}).
+
 update(Fun, #{we:=We0}=Obj) ->
-    case Fun(We0) of
-        #we{}=We -> Obj#{we:=We};
-        {#we{}=We, Ret} -> {Obj#{we:=We}, Ret}
-    end.
+    #we{}=We = Fun(We0),
+    Obj#{we:=We}.
+
+%% update_ret(Fun, Obj) -> {Obj, Ret}
+%%  Like update/2, but Fun also returns a value that is passed on.
+
+-spec update_ret(Fun, obj()) -> {obj(),Ret} when
+      Fun :: fun((#we{}) -> {#we{},Ret}).
+
+update_ret(Fun, #{we:=We0}=Obj) ->
+    {#we{}=We, Ret} = Fun(We0),
+    {Obj#{we:=We}, Ret}.
 
 -spec update(Fun, Ids, #st{}) -> #st{} when
       Fun :: fun((#we{}) -> #we{}),
