@@ -12,7 +12,7 @@
 %%
 
 -module(auv_texture).
--export([get_texture/2,draw_options/1,delete_preview_vbo/0]).
+-export([get_texture/2,draw_options/1]).
 
 %% These functions take apart the improper lists [Vertex|UV] and
 %% [Vertex|Color] from wings_va; eqWAlizer does not support improper lists.
@@ -36,7 +36,6 @@
 -define(PREVIEW_SIZE, 256).
 -define(SHADER_PRW_NAME, "shdr_preview").
 -define(SHADER_PRW_SIZE, 512).
--define(SHADER_PRW_VBO, shdr_vbo).
 
 -record(opt, {texsz = {512,512},   %% Texture size
 	      no_renderers = 4,
@@ -91,7 +90,9 @@
 draw_options(#st{bb=Uvs}=AuvSt0) ->
     #uvstate{st=GeomSt0,matname=MatName0,bg_img=TexImg} = Uvs,
     BkpImg = wings_image:info(TexImg),
-    prw_img_id(new),
+    %% The shader preview image lives as long as this dialog; it is
+    %% passed down to the option dialogs, never stored globally.
+    Prw = new_preview_image(),
 
     [MaxTxs0|_] = gl:getIntegerv(?GL_MAX_TEXTURE_SIZE),
     MaxTxs = max(min(8192, MaxTxs0), 256),
@@ -100,7 +101,7 @@ draw_options(#st{bb=Uvs}=AuvSt0) ->
     TexSz = proplists:get_value(texsz, Prefs, 512),
     Qs = [{hframe,[{menu, gen_tx_sizes(MaxTxs, []),TexSz,
 		    [{key,texsz}]}],[{title,?__(1,"Size")}]},
-	  {vframe, render_passes(Prefs, Shaders), [{title,?__(2,"Render")}]}
+          {vframe, render_passes(Prefs, Shaders, Prw), [{title,?__(2,"Render")}]}
 	 ],
     Fun = fun({dialog_preview,Options}) ->
                   Opt = list_to_prefs(Options),
@@ -135,11 +136,11 @@ draw_options(#st{bb=Uvs}=AuvSt0) ->
                           try wings_material:update_image(MatName0, diffuse, BkpImg, GeomSt0)
                           catch _:_ -> ok end
                   end,
-                  prw_img_id(delete),
+                  delete_preview_image(Prw),
                   AuvSt0;
              (Options) ->
                   Opt = list_to_prefs(Options),
-                  prw_img_id(delete),
+                  delete_preview_image(Prw),
                   set_pref([{tx_prefs,pref_to_list(Opt)}]),
                   {auv,{draw_options,{Opt,Shaders}}}
           end,
@@ -197,7 +198,7 @@ valid_opt([_|As], Opts, Acc) ->
 %% Menu handling
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
-render_passes(Prefs, Shaders) ->
+render_passes(Prefs, Shaders, Prw) ->
     NoOfPasses = 7,
     Menu = renderers(Shaders),
     Background =
@@ -206,14 +207,14 @@ render_passes(Prefs, Shaders) ->
 	   [{key,{auv_pass,0}}, enable_opt()]},
 	  {value, get_def(Prefs,auv_opt,0), [{key,{auv_opt,0}}]},
 	  {button,?__(2,"Options"),keep,
-	   [{key, {opt_butt, 0}}, option_hook(0,background(),[])]}],
+           [{key, {opt_butt, 0}}, option_hook(0,background(),[],Prw)]}],
 	 []},
     Other = [{hframe,
 	      [{menu,Menu,default_menu(Id, Prefs),
 		[{key,{auv_pass,Id}}, enable_opt()]},
 	       {value,get_def(Prefs, auv_opt, Id),[{key,{auv_opt,Id}}]},
 	       {button,?__(3,"Options"),keep,
-		[{key, {opt_butt, Id}}, option_hook(Id, Menu, Shaders)]}
+                [{key, {opt_butt, Id}}, option_hook(Id, Menu, Shaders, Prw)]}
 	      ],
 	      []} || Id <- lists:seq(1, NoOfPasses)],
     [Background|Other].
@@ -243,7 +244,7 @@ renderers(Shaders) ->
      {?__(2,"Draw Edges"),auv_edges},
      {?__(3,"Draw Faces"),auv_faces}|Menu0].
 
-option_dialog(Id, Fields, Renderers, Shaders) ->
+option_dialog(Id, Fields, Renderers, Shaders, {_,TxId}) ->
     try
         Name = wings_dialog:get_value({auv_pass, Id}, Fields),
         Opts =
@@ -268,23 +269,17 @@ option_dialog(Id, Fields, Renderers, Shaders) ->
         SetValue = fun(Res) ->
                        %% Change the value in the parent dialog
                        wings_dialog:set_value({auv_opt, Id}, [Name|Res], Fields),
-                       %% removing the temporary VBO data
-                       delete_preview_vbo()
+                       ignore
                    end,
-        SphereData = create_sphere_data(),
-        wings_dialog:dialog(StrName,options(Name,Opts,Shaders,SphereData),SetValue)
+        {Ts, SphereMesh} = create_sphere_data(TxId),
+        %% The dialog is modal: the preview sphere is freed when it
+        %% returns, after OK as well as Cancel.
+        Vbo = setup_sphere_vbo(SphereMesh),
+        try wings_dialog:dialog(StrName,options(Name,Opts,Shaders,{Ts,Vbo,TxId}),SetValue)
+        after wings_vbo:delete(Vbo)
+        end
     catch _:Crash:ST ->
 	    io:format("EXIT: ~p ~p~n",[Crash, ST])
-    end.
-
-%% removing the temporary VBO data used by preview
-delete_preview_vbo() ->
-    case wings_pref:get_value(?SHADER_PRW_VBO) of
-        undefined ->  ignore;
-        Vbo ->
-            wings_pref:delete_value(?SHADER_PRW_VBO),
-            wings_vbo:delete(Vbo),
-            ignore
     end.
 
 %% function required to ensure a config file with image on shader can be correctly
@@ -376,43 +371,46 @@ options_1(Opt, Vals0, _, _, #sh{preview=false}=Shader) ->
         end,
     [{vframe, FrmShader}];
 
-options_1(Opt, Vals0, Sh, {Ts,SphereMesh}, Shader) ->
-    Preview =
-        fun(GLCanvas, _Fields) ->
-            wings_light:init_opengl(),
-            %% we create the sphere data for preview once
-            case wings_pref:get_value(?SHADER_PRW_VBO) of
-                undefined ->
-                    Vbo = setup_sphere_vbo(SphereMesh),
-                    wings_pref:set_value(?SHADER_PRW_VBO,Vbo);
-                Vbo0 -> Vbo = Vbo0
-            end,
-            tex_preview(GLCanvas,Vbo)
-        end,
+options_1(Opt, Vals0, Sh, {Ts,Vbo,TxId}, Shader) ->
+    Preview = fun(GLCanvas, _Fields) ->
+                      wings_light:init_opengl(),
+                      tex_preview(GLCanvas,Vbo,TxId)
+              end,
 
     Refresh =
         fun(Key, Value, Fields) ->
-            GLCanvas = wings_dialog:get_widget(preview, Fields),
-            case wxWindow:isShown(GLCanvas) of
-                false -> ok;
-                true ->
-                    %% update the Vals list with the content of Fields plus
-                    %% the current field changed (Key) which is not updated
-                    %% in Fields
-                    Vals = update_values(Key,Value,Vals0,Fields),
-                    %% creating the texture preview image
-                    wings_gl:setCurrent(GLCanvas, ?GET(gl_context)),
-                    PrwImg = get_texture_preview({Opt,Vals},Sh,Ts),
-                    %% updating the image
-                    prw_img_id(PrwImg),
-                    case os:type() of
-                        {_, darwin} -> %% workaround wxWidgets 3.0.4 and mojave
-                            Preview(GLCanvas, Fields),
-                            wxGLCanvas:swapBuffers(GLCanvas);
-                        _ ->
-                            wxWindow:refresh(GLCanvas)
-                    end
-            end
+                GLCanvas = wings_dialog:get_widget(preview, Fields),
+                %% update the Vals list with the content of Fields plus
+                %% the current field changed (Key) which is not updated
+                %% in Fields
+                Vals = update_values(Key,Value,Vals0,Fields),
+                %% The hooks also run while the dialog is built, before the
+                %% canvas has a window (GTK) and setCurrent on it fails. The
+                %% texture is rendered offscreen in the shared context, so
+                %% render it anyway, with the main canvas current (it is
+                %% always shown); the first paint then shows it.
+                OnScreen = wxWindow:isShownOnScreen(GLCanvas),
+                Current = case OnScreen of
+                              true -> GLCanvas;
+                              false -> ?GET(gl_canvas)
+                          end,
+                wings_gl:setCurrent(Current, ?GET(gl_context)),
+                %% creating the texture preview image
+                PrwImg = get_texture_preview({Opt,Vals},Sh,Ts),
+                %% updating the image
+                init_texture(PrwImg, TxId),
+                case OnScreen of
+                    false ->
+                        ok;
+                    true ->
+                        case os:type() of
+                            {_, darwin} -> %% workaround wxWidgets 3.0.4 and mojave
+                                Preview(GLCanvas, Fields),
+                                wxGLCanvas:swapBuffers(GLCanvas);
+                            _ ->
+                                wxWindow:refresh(GLCanvas)
+                        end
+                end
         end,
 
     FrmShader =
@@ -508,12 +506,12 @@ enable_opt() ->
 	     end
      end}.
 
-option_hook(Id,Renderers,Shaders) ->
+option_hook(Id,Renderers,Shaders,Prw) ->
     Me = wings_wm:this(),
     {hook, fun(_Key, button_pressed, Fields) ->
                    %% Open dialog from the autouv process
                    Dlg = fun() ->
-                                 option_dialog(Id, Fields, Renderers, Shaders),
+                                 option_dialog(Id, Fields, Renderers, Shaders, Prw),
                                  wings_wm:psend(send_once, dialog_blanket, preview),
                                  keep
                          end,
@@ -599,15 +597,11 @@ render_image_preview(Geom0, Passes, #opt{texsz={TexW,TexH}}, Reqs) ->
         ?ERROR
     end.
 
-create_sphere_data() ->
+create_sphere_data(TxId) ->
     {#we{id=Id}=We, SphereData} = setup_sphere_mesh(),
     true = is_integer(Id),  %% set to 1 by setup_sphere_mesh/0
     Shs = gb_trees:enter(Id, We, gb_trees:empty()),
-    Maps =
-        case wings_pref:get_value(?SHADER_PRW_NAME) of
-            undefined -> [];
-            {TxId,_} -> [{maps,[{diffuse,TxId}]}]
-        end,
+    Maps = [{maps,[{diffuse,TxId}]}],
     Mat = [{opengl,[{diffuse, {1.0,1.0,1.0,1.0}},
                     {emission,{0.0,0.0,0.0,1.0}},
                     {metallic, 0.0},
@@ -624,35 +618,18 @@ create_sphere_data() ->
     Ts = setup(rebuild_charts(We, FakeSt),[normal]),
     {Ts, SphereData}.
 
-prw_img_id(new) ->
-    case wings_pref:get_value(?SHADER_PRW_NAME) of
-        undefined ->
-            Image = bg_image_prw(),
-            Id = wings_image:new_hidden(?SHADER_PRW_NAME,Image),
-            TxId = wings_image:txid(Id),
-            wings_pref:set_value(?SHADER_PRW_NAME,{TxId,Id}),
-            TxId;
-        {TxId,_} ->
-            TxId
-    end;
-prw_img_id(#e3d_image{}=Image) ->
-    TxId =
-        case wings_pref:get_value(?SHADER_PRW_NAME) of
-            undefined ->
-                prw_img_id(new);
-            {TxId0,Id} ->
-                wings_pref:set_value(?SHADER_PRW_NAME,{TxId0,Id}),
-                TxId0
-        end,
-    init_texture(Image, TxId);
-prw_img_id(delete) ->
-    case wings_pref:get_value(?SHADER_PRW_NAME) of
-        undefined ->
-            ignore;
-        {_,Id} ->
-            wings_image:delete(Id),
-            wings_pref:delete_value(?SHADER_PRW_NAME)
-    end.
+%% The preview image: a hidden image owned by one Draw Options dialog.
+%% Returns {ImageId, TextureId}.
+new_preview_image() ->
+    %% Older versions kept these in the preferences, where they were
+    %% saved to disk and became stale in the next session.
+    wings_pref:delete_value(?SHADER_PRW_NAME),
+    wings_pref:delete_value(shdr_vbo),
+    Id = wings_image:new_hidden(?SHADER_PRW_NAME, bg_image_prw()),
+    {Id, wings_image:txid(Id)}.
+
+delete_preview_image({Id,_}) ->
+    wings_image:delete(Id).
 
 bg_image_prw() ->
     White = <<255,255,255,255>>,
@@ -828,8 +805,7 @@ tex_unit(normal) -> ?NORMAL_MAP_UNIT;
 tex_unit(pbr_orm) -> ?PBR_MAP_UNIT; %% red = occlusion green = roughness blue = metallic
 tex_unit(emission) -> ?EMISSION_MAP_UNIT.
 
-tex_preview(Canvas, Vbo) ->
-    TxId = prw_img_id(new),
+tex_preview(Canvas, Vbo, TxId) ->
     Maps = [{{tex,diffuse}, TxId}],
     {W,H} = wxWindow:getSize(Canvas),
     Scale = wxWindow:getContentScaleFactor(Canvas),
@@ -1831,11 +1807,11 @@ compile_shader(Id, {value,#sh{name=Name,vs=VsF,fs=FsF}}, Acc) ->
 	%% io:format("AUV: Shader ´~s´ ok~n", [Name]),
 	[{Id,Prog}|Acc]
     catch throw:What ->
-	    io:format("AUV: Error ~p ~s ~n",[Name, What]),
-	    Acc;
-	_:Err:Stack ->
-	    io:format("AUV: Internal Error ~s in~n ~p~n",[Err,Stack]),
-	    Acc
+            io:format("AUV: Error ~ts ~p~n",[Name, What]),
+            Acc;
+        _:Err:Stack ->
+            io:format("AUV: Internal Error ~p in~n ~p~n",[Err,Stack]),
+            Acc
     end;
 compile_shader(Id, false, Acc) ->
     io:format("AUV: Error did not find shader ~p ~n",[Id]),

@@ -100,6 +100,11 @@ window(Parent, Context0, Connect, Show) ->
     timer:sleep(200),
     wxWindow:disconnect(Parent, show),
     setCurrent(GL,Context),
+    %% The context is now current on GL. wings_wm caches the canvas it
+    %% made current last (current_gl) and skips setCurrent when it is
+    %% unchanged, so forget it: otherwise the next redraw of that
+    %% canvas draws into GL and swaps a drawable that is not current.
+    erase(current_gl),
     GL.
 
 %% Event handling for OpenGL windows
