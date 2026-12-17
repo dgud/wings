@@ -238,9 +238,7 @@ refresh_dlists(toggle_wireframe, _) -> ok;
 refresh_dlists(orthogonal_view, _) -> ok;
 refresh_dlists(aim, _) -> ok;
 refresh_dlists(frame, _) -> ok;
-refresh_dlists(toggle_lights, _) -> ok;
 refresh_dlists({along,_}, _) -> ok;
-refresh_dlists({toggle_lights,_}, _) -> ok;
 refresh_dlists(_, St) -> wings_draw:refresh_dlists(St).
 
 select_cmd(deselect, #cs{st=St0}=C) ->
