@@ -273,7 +273,7 @@ fill_odd(N, Face, Ring, Opts, We0) ->
     We3 = lists:foldl(fun(T, W) ->
                           place_corner(T, Corners, Hub, W)
                       end, We2, TriVs),
-    Flat = maps:from_list([{T,corner_pos(T, Corners, flat_hub(Hub), We2)} || T <- TriVs]),
+    Flat = #{T => corner_pos(T, Corners, flat_hub(Hub), We2) || T <- TriVs},
     We4 = dissolve_chords(Corners, N, S1, S2, We3),
     Regions = lists:usort(lists:append([corner_faces(T, Tri, We4) || T <- TriVs])),
     {We5,Patch} = fill_pieces(Regions, Opts#{rot=>0,flat=>Flat}, We4, []),
@@ -558,7 +558,7 @@ build_grid(Face, A, B, P, We0) ->
 boundary_grid(A, B, P) ->
     Pos = [{R,C} || R <- lists:seq(0, B), C <- lists:seq(0, A),
                     R =:= 0 orelse R =:= B orelse C =:= 0 orelse C =:= A],
-    maps:from_list([{RC,bnd(R, C, A, B, P)} || {R,C}=RC <- Pos]).
+    #{RC => bnd(R, C, A, B, P) || {R,C}=RC <- Pos}.
 
 %% make_chords(...) -> {[{Column,ChordEdge}],Patch,We}
 %%  Split the face with one chord G(0,C)-G(B,C) for each interior
@@ -701,8 +701,8 @@ patch_positions(#{a:=A,b:=B}, _, _) when A < 2; B < 2 ->
 patch_positions(#{a:=A,b:=B}=S, Curv, Relax) ->
     Keys = [{R,C} || R <- lists:seq(1, B-1), C <- lists:seq(1, A-1)],
     Surf = [{RC,surface(RC, Curv, S)} || RC <- Keys],
-    Pos = maps:from_list([{RC,P} || {RC,{P,_}} <- Surf]),
-    Nrm = maps:from_list([{RC,Nr} || {RC,{_,Nr}} <- Surf]),
+    Pos = #{RC => P || {RC,{P,_}} <- Surf},
+    Nrm = #{RC => Nr || {RC,{_,Nr}} <- Surf},
     relax(Keys, Pos, Nrm, Relax, S).
 
 %% ring_outward(Face, Ring, We) -> tuple of unit vectors
@@ -1359,9 +1359,9 @@ choose_dir(false, _, C) -> C.
 hermite(Pa, Pb, Ta, Tb, T) ->
     T2 = T * T,
     T3 = T2 * T,
-    H00 = 2*T3 - 3*T2 + 1,
-    H10 = T3 - 2*T2 + T,
-    H01 = -2*T3 + 3*T2,
+    H00 = 2.0*T3 - 3.0*T2 + 1.0,
+    H10 = T3 - 2.0*T2 + T,
+    H01 = -2.0*T3 + 3.0*T2,
     H11 = T3 - T2,
     lists:foldl(fun e3d_vec:add/2, {0.0,0.0,0.0},
                 [e3d_vec:mul(Pa, H00),e3d_vec:mul(Ta, H10),
