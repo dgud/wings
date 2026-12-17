@@ -19,6 +19,8 @@ uniform float MatCapSaturation;  // 1.0 keeps the color
 uniform float MatCapBrightness;  // 0.0 keeps the color
 uniform float MatCapContrast;    // 1.0 keeps the color
 uniform int MatCapUseMaterial;
+uniform float MatCapRoughness;   // 0.0 keeps the texture sharp, 1.0 blurs it the most
+uniform float MatCapMaxLod;      // mip level that gives the most blurred look
 uniform sampler2D MatCapMap;
 uniform float Exposure;          // linear, set for all programs in wings_shaders
 uniform vec3 ws_eyepoint;
@@ -70,7 +72,16 @@ void main(void)
     // silhouette never samples the border texels
     vec2 uv = matcapRotate(vn.xy, MatCapRot)*0.497*MatCapRadius + 0.5;
 
+    // The material roughness (also from the map) picks a blurrier mip level.
+    // The square root makes a slightly rough material already look blurred.
+    float lod = 0.0;
+    if(MatCapUseMaterial > 0)
+        lod = sqrt(get_pbr_omr().g) * MatCapRoughness * MatCapMaxLod;
+#ifdef GL_ARB_shader_texture_lod
+    vec4 color = texture2DLod(MatCapMap, uv, lod);
+#else
     vec4 color = texture2D(MatCapMap, uv);
+#endif
     color.rgb = matcapAdjust(color.rgb);
     vec4 basecolor = get_basecolor();
     color.a = basecolor.a;

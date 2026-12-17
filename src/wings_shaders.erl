@@ -102,8 +102,14 @@ use_prog(Name, RS) ->
                     Rot = wings_pref:get_value(matcap_rotate) * math:pi() / 180.0,
                     Hue = wings_pref:get_value(matcap_hue) * math:pi() / 180.0,
                     ViewMat = e3d_transform:matrix3x3(maps:get(view_from_world, RS3)),
+                    MaxLod = case ?GET(matcap_max_lod) of
+                                 undefined -> 0.0;
+                                 Lod -> Lod
+                             end,
                     Uniforms =
                         [{'MatCapUseMaterial', UseMaterial},
+                         {'MatCapRoughness', wings_pref:get_value(matcap_roughness) / 100.0},
+                         {'MatCapMaxLod', MaxLod},
                          {'MatCapRot', {math:cos(Rot),math:sin(Rot)}},
                          {'MatCapRadius', wings_pref:get_value(matcap_scale) / 100.0},
                          {'MatCapHue', {math:cos(Hue),math:sin(Hue)}},

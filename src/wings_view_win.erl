@@ -100,6 +100,7 @@ get_init_state(#st{} = St) ->
       matcap_saturation => wings_pref:get_value(matcap_saturation),
       matcap_brightness => wings_pref:get_value(matcap_brightness),
       matcap_contrast => wings_pref:get_value(matcap_contrast),
+      matcap_roughness => wings_pref:get_value(matcap_roughness),
       matcap_use_material => wings_pref:get_value(matcap_use_material)
      }.
 
@@ -271,7 +272,7 @@ matcap_changed(Image, Window, State0) ->
     wings_pref:set_value(matcap_texture, Image),
     wings_pref:set_value(matcap_rotate, 0.0),
     wxSlider:setValue(Slider, 0),
-    State1 = reset_matcap_adjusts(State0, all),
+    State1 = reset_matcap_adjusts(State0, matcap_image_keys()),
     wings_wm:dirty(),
     change_state(Window, State1#{matcap_texture := Image, matcap_rotate := 0.0}).
 
@@ -491,17 +492,23 @@ matcap_adjusts() ->
      {matcap_brightness, -50, 50, 0, ?__(7, "Brightness:"),
       ?__(8, "Set the MatCap texture brightness")},
      {matcap_contrast, -50, 50, 0, ?__(9, "Contrast:"),
-      ?__(10, "Set the MatCap texture contrast")}].
+      ?__(10, "Set the MatCap texture contrast")},
+     {matcap_roughness, 0, 100, 0, ?__(11, "Roughness blur:"),
+      ?__(12, "Blur the MatCap texture by the material roughness, needs Blend material")}].
 
 matcap_color_keys() ->
     [matcap_hue, matcap_saturation, matcap_brightness, matcap_contrast].
 
+%% The sliders that belong to the matcap image, not to the material blend
+matcap_image_keys() ->
+    [matcap_scale|matcap_color_keys()].
+
 %% reset_matcap_adjusts(State, Keys) -> State
-%% Puts the sliders in Keys (or all of them with 'all') back to the default value.
+%% Puts the sliders in Keys back to the default value.
 reset_matcap_adjusts(State0, Keys) ->
     Reset =
         fun({Key,_,_,Def,_,_}, {Id,State}) ->
-            Selected = (Keys =:= all) orelse lists:member(Key, Keys),
+            Selected = lists:member(Key, Keys),
             case Selected of
                 true ->
                     SliderRef = wxWindow:findWindowById(Id),
@@ -621,8 +628,9 @@ setup_gui(Key, Val, #{matcap_light:=#{adjust:=Adjust}}) when is_map_key(Key, Adj
     #{Key:=Slider} = Adjust,
     wxSlider:setValue(Slider, Val);
 setup_gui(matcap_use_material, Bool, #{matcap_light:=Cam}) ->
-    #{matcap_use_material:=Ctrl} = Cam,
-    wxCheckBox:setValue(Ctrl, Bool);
+    #{matcap_use_material:=Ctrl, adjust:=#{matcap_roughness:=Slider}} = Cam,
+    wxCheckBox:setValue(Ctrl, Bool),
+    wxSlider:enable(Slider, [{enable, Bool}]);
 setup_gui(_Key, _Val, _) ->
     ?dbg("Missing impl: ~p ~p~n",[_Key,_Val]),
     ok.
@@ -637,9 +645,11 @@ handle_event(#wx{id=?CAM_BG,event=#wxCommand{type=command_checkbox_clicked, comm
     #{bg_slider:=Slider} = Cam,
     wxSlider:enable(Slider, [{enable, Val == 1}]),
     {noreply, State};
-handle_event(#wx{id=?MATCAP_USE_MATERIAL,event=#wxCommand{type=command_checkbox_clicked}=Ev}, #{ids:=Ids} = State) ->
+handle_event(#wx{id=?MATCAP_USE_MATERIAL,event=#wxCommand{type=command_checkbox_clicked, commandInt = Val}=Ev},
+             #{ids:=Ids, matcap_light:=#{adjust:=#{matcap_roughness:=Slider}}} = State) ->
     What = maps:get(?MATCAP_USE_MATERIAL, Ids),
     forward_setting(What, Ev),
+    wxSlider:enable(Slider, [{enable, Val == 1}]),
     {noreply, State};
 handle_event(#wx{id=Id, event=#wxMouse{type=enter_window}}=Ev, #{ids:=Ids} = State) ->
     Msg = case maps:get(Id, Ids, none) of

@@ -74,6 +74,7 @@ init() ->
     wings_pref:set_default(matcap_saturation, 0),
     wings_pref:set_default(matcap_brightness, 0),
     wings_pref:set_default(matcap_contrast, 0),
+    wings_pref:set_default(matcap_roughness, 0),
     wings_pref:set_default(matcap_use_material, true),
     EnvImgRec = load_env_file(wings_pref:get_value(bg_image)),
     init(false, EnvImgRec).
@@ -138,6 +139,8 @@ load_matcap_texture_1(FileName) ->
         throw({file_error,{error,"Image must be square and sized to a power of two"}}),
     {Tag,Id} = make_matcap(Img),
     ?SET(Tag, Id),
+    %% The most blurred look is the mip level where the image has 16x16 texels
+    ?SET(matcap_max_lod, max(0.0, math:log2(W) - 4.0)),
     init_opengl(),
     wings_develop:gl_error_check({?MODULE,?FUNCTION_NAME}),
     ok.
@@ -1233,7 +1236,7 @@ make_mipmaps(Img, _, _, _) ->
     [].
 
 make_matcap(Img0) ->
-    Opts = [{wrap, {clamp,clamp}}, {filter, {linear, linear}}],
+    Opts = [{wrap, {clamp,clamp}}, {filter, {mipmap, linear}}],
     Img = Img0#e3d_image{extra=Opts},
     ImId = wings_image:new_hidden(matcap_tex, Img),
     {matcap_tex, ImId}.
