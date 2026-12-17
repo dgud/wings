@@ -21,11 +21,29 @@ uniform float MatCapContrast;    // 1.0 keeps the color
 uniform int MatCapUseMaterial;
 uniform sampler2D MatCapMap;
 uniform float Exposure;          // linear, set for all programs in wings_shaders
+uniform vec3 ws_eyepoint;
+varying vec3 ws_position;
 
 vec2 matcapRotate(vec2 v, vec2 cs)   // cs = (cos, sin)
 {
     return vec2(v.x*cs.x - v.y*cs.y,
                 v.x*cs.y + v.y*cs.x);
+}
+
+// Normal in the view frame of the pixel: x right, y up and z towards the
+// viewer. The frame is built from the direction to the viewer of each pixel,
+// so a surface facing the pixel maps to the center of the image, also near
+// the edges of a wide perspective view.
+vec3 matcapViewNormal(vec3 n)
+{
+    mat3 WorldFromView = transpose(ViewFromWorld);
+    vec3 z = WorldFromView[2];
+    // In a perspective projection (m[3][3] is 0) the direction changes per pixel
+    if(gl_ProjectionMatrix[3][3] < 0.5)
+        z = normalize(ws_eyepoint - ws_position);
+    vec3 x = normalize(cross(WorldFromView[1], z));
+    vec3 y = cross(z, x);
+    return vec3(dot(x, n), dot(y, n), dot(z, n));
 }
 
 vec3 matcapAdjust(vec3 c)
@@ -44,11 +62,10 @@ vec3 matcapAdjust(vec3 c)
 
 void main(void)
 {
-    // The view space normal selects the texel: normals facing the camera map
+    // The view space normal selects the texel: normals facing the viewer map
     // to the center of the image and the ones at the silhouette to its border.
     // MatCapRadius < 1.0 keeps the border texels from being sampled.
-    vec3 n = get_normal();
-    vec3 vn = normalize(ViewFromWorld * n);
+    vec3 vn = matcapViewNormal(get_normal());
     // 0.497 instead of 0.5: stay half a texel inside the image so the
     // silhouette never samples the border texels
     vec2 uv = matcapRotate(vn.xy, MatCapRot)*0.497*MatCapRadius + 0.5;
