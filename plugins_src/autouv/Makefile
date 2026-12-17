@@ -28,6 +28,7 @@ TYPE_FLAGS=
 endif
 
 MODULES= \
+	auv_auto_cut \
 	auv_mapping \
 	auv_matrix \
 	auv_placement \

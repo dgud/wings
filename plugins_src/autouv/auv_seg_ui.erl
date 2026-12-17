@@ -30,7 +30,8 @@
 	      orig_st,				%Original St.
 	      fs,                               %Original Selected faces or object
 	      err,                              %Last Error message
-	      msg				%Message.
+	      msg,				%Message.
+              report = none                     %{Text,HardEdges} of the last Auto Open.
 	     }).
 
 start(Op, #we{id=Id}=We0, OrigWe, St0) ->
@@ -89,9 +90,9 @@ seg_event({crash,Crash}, _) ->
 seg_event(init_opengl, #seg{st=St}=Ss) ->
     wings:init_opengl(St),
     get_seg_event(Ss);
-seg_event(redraw, #seg{st=St,msg=Msg}) ->
+seg_event(redraw, #seg{msg=Msg}=Ss) ->
     wings_wm:message(Msg, ?__(1,"Segmenting")),
-    wings:redraw(St),
+    redraw(Ss),
     keep;
 seg_event({add_faces,_,_},#seg{fs=object}) ->
     keep;
@@ -118,7 +119,7 @@ seg_event(Ev, #seg{st=St}=Ss) ->
     end.
 
 seg_event_2(Ev, #seg{st=St}=Ss) ->
-    case wings_pick:event(Ev, St, fun() -> wings:redraw(St) end) of
+    case wings_pick:event(Ev, St, fun() -> redraw(Ss) end) of
 	next -> seg_event_3(Ev, Ss);
 	Other -> Other
     end.
@@ -133,7 +134,8 @@ seg_event_3(Ev, #seg{st=#st{selmode=Mode}}=Ss) ->
 		    {?__(2,"Segment by"),
 		     {segment,
 		      [{?__(3,"Projection"),autouvmap},
-		       {?__(4,"Feature Detection"),feature}]}}|
+		       {?__(4,"Feature Detection"),feature},
+		       {?__(5,"Auto Open"),auto_open,?__(6,"Cut the charts into disks"),[option]}]}}|
 		    seg_mode_menu(Mode, Ss, seg_debug([]))],
 	    wings_menu:popup_menu(X, Y, auv_segmentation, Menu)
     end.
@@ -307,6 +309,11 @@ seg_command(select_hard_edges, #seg{st=St0}=Ss) ->
 seg_command({select,Mat}, #seg{st=St0}=Ss) ->
     {save_state,St} = wings_material:command({select,[atom_to_list(Mat),select]}, St0),
     get_seg_event(Ss#seg{st=St});
+seg_command({segment,{auto_open,Ask}}, Ss) when is_atom(Ask) ->
+    auto_open_dialog(Ask, repeated_auto_open(Ss));
+seg_command({segment,{auto_open,Opts}}, #seg{st=St0}=Ss) ->
+    {St,Report} = auto_open(Opts, St0),
+    get_seg_event(Ss#seg{st=St,report=Report});
 seg_command({segment,Type}, #seg{st=St0}=Ss) ->
     St = segment(Type, St0),
     get_seg_event(Ss#seg{st=St});
@@ -453,6 +460,103 @@ segment(Mode, #st{shapes=Shs}=St) ->
     [We] = gb_trees:values(Shs),
     {Charts,Cuts} = auv_segment:create(Mode, We),
     auv_util:mark_segments(Charts, Cuts, We, St).
+
+%% True when the hard edges are still the result of the last Auto Open.
+repeated_auto_open(#seg{report={_,Hard},st=#st{shapes=Shs}}) ->
+    [#we{he=He}] = gb_trees:values(Shs),
+    He =:= Hard;
+repeated_auto_open(#seg{}) ->
+    false.
+
+auto_open_dialog(Ask, Repeated) ->
+    D = auv_auto_cut:defaults(),
+    Hook =
+        fun(keep, Keep, Store) ->
+            wings_dialog:enable(merge_faces, not (Keep andalso Repeated), Store);
+           (_, _, _) ->
+            ok
+        end,
+    Placement =
+        {vframe,
+         [{label_column, [
+            {?__(1,"Angle threshold (0 = automatic)"), {text,maps:get(theta, D),[{key,theta},{range,{0.0,180.0}}]}},
+            {?__(2,"Sharp edge angle (0 = off)"), {text,maps:get(sharp_angle, D),[{key,sharp_angle},{range,{0.0,180.0}}]}},
+            {?__(3,"Sharp edge preference"), {text,maps:get(edge_weight, D),[{key,edge_weight},{range,{0.0,1.0}}]}}
+          ]}],
+         [{title,?__(13,"Cut placement")}]},
+    Distortion =
+        {vframe,
+         [{label_column, [
+            {?__(6,"Largest scale ratio in a chart (0 = off)"), {text,maps:get(scale, D),[{key,scale},{range,{0.0,100.0}}]}},
+            {?__(7,"Smallest region after the scale split (faces)"), {text,maps:get(min_faces, D),[{key,min_faces},{range,{1,1000000}}]}},
+            {?__(8,"Normal angle of a region (0 = off)"), {text,maps:get(normal_angle, D),[{key,normal_angle},{range,{0.0,180.0}}]}},
+            {?__(9,"Cut charts bent more than (0 = off)"), {text,maps:get(bend_angle, D),[{key,bend_angle},{range,{0.0,180.0}}]}},
+            {?__(12,"Do not join regions both larger than (faces, 0 = off)"), {text,maps:get(join_limit, D),[{key,join_limit},{range,{0,1000000}}]}}
+          ]}],
+         [{title,?__(14,"Distortion control")}]},
+    Cleanup =
+        {vframe,
+         [{label_column, [
+            {?__(11,"Merge islands smaller than (faces, 0 = off)"), {text,maps:get(merge_faces, D),[{key,merge_faces},{range,{0,1000000}}]}}
+          ]}],
+         [{title,?__(15,"Island cleanup")}]},
+    Options =
+        {label_column, [
+            {?__(4,"Keep marked edges and charts (off = start over)"), {"", maps:get(keep, D), [{key,keep},{hook,Hook}]}},
+            {?__(10,"Keep holes"), {"", maps:get(keep_holes, D), [{key,keep_holes}]}}
+        ]},
+    Qs = [Placement,Distortion,Cleanup,Options],
+    wings_dialog:dialog(Ask, ?__(5,"Auto Open"), [{vframe,Qs}],
+                        fun(Res) ->
+                            {auv_segmentation,{segment,{auto_open,maps:from_list(Res)}}}
+                        end).
+
+auto_open(Opts0, #st{shapes=Shs0}=St) ->
+    [#we{id=Id}=We] = gb_trees:values(Shs0),
+    Opts = selected_faces(Opts0, St),
+    {Cuts,Report} = in_new_process(fun() -> auv_auto_cut:open_cuts(Opts, We) end),
+    Shs = gb_trees:update(Id, We#we{he=Cuts}, Shs0),
+    {St#st{shapes=Shs},Report}.
+
+%% The cuts are computed in a process of their own, so the large heap of
+%% this one does not slow them down. A crash there is raised here.
+in_new_process(Fun) ->
+    Self = self(),
+    Ref = make_ref(),
+    {Pid,Mon} = spawn_opt(fun() -> Self ! {Ref,Fun()} end, [monitor]),
+    receive
+        {Ref,Result} ->
+            erlang:demonitor(Mon, [flush]),
+            Result;
+        {'DOWN',Mon,process,Pid,Reason} ->
+            exit(Reason)
+    end.
+
+redraw(#seg{st=St}=Ss) ->
+    wings:redraw(St),
+    draw_report(Ss).
+
+draw_report(#seg{report={Text,Hard},st=#st{shapes=Shs}}) ->
+    [#we{he=He}] = gb_trees:values(Shs),
+    case He =:= Hard of
+        true ->
+            {_,H} = wings_wm:win_size(),
+            wings_io:info(0, H-3*?LINE_HEIGHT-4, Text);
+        false ->
+            ok
+    end;
+draw_report(#seg{}) ->
+    ok.
+
+selected_faces(Opts, #st{selmode=face}=St) ->
+    Sel = wpa:sel_fold(fun(Fs, _, Acc) -> gb_sets:union(Fs, Acc) end,
+                       gb_sets:empty(), St),
+    case gb_sets:is_empty(Sel) of
+        true -> Opts;
+        false -> Opts#{faces => Sel}
+    end;
+selected_faces(Opts, #st{}) ->
+    Opts.
 
 camera_dir({camera,_Mode}) ->
     Matrices = wings_u:get_matrices(0, original),
