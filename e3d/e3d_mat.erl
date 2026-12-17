@@ -21,10 +21,16 @@
 	 project_to_plane/1,
 	 transpose/1,invert/1,
 	 add/2,mul/1,mul/2,mul_point/2,mul_vector/2,eigenv3/1]).
--export_type([compact_matrix/0,full_matrix/0,matrix/0]).
+-export_type([matrix3x3/0,compact_matrix/0,full_matrix/0,matrix/0]).
 
 -compile(inline).
 -include("e3d.hrl").
+
+%% 3x3 matrix representation.
+-type matrix3x3() ::
+      {float(),float(),float(),
+       float(),float(),float(),
+       float(),float(),float()}.
 
 %% Compact 4x4 matrix representation.
 -type compact_matrix() ::

@@ -30,7 +30,7 @@ Also using opengl right handed coordinate system
 	 identity/0, init/1,
 	 lookat/3, ortho/2, ortho/6, perspective/3, perspective/4, pick/5, frustum/6,
 	 %% Get the actual matrices
-	 matrix/1, inv_matrix/1,
+	 matrix/1, matrix3x3/1, inv_matrix/1,
 	 %% Transform the matrices
 	 inverse/1, translate/2, rotate/2, rotate/3, scale/2, mul/1, mul/2,
          %% (un)Projection
@@ -69,6 +69,16 @@ Returns the matrix
 """.
 -spec matrix(transform()) -> e3d_mat:full_matrix().
 matrix(#e3d_transf{mat=M}) -> e3d_mat:expand(M).
+
+-doc """
+Returns the matrix3x3
+""".
+-spec matrix3x3(transform()) -> e3d_mat:matrix3x3().
+matrix3x3(Mat) -> 
+    {A,B,C,_,
+     D,E,F,_,
+     G,H,I,_, _,_,_,_} = e3d_transform:matrix(Mat),
+    {A,B,C,D,E,F,G,H,I}.
 
 -doc """
 Returns the inverse matrix
