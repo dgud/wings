@@ -514,14 +514,9 @@ auto_open_dialog(Ask, Repeated) ->
 auto_open(Opts0, #st{shapes=Shs0}=St) ->
     [#we{id=Id}=We] = gb_trees:values(Shs0),
     Opts = selected_faces(Opts0, St),
-    {Cuts,Report} = in_new_process(fun() -> auto_open_cuts(Opts, We) end),
+    {Cuts,Report} = in_new_process(fun() -> auv_auto_cut:open_cuts(Opts, We) end),
     Shs = gb_trees:update(Id, We#we{he=Cuts}, Shs0),
     {St#st{shapes=Shs},Report}.
-
-auto_open_cuts(Opts, We) ->
-    {Charts,Cuts0} = auv_auto_cut:create(Opts, We),
-    Cuts = auv_auto_cut:cut_edges(Opts, Charts, Cuts0, We),
-    {Cuts,auto_open_report(Opts, Charts, Cuts0, Cuts, We)}.
 
 %% The cuts are computed in a process of their own, so the large heap of
 %% this one does not slow them down. A crash there is raised here.
@@ -536,28 +531,6 @@ in_new_process(Fun) ->
         {'DOWN',Mon,process,Pid,Reason} ->
             exit(Reason)
     end.
-
-%% The report belongs to the hard edges it was made for, it is not shown
-%% after they change.
-auto_open_report(Opts, Charts, Cuts0, Cuts, We) ->
-    case auv_auto_cut:report(Opts, Charts, Cuts0, We) of
-        none ->
-            none;
-        Report ->
-            {report_text(Report),Cuts}
-    end.
-
-report_text(#{charts:=Charts,effective:=Effective,tiny:=Tiny,seams:=Seams,
-              aniso_med:=Med,aniso_p99:=P99,ratio_med:=RatioMed,ratio_p99:=RatioP99,
-              compact:=Compact,convex:=Convex,faces_min:=FacesMin,
-              faces_med:=FacesMed,faces_max:=FacesMax}) ->
-    Line1 = io_lib:format(?__(1,"Islands: ~w (effective ~.1f)   Tiny: ~.1f%   Seams: ~.2f"),
-                          [Charts,Effective,Tiny,Seams]),
-    Line2 = io_lib:format(?__(2,"Anisotropy: median ~.3f, p99 ~.3f   Compactness: ~.2f   Convexity: ~.2f"),
-                          [Med,P99,Compact,Convex]),
-    Line3 = io_lib:format(?__(3,"Scale ratio: median ~.2f, p99 ~.2f   Faces: min ~w, median ~w, max ~w"),
-                          [RatioMed,RatioP99,FacesMin,FacesMed,FacesMax]),
-    lists:flatten([Line1,$\n,Line2,$\n,Line3]).
 
 redraw(#seg{st=St}=Ss) ->
     wings:redraw(St),

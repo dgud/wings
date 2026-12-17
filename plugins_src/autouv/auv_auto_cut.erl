@@ -10,7 +10,7 @@
 %%
 
 -module(auv_auto_cut).
--export([create/2,cut_edges/4,report/4,defaults/0]).
+-export([open_cuts/2, defaults/0]).
 
 -include_lib("wings/src/wings.hrl").
 
@@ -99,29 +99,71 @@ defaults() ->
       scale => 2.0, min_faces => 30, normal_angle => 35.0, bend_angle => 70.0,
       keep_holes => true, merge_faces => 200, join_limit => 0}.
 
+%% open_cuts(Opts, We) -> {HardEdges, {ReportText, HardEdges} | none}
+%%  The report belongs to the hard edges it was made for, it is not shown
+%%  after they change.
+open_cuts(Opts, We) ->
+    wings_pb:start(?__(1, "Preparing")),
+    try
+        {Charts,Cuts0} = create(Opts, We),
+        wings_pb:update(0.90, ?__(2, "Marking edges")),
+        Cuts = cut_edges(Opts, Charts, Cuts0, We),
+        wings_pb:update(0.97, ?__(3, "Making report")),
+        case report(Opts, Charts, Cuts0, We) of
+            none ->
+                {Cuts,none};
+            Report ->
+                {Cuts,{report_text(Report),Cuts}}
+        end
+    of
+        Result ->
+            wings_pb:done(Result)
+    catch
+        Class:Reason:Stack ->
+            wings_pb:done(),
+            erlang:raise(Class, Reason, Stack)
+    end.
+
+report_text(#{charts:=Charts,effective:=Effective,tiny:=Tiny,seams:=Seams,
+              aniso_med:=Med,aniso_p99:=P99,ratio_med:=RatioMed,ratio_p99:=RatioP99,
+              compact:=Compact,convex:=Convex,faces_min:=FacesMin,
+              faces_med:=FacesMed,faces_max:=FacesMax}) ->
+    Line1 = io_lib:format(?__(1,"Islands: ~w (effective ~.1f)   Tiny: ~.1f%   Seams: ~.2f"),
+                          [Charts,Effective,Tiny,Seams]),
+    Line2 = io_lib:format(?__(2,"Anisotropy: median ~.3f, p99 ~.3f   Compactness: ~.2f   Convexity: ~.2f"),
+                          [Med,P99,Compact,Convex]),
+    Line3 = io_lib:format(?__(3,"Scale ratio: median ~.2f, p99 ~.2f   Faces: min ~w, median ~w, max ~w"),
+                          [RatioMed,RatioP99,FacesMin,FacesMed,FacesMax]),
+    lists:flatten([Line1,$\n,Line2,$\n,Line3]).
+
 %% create(Opts, We) -> {Charts, Cuts}
 %%  Same result as auv_segment:create/2.
 -spec create(opts(), #we{}) -> {[[integer()]], gb_sets:set()}.
 create(Opts, We) ->
+    wings_pb:update(0.0, ?__(1, "Finding start charts")),
     {Charts0,Cuts0} = start_charts(Opts, We),
+    wings_pb:update(0.1, ?__(2, "Finding start cuts")),
     NewCuts =
         lists:foldl(fun(Fs, Acc) ->
                         cut_chart(Fs, Cuts0, Opts, We) ++ Acc
                     end, [], Charts0),
     Cuts1 = gb_sets:union(Cuts0, gb_sets:from_list(NewCuts)),
+    wings_pb:update(0.2, ?__(3, "Normalizing charts")),
     {Charts1,Cuts2} = auv_segment:normalize_charts(Charts0, Cuts1, We),
     {Charts2,Cuts3} =
         case Opts of
             #{scale:=Scale} when Scale > 1.0 ->
+                wings_pb:update(0.3, ?__(4, "Splitting charts")),
                 Seams =
                     lists:foldl(fun(Fs, Acc) ->
-                                    split_chart(Fs, Cuts2, Opts, We) ++ Acc
+                                        split_chart(Fs, Cuts2, Opts, We) ++ Acc
                                 end, [], Charts1),
                 Cuts4 = gb_sets:union(Cuts2, gb_sets:from_list(Seams)),
                 auv_segment:normalize_charts(Charts1, Cuts4, We);
             #{} ->
                 {Charts1,Cuts2}
         end,
+    wings_pb:update(0.9, ?__(5, "Merging small charts")),
     merge_small(Charts2, Cuts3, Opts, We).
 
 %%%
