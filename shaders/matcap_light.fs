@@ -68,15 +68,26 @@ void main(void)
     // to the center of the image and the ones at the silhouette to its border.
     // MatCapRadius < 1.0 keeps the border texels from being sampled.
     vec3 vn = matcapViewNormal(get_normal());
-    // 0.497 instead of 0.5: stay half a texel inside the image so the
-    // silhouette never samples the border texels
-    vec2 uv = matcapRotate(vn.xy, MatCapRot)*0.497*MatCapRadius + 0.5;
 
     // The material roughness (also from the map) picks a blurrier mip level.
     // The square root makes a slightly rough material already look blurred.
     float lod = 0.0;
     if(MatCapUseMaterial > 0)
         lod = sqrt(get_pbr_omr().g) * MatCapRoughness * MatCapMaxLod;
+
+    // A blurry level averages texels from around the lookup point. At the
+    // silhouette that reaches outside the sphere of the image, which is dark,
+    // so the rim gets a dark outline. Keep the lookup away from the rim by
+    // what the blur adds to one texel of the full size image. The image has
+    // 2^(MatCapMaxLod+4) texels across and a texel of level lod is 2^lod
+    // times larger.
+    float texel = exp2(-MatCapMaxLod - 4.0);
+    float blur = max(exp2(lod)*texel - texel, 0.0);
+    float radius = min(MatCapRadius, (0.5 - blur)/0.497);
+
+    // 0.497 instead of 0.5: stay half a texel inside the image so the
+    // silhouette never samples the border texels
+    vec2 uv = matcapRotate(vn.xy, MatCapRot)*0.497*radius + 0.5;
 #ifdef GL_ARB_shader_texture_lod
     vec4 color = texture2DLod(MatCapMap, uv, lod);
 #else
@@ -92,9 +103,12 @@ void main(void)
         // The matcap has no separate diffuse and specular layers, as the
         // Blender ones have (diffuse is multiplied, specular is added). A
         // fraction of it is not multiplied by the albedo, so dark materials
-        // keep their shape. Metals tint the specular, so they get less of it.
-        float spec = 0.2 * (1.0 - get_pbr_omr().b);
+        // keep their shape. Metals tint the specular, so they get less of it,
+        // and they have no diffuse light, so they are also darker.
+        float met = get_pbr_omr().b;
+        float spec = 0.2 * (1.0 - met);
         vec3 lit = color.rgb * mix(albedo, vec3(1.0), spec);
+        lit *= mix(1.0, 0.7, met);
         // Same occlusion strength as the camera light
         lit = mix(lit, lit * get_occlusion(), 0.7);
         color.rgb = lit + emi;
