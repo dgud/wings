@@ -164,7 +164,8 @@ set_os_cursor(Name, CursorId) ->
         undefined -> ignore;
         Win ->
             Cursors = ?GET(cursors),
-            Cursor = proplists:get_value(CursorId, Cursors),
+            Arrow = proplists:get_value(arrow, Cursors),
+            Cursor = proplists:get_value(CursorId, Cursors, Arrow),
             wxWindow:setCursor(Win, Cursor),
             ok
     end.
