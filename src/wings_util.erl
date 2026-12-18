@@ -562,7 +562,6 @@ translation_string(show_colors)         -> ?__(52,"Show Colors");
 translation_string(show_materials)      -> ?__(53,"Show Materials");
 translation_string(show_textures)       -> ?__(54,"Show Textures");
 translation_string(scene_lights)        -> ?__(55,"Scene Lights");
-translation_string(toggle_lights)       -> ?__(56,"Toggle Lights");
 translation_string(orthogonal_view)     -> ?__(57,"Orthographic View");
 translation_string(reset)               -> ?__(58,"Reset View");
 translation_string(aim)                 -> ?__(59,"Aim");
