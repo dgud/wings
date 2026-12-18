@@ -95,11 +95,10 @@ void main(void)
 #endif
     color.rgb = matcapAdjust(color.rgb);
     vec4 basecolor = get_basecolor();
-    color.a = basecolor.a;
+    // The matcap texture is sRGB. The shading is done in linear space, as in
+    // the other light shaders, and output_color() encodes the result.
+    vec3 lin = SRGBtoLINEAR(color).rgb;
     if(MatCapUseMaterial > 0) {
-        // The matcap texture is sRGB, the material values are linear
-        vec3 albedo = pow(basecolor.rgb, vec3(1.0/2.2));
-        vec3 emi = pow(get_emission(), vec3(1.0/2.2));
         // The matcap has no separate diffuse and specular layers, as the
         // Blender ones have (diffuse is multiplied, specular is added). A
         // fraction of it is not multiplied by the albedo, so dark materials
@@ -107,13 +106,16 @@ void main(void)
         // and they have no diffuse light, so they are also darker.
         float met = get_pbr_omr().b;
         float spec = 0.2 * (1.0 - met);
-        vec3 lit = color.rgb * mix(albedo, vec3(1.0), spec);
+        // The share of white was tuned in sRGB space. Mixing it in linear
+        // space washes the colors out (a pure red tint gets a 0.48 green
+        // and blue instead of 0.2), so the tint is mixed in sRGB.
+        vec3 tint = mix(pow(max(basecolor.rgb, vec3(0.0)), vec3(1.0/2.2)), vec3(1.0), spec);
+        vec3 lit = lin * pow(tint, vec3(2.2));
         lit *= mix(1.0, 0.7, met);
         // Same occlusion strength as the camera light
         lit = mix(lit, lit * get_occlusion(), 0.7);
-        color.rgb = lit + emi;
+        lin = lit + get_emission();
     }
-    // Exposure is linear and the matcap is sRGB
-    color.rgb *= pow(Exposure, 1.0/2.2);
-    gl_FragColor = color;
+    lin *= Exposure;
+    gl_FragColor = vec4(output_color(lin), basecolor.a);
 }

@@ -21,7 +21,7 @@
 
 %% Used by wings_proxy.
 -export([create_vab/4,create_tangent_vab/5,
-	 add_ts/5,add_tangents/3]).
+	 add_ts/5,add_tangents/3,transparent_centers/3]).
 
 -export_type([face_map/0,face_tris/0,plan/0]).
 
@@ -226,12 +226,50 @@ smooth(#dlo{ns={_}}=D0, St, Attr) ->
     D = wings_draw:update_normals(D0),
     smooth(D, St, Attr);
 smooth(#dlo{vab=none}=D, St, Attr) ->
-    setup_smooth_normals(work(D, St, Attr));
+    smooth_vab(work(D, St, Attr), St);
 smooth(#dlo{vab=#vab{face_vs=none}}=D, St, Attr) ->
-    setup_smooth_normals(work(D, St, Attr));
-smooth(D=#dlo{vab=#vab{face_sn=none}}, _St, _) ->
-    setup_smooth_normals(D);
+    smooth_vab(work(D, St, Attr), St);
+smooth(D=#dlo{vab=#vab{face_sn=none}}, St, _) ->
+    %% The vab was built by work/3 (flat shading); add what smooth needs.
+    smooth_vab(D, St);
 smooth(D, _, _) -> D.
+
+smooth_vab(D, St) ->
+    setup_smooth_normals(add_transparent_centers(D, St)).
+
+add_transparent_centers(#dlo{vab=Vab,src_we=We}=D, St) ->
+    D#dlo{vab=transparent_centers(Vab, We, St)}.
+
+%% transparent_centers(Vab, We, St) -> Vab
+%%  Store the centre of the bounding box (in object coordinates) of
+%%  the faces of each transparent material. For subdivided
+%%  proxies We is the cage, which is close enough for sorting.
+-spec transparent_centers(#vab{}, #we{fs :: gb_trees:tree()}, #st{}) -> #vab{}.
+transparent_centers(#vab{mat_map=[_|_]=MatMap}=Vab, #we{fs=Ftab}=We,
+                    #st{mat=Mtab}) ->
+    IsTr = fun(Mat) ->
+                   is_atom(Mat) andalso gb_trees:is_defined(Mat, Mtab)
+                       andalso wings_material:is_transparent(Mat, Mtab)
+           end,
+    case [Mat || {Mat,_,_,_} <- MatMap, IsTr(Mat)] of
+        [] ->
+            Vab#vab{tr_centers=#{}};
+        TrMats ->
+            Visible = wings_we:visible(gb_trees:to_list(Ftab), We),
+            MatFaces = mat_faces(Visible, We),
+            Centers = #{Mat => mat_center(proplists:get_value(Mat, MatFaces, []), We)
+                        || Mat <- TrMats},
+            Vab#vab{tr_centers=Centers}
+    end;
+transparent_centers(Vab, _We, _St) ->
+    Vab#vab{tr_centers=#{}}.
+
+mat_center([], _We) ->
+    e3d_vec:zero();
+mat_center(Fs, We) ->
+    Ps = lists:append([wings_face:vertex_positions(Face, Edge, We)
+                       || {Face,Edge} <- Fs]),
+    e3d_bv:center(e3d_bv:box(Ps)).
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 

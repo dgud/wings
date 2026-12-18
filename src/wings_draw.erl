@@ -899,10 +899,21 @@ draw_smooth_faces(#vab{mat_map=MatMap}=Vab, #st{mat=Mtab}) ->
 	    %% All faces are solid.
 	    {[DrawSolid,none],false};
 	_ ->
-	    %% Create the display list for the transparent faces.
-	    DrawTr = draw_mat_faces(Vab, Extra, Transparent, Mtab),
+            %% One display list per transparent material group, tagged
+            %% with the centre of the group so that the renderer can
+            %% depth sort the groups.
+            DrawTr = [draw_tr_group(Vab, Extra, Group, Mtab) ||
+                         Group <- Transparent],
 	    {[DrawSolid,DrawTr],true}
     end.
+
+draw_tr_group(#vab{tr_centers=Centers}=Vab, Extra, {Mat,_,_,_}=Group, Mtab) ->
+    {call,Draw,Vab} = draw_mat_faces(Vab, Extra, [Group], Mtab),
+    %% See wings_draw_setup:transparent_centers/3.
+    Center = maps:get(Mat, Centers, e3d_vec:zero()),
+    %% Used to skip the group in the alpha test pass (wings_render).
+    MaxAlpha = wings_material:max_alpha(Mat, Mtab),
+    {call,{tr_group,Center,MaxAlpha,Draw},Vab}.
 
 draw_mat_faces(Vab, Extra, MatGroups, Mtab) ->
     ActiveColor = wings_draw_setup:has_active_color(Vab),

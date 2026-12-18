@@ -41,6 +41,17 @@ vec4 SRGBtoLINEAR(vec4 srgbIn)
     return vec4(linOut,srgbIn.w);
 }
 
+// Set when drawing into the linear (float) buffer used with scene
+// lights; the passes are then summed in linear space and encoded once
+// by linear_resolve.fs. Otherwise each pass encodes its own output.
+uniform int LinearOut;
+
+vec3 output_color(vec3 col)
+{
+    if (LinearOut > 0) return col;
+    return pow(col, vec3(1.0/2.2));
+}
+
 PBRInfo calc_views(vec3 Norm, vec3 View, vec3 Light)
 {
   PBRInfo pbr;

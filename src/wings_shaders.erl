@@ -58,6 +58,7 @@ compile_all() ->
                  {spot_light, spot_light, [], ""},
                  {area_light, area_light, [], ""},
                  {light_light, light_light, [], ""},
+                 {linear_resolve, linear_resolve, [{'LinearBuf', 0}], ""},
                  {grid, grid, [], ""}
                 ],
     Make = fun({Id, Name, Uniforms, Desc}, Acc) ->
@@ -86,13 +87,14 @@ use_prog(Name, RS) ->
             RS1 = set_uloc(ws_matrix, e3d_mat:identity(), RS0),
             RS2 = set_uloc(ws_eyepoint, maps:get(ws_eyepoint, RS1, undefined), RS1),
             RS3 = wings_shaders:set_uloc(bg_rotate, wings_pref:get_value(show_bg_rotate), RS2),
+            RS4 = set_uloc('LinearOut', maps:get(linear_out, RS3, 0), RS3),
 
             case Name of
                 1 ->
-                    WorldFromView = e3d_transform:inv_matrix(maps:get(view_from_world, RS3)),
+                    WorldFromView = e3d_transform:inv_matrix(maps:get(view_from_world, RS4)),
                     LPos = e3d_mat:mul_point(WorldFromView, wings_pref:get_value(cl_lightpos)),
-                    RS4 = set_uloc('ws_lightpos', LPos, RS3),
-                    set_uloc('LightColor', linear(cl_lightcol), RS4);
+                    RS5 = set_uloc('ws_lightpos', LPos, RS4),
+                    set_uloc('LightColor', linear(cl_lightcol), RS5);
                 2 ->
                     UseMaterial =
                         case wings_pref:get_value(matcap_use_material) of
@@ -101,7 +103,7 @@ use_prog(Name, RS) ->
                         end,
                     Rot = wings_pref:get_value(matcap_rotate) * math:pi() / 180.0,
                     Hue = wings_pref:get_value(matcap_hue) * math:pi() / 180.0,
-                    ViewMat = e3d_transform:matrix3x3(maps:get(view_from_world, RS3)),
+                    ViewMat = e3d_transform:matrix3x3(maps:get(view_from_world, RS4)),
                     MaxLod = case ?GET(matcap_max_lod) of
                                  undefined -> 0.0;
                                  Lod -> Lod
@@ -121,9 +123,9 @@ use_prog(Name, RS) ->
                         fun({Id,Val}, RSn) ->
                             set_uloc(Id, Val, RSn)
                         end,
-                    lists:foldl(SetUniform, RS3, Uniforms);
+                    lists:foldl(SetUniform, RS4, Uniforms);
                 _ ->
-                    RS3
+                    RS4
             end;
         Shaders ->
             error({shader_not_found, Name, maps:keys(Shaders)})

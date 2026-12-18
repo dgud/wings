@@ -20,7 +20,7 @@
 -export([load/1, load/2, 
 	 convert/2, convert/3, convert/4, 
 	 save/2, save/3, save_bin/2, save_bin/3,
-         add_alpha/2,
+         add_alpha/2, min_alpha/1,
          channel/2, expand_channel/2, replace_channel/3, invert_channel/2,
 	 bytes_pp/1, pad_len/2, format_error/1,
 	 fix_outtype/3
@@ -114,6 +114,29 @@ add_alpha(<<>>, <<>>, Acc) -> Acc.
 with_alpha(r8g8b8) -> r8g8b8a8;
 with_alpha(b8g8r8) -> b8g8r8a8.
 
+
+%% Desc: Returns the lowest Alpha value
+-spec min_alpha(#e3d_image{}) -> float().
+min_alpha(#e3d_image{type=a8, image=Data}) -> min_alpha_1(Data, 255);
+min_alpha(#e3d_image{bytes_pp=4, type=r8g8b8a8, image=Data}) -> min_alpha_4(Data, 255);
+min_alpha(#e3d_image{bytes_pp=4, type=b8g8r8a8, image=Data}) -> min_alpha_4(Data, 255);
+min_alpha(_) -> 1.0.
+
+min_alpha_1(<<A:8, Rest/binary>>, Min) ->
+    if A =:= 0 -> 0.0;
+       A < Min -> min_alpha_1(Rest, A);
+       true -> min_alpha_1(Rest, Min)
+    end;
+min_alpha_1(<<>>, Min) ->
+    Min / 255.
+
+min_alpha_4(<<_:24, A:8, Rest/binary>>, Min) ->
+    if A =:= 0 -> 0.0;
+       A < Min -> min_alpha_4(Rest, A);
+       true -> min_alpha_4(Rest, Min)
+    end;
+min_alpha_4(<<>>, Min) ->
+    Min / 255.
 
 %% Func: channel(r|g|b|a, #e3d_image{})
 %% Rets: #e3d_image

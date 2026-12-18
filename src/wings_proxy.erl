@@ -217,7 +217,7 @@ smooth(D=#dlo{proxy_data=#sp{smooth=none,
 			     type=Type,
 			     we=We}=Pd0,
 	      mirror=MM},St) ->
-    Vab = case Type of 
+    Vab1 = case Type of
 	      ?MODULE ->
 		  PartialNs = lists:sort(FN),
 		  Flist = wings_we:normals(PartialNs, We, MM),
@@ -232,6 +232,8 @@ smooth(D=#dlo{proxy_data=#sp{smooth=none,
 	      _ ->
 		  Vab0
 	  end,
+    %% Centres from the cage; close enough to sort transparent materials.
+    Vab = wings_draw_setup:transparent_centers(Vab1, We, St),
     DL  = wings_draw:draw_smooth_faces(Vab, St),
     D#dlo{proxy_data=Pd0#sp{smooth=DL, vab=Vab}};
 smooth(D,_) ->

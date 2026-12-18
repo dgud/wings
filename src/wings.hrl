@@ -328,7 +328,8 @@
             {0, binary()} | wings_vtx_buffer(),  %Edges 2*Vertex coords
 	  face_map = none ::
             'none' | wings_draw_setup:face_map(), %FaceId -> {BinPos,TriCount}
-	  mat_map  = none                        %Face per Material draw info
+	  mat_map  = none,                       %Face per Material draw info
+          tr_centers = #{} :: #{atom() => e3d_vec:point()} %Centre per transparent material
 	 }).
 
 -type vab() :: #vab{}.
