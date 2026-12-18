@@ -19,7 +19,8 @@
 -include("wings.hrl").
 
 -export([init/0, quit/0, version_info/0,
-	 set_cursor/1,set_cursor/2,get_cursor/0,get_cursor/1,hourglass/0,eyedropper/0,
+	 set_cursor/1,set_cursor/2,get_cursor/0,get_cursor/1,
+	 hourglass/0,eyedropper/0,
 	 get_mouse_state/0, is_modkey_pressed/1, is_key_pressed/1,
 	 get_buffer/2, read_buffer/3, get_bin/1,
 	 is_maximized/0, maximize/0, set_title/1, set_icon/2,
@@ -129,11 +130,11 @@ blank(PreDef) ->
     end.
 
 set_cursor(CursorId) ->
-    case get(active_cursor) of
+    case get({top_frame, active_cursor}) of
         CursorId -> ok;
         _ ->
             set_os_cursor(?GET(top_frame), CursorId),
-            put(active_cursor, CursorId),
+            put({top_frame, active_cursor}, CursorId),
             ok
     end.
 
@@ -153,10 +154,10 @@ set_cursor(Name, CursorId) ->
     end.
 
 get_cursor() ->
-    ?GET(active_cursor).
+    get_cursor(top_frame).
 
 get_cursor(Name) ->
-    ?GET({Name, active_cursor}).
+    get({Name, active_cursor}).
 
 set_os_cursor(Name, CursorId) ->
     case wings_wm:wxwindow(Name) of

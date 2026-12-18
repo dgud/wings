@@ -14,7 +14,8 @@
 -module(wings_io).
 
 -export([init/0,quit/0,
-	 set_cursor/1,set_cursor/2,get_cursor/0,get_cursor/1,hourglass/0,eyedropper/0,
+	 set_cursor/1,set_cursor/2,get_cursor/0,get_cursor/1,
+	 hourglass/0,eyedropper/0,
 	 info/1, info/3, version_info/0,
 
 	 is_maximized/0, maximize/0, set_title/1, reset_video_mode_for_gl/1,

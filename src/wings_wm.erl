@@ -270,6 +270,7 @@ delete_windows(Name, W0) ->
                 _ -> ignore
             end,
 	    erase(Obj),
+	    erase({Name, active_cursor}), %% per-window cursor cache of wings_io_wx
 	    delete_props(Name),
 	    This = this(),
 	    W = gb_trees:delete_any(Name, W0),
