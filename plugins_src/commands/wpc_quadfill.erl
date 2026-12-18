@@ -266,7 +266,8 @@ fill_odd(N, Face, Ring, Opts, We0) ->
     Va = lists:nth(I+1, Ring),
     Vb = lists:nth((I+S1) rem N + 1, Ring),
     Vc = lists:nth((I+S1+S2) rem N + 1, Ring),
-    {We1,Tri} = triangle_chords(Face, [{Va,Vb,Vc,S1},{Vb,Vc,Va,S2},{Vc,Va,Vb,N-S1-S2}], We0),
+    Arcs = [{Va,Vb,Vc,S1},{Vb,Vc,Va,S2},{Vc,Va,Vb,N-S1-S2}],
+    {We1,Tri,Chords} = triangle_chords(Face, Arcs, [], We0),
     Corners = [Va,Vb,Vc],
     We2 = wings_extrude_face:faces([Tri], We1),
     TriVs = wings_face:vertices_ccw(Tri, We2),
@@ -274,7 +275,7 @@ fill_odd(N, Face, Ring, Opts, We0) ->
                           place_corner(T, Corners, Hub, W)
                       end, We2, TriVs),
     Flat = #{T => corner_pos(T, Corners, flat_hub(Hub), We2) || T <- TriVs},
-    We4 = dissolve_chords(Corners, N, S1, S2, We3),
+    We4 = lists:foldl(fun wings_edge:dissolve_edge/2, We3, Chords),
     Regions = lists:usort(lists:append([corner_faces(T, Tri, We4) || T <- TriVs])),
     {We5,Patch} = fill_pieces(Regions, Opts#{rot=>0,flat=>Flat}, We4, []),
     We = lift_triangle(TriVs, Ring, Hub, We5),
@@ -369,16 +370,19 @@ lift_triangle(true, TriVs, Ring, Cen, Dir, We0) ->
                    (_, We) -> We
                 end, We0, TriVs).
 
-%% triangle_chords(Big, [{Va,Vb,Vc,Edges}], We) -> {We,TriangleFace}
+%% triangle_chords(Big, [{Va,Vb,Vc,Edges}], Chords, We) -> {We,TriangleFace,Chords}
 %%  Connect Va-Vb (when the arc has more than one edge) in the face that
-%%  holds the opposite vertex Vc.
-triangle_chords(Big, [{Va,Vb,Vc,Edges}|Arcs], We0) when Edges >= 3 ->
+%%  holds the opposite vertex Vc. The new edges are collected in Chords,
+%%  so that they are not mistaken for an older edge between the same
+%%  two vertices.
+triangle_chords(Big, [{Va,Vb,Vc,Edges}|Arcs], Chords, We0) when Edges >= 3 ->
     {We1,New} = wings_vertex:force_connect(Va, Vb, Big, We0),
-    triangle_chords(pick_face([Big,New], [Vc], We1), Arcs, We1);
-triangle_chords(Big, [_|Arcs], We) ->
-    triangle_chords(Big, Arcs, We);
-triangle_chords(Tri, [], We) ->
-    {We,Tri}.
+    Chord = wings_vertex:edge_through(Va, Vb, Big, We1),
+    triangle_chords(pick_face([Big,New], [Vc], We1), Arcs, [Chord|Chords], We1);
+triangle_chords(Big, [_|Arcs], Chords, We) ->
+    triangle_chords(Big, Arcs, Chords, We);
+triangle_chords(Tri, [], Chords, We) ->
+    {We,Tri,Chords}.
 
 place_corner(T, Corners, Hub, We) ->
     We#we{vp=array:set(T, corner_pos(T, Corners, Hub, We), We#we.vp)}.
@@ -391,16 +395,6 @@ corner_pos(T, Corners, Hub, We) ->
                              end, [], T, We),
     [R] = [V || V <- Near, lists:member(V, Corners)],
     tri_point(wings_vertex:pos(R, We), Hub).
-
-%%  Remove the chord of each arc that has one: the side quad beside the
-%%  triangle then joins the arc's polygon.
-dissolve_chords([Va,Vb,Vc], N, S1, S2, We0) ->
-    Arcs = [{Va,Vb,S1},{Vb,Vc,S2},{Vc,Va,N-S1-S2}],
-    lists:foldl(fun({A,B,Edges}, W) when Edges >= 3 ->
-                        [{Edge,_,_}|_] = wings_vertex:edge_through(A, B, W),
-                        wings_edge:dissolve_edge(Edge, W);
-                   (_, W) -> W
-                end, We0, Arcs).
 
 corner_faces(T, Tri, We) ->
     wings_vertex:fold(fun(_, F, _, A) when F =/= Tri -> [F|A];
@@ -517,7 +511,7 @@ fill_star(Off, Face, Ring, Opts, We0) ->
     Curv = maps:get(curv, Opts, ?DEFAULT_CURVATURE) / 100,
     PosO = star_center(Ps, [V0,V1,V2,V3,V4,V5], Face, Curv, We0),
     {We1,New} = wings_vertex:force_connect(V0, V3, Face, We0),
-    [{Chord,_,_}|_] = wings_vertex:edge_through(V0, V3, We1),
+    Chord = wings_vertex:edge_through(V0, V3, Face, We1),
     {We2,O} = wings_edge:fast_cut(Chord, PosO, We1),
     Fa = pick_face([Face,New], [V1], We2),
     Fb = pick_face([Face,New], [V4], We2),
@@ -1528,7 +1522,7 @@ apply_cut(Face, Ring, I, J, Cut, We0) ->
     Va = lists:nth(I+1, Ring),
     Vb = lists:nth(J+1, Ring),
     {We1,New} = wings_vertex:force_connect(Va, Vb, Face, We0),
-    [{Edge,_,_}|_] = wings_vertex:edge_through(Va, Vb, We1),
+    Edge = wings_vertex:edge_through(Va, Vb, Face, We1),
     #edge{vs=Vs} = array:get(Edge, We1#we.es),
     %% Edge keeps the part next to its start vertex, so cut from the
     %% far end.
