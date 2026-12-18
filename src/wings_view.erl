@@ -229,6 +229,8 @@ command(align_to_selection, St) ->
 command({light,Light}, St) ->
     select_light(Light),
     St;
+command(matcap_options, St) ->
+    wings_view_win:matcap_options(St);
 command(camera_settings, St) ->
     camera(St);
 command(Key, St) ->
