@@ -55,11 +55,13 @@ import_fun(Attr) ->
         FBXPath = filename:dirname(Filename),
         _ObjName = filename:basename(Filename,FilenameExt),
         
-        {Models,MatL} = read_fbx_to_models(Filename),
+        {Models,MatL,SceneFields} = read_fbx_to_models(Filename),
         Objs = lists:append([from_fbx_model_to_obj(M) || M <- Models]),
         Mats = [from_fbx_material(Mt, FBXPath) || Mt <- MatL],
         
-        {ok, import_transform(#e3d_file{objs=Objs,mat=Mats}, Attr)}
+        SceneAttr = metadata_attr(SceneFields),
+        E3DFile = #e3d_file{objs=Objs,mat=Mats,attr=SceneAttr},
+        {ok, import_transform(E3DFile, Attr)}
     end.
     
 %% FBX models seem to be normally 0 ... 100.0
@@ -136,10 +138,44 @@ from_fbx_model_to_obj({{model,ObjAtomName},L}) ->
                 ns=Ns,
                 he=HEs
             },
-            [#e3d_object{name=atom_to_list(ObjAtomName),obj=Mesh}]
+            Props = proplists:get_value(prop, L, []),
+            UserFields = [{Name,Value} || {Name,{kstring,Value}} <- Props],
+            [#e3d_object{name=atom_to_list(ObjAtomName),obj=Mesh,
+                         attr=metadata_attr(UserFields)}]
     end;
 from_fbx_model_to_obj(_) ->
     [].
+
+%% The attribute for #e3d_file{} or #e3d_object{} from the SceneInfo names
+%% and the user properties.
+metadata_attr(Entries) ->
+    Fields = [{field_key(Name),utf8_text(Value)} || {Name,Value} <- Entries],
+    Filled = [Field || {_,Value}=Field <- Fields, Value =/= ""],
+    Map0 = maps:from_list(Filled),
+    Map =
+        case maps:take(keywords, Map0) of
+            {Keywords,Map1} -> maps:merge(#{subject => Keywords}, Map1);
+            error -> Map0
+        end,
+    case wpc_metadata:from_map(Map) of
+        [] -> [];
+        Metadata -> [{metadata,Metadata}]
+    end.
+
+field_key(<<"Title">>) -> title;
+field_key(<<"Subject">>) -> subject;
+field_key(<<"Author">>) -> creator;
+field_key(<<"Comment">>) -> comments;
+field_key(<<"Keywords">>) -> keywords;
+field_key(<<"wings_",Field/binary>>) ->
+    wpc_metadata:key(binary_to_list(Field));
+field_key(_) -> none.
+
+utf8_text(Value) ->
+    case unicode:characters_to_list(Value) of
+        Text when is_list(Text) -> Text;
+        _ -> ""
+    end.
 
 %% Set material to e3d_face
 %%
@@ -645,8 +681,7 @@ from_fbx_tex_img([_|L]) ->
 %%
 
 read_fbx_to_models(Fln) ->
-    {Models,MatL} = rd_fbx(Fln),
-    {Models,MatL}.
+    rd_fbx(Fln).
 
 
 
@@ -748,7 +783,7 @@ move_to_geom([], O1, O2)
 %%%
 
 -record(fbt, {
-    header,
+    header = [],
     global,
     documents,
     references,
@@ -1046,8 +1081,19 @@ trav_1([{Name,_Prop,List}|L], FBT) ->
 
 
 
-trav_header(_L) ->
-    [].
+%% Only the fields of SceneInfo are of use, as a list of {Name, Value}.
+trav_header(List) ->
+    Info = [Sub || {<<"SceneInfo">>,_,Sub} <- List],
+    MetaData = [{Name,Value} || Sub <- Info,
+                                {<<"MetaData">>,_,Entries} <- Sub,
+                                {Name,[Value|_],_} <- Entries,
+                                is_binary(Value)],
+    Props = [{Name,Value}
+             || Sub <- Info,
+                {<<"Properties70">>,_,Entries} <- Sub,
+                {<<"P">>,[Name,_,_,_,Value|_],_} <- Entries,
+                is_binary(Value)],
+    MetaData ++ Props.
 
 trav_global(_L) ->
     [].
@@ -1625,8 +1671,13 @@ rd_fbx_1(BW, Cont, OL) ->
             rd_fbx_1(BW, Cont_1, [Rec|OL])
     end.
 rd_fbx_2(_Cont, OL) ->
-    {RootNode, ML} = connectobj(trav(OL)),
-    tmod(RootNode, ML).
+    model_tree(trav(OL)).
+
+%% -> {Models, Materials, SceneFields}
+model_tree(#fbt{header=SceneFields}=FBT) ->
+    {RootNode, ML} = connectobj(FBT),
+    {Models, MatL} = tmod(RootNode, ML),
+    {Models, MatL, SceneFields}.
 
 
 %% Read the header to determine if it is a binary or text file
@@ -1895,8 +1946,7 @@ read_record_3_r(BW, BP, OL) ->
 read_fbxa_content(Cont) ->
     {ok, Tokens} = tok(fbxa_strip_comments(Cont)),
     {ok, P} = parse(Tokens),
-    {RootNode, ML} = connectobj(trav(P)),
-    tmod(RootNode, ML).
+    model_tree(trav(P)).
 
 %% Remove comments from FBX text
 fbxa_strip_comments(Content) ->
@@ -2123,5 +2173,5 @@ fbxa_bool_str(<<"W">>) ->
 
 t_bin() ->
     {ok,Fo}=file:open("debug.out",[write]),
-    {Models,Mats}=read_fbx_to_models("box.fbx"),io:format(Fo,"Models=~p~nMats=~p~n", [Models,Mats]),file:close(Fo).
+    {Models,Mats,_}=read_fbx_to_models("box.fbx"),io:format(Fo,"Models=~p~nMats=~p~n", [Models,Mats]),file:close(Fo).
 

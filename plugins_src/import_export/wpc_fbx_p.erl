@@ -57,7 +57,8 @@ props() ->
 
 %% FBX export options
 -record(fopt, {
-    compress = true
+    compress = true,
+    metadata = #{}
 }).
 
 
@@ -96,9 +97,10 @@ export_fun(Attr, _Version, Compressed) ->
         Filetype = proplists:get_value(default_filetype, Attr, ".png"),
         Contents_1 = wpa:save_images(Contents_0, Dir, Filetype),
         
-        #e3d_file{objs=ObjsW,mat=EMat}=export_transform(Contents_1, Attr),
+        #e3d_file{objs=ObjsW,mat=EMat,attr=FileAttr} =
+            export_transform(Contents_1, Attr),
         
-        FbxOpt = #fopt{compress=Compressed},
+        FbxOpt = #fopt{compress=Compressed,metadata=metadata_fields(FileAttr)},
         
         FilenameExt = filename:extension(Filename),
         _FilenamePrefix = filename:rootname(Filename, FilenameExt),
@@ -143,7 +145,8 @@ common_mesh_options(Type) ->
 
 %% Prepare models from e3d to an intermediate 
 %% nested list and tuple structure.
-object_for_fbx(_Options, #e3d_object{name=ObjName,obj=#e3d_mesh{}=Msh}=_) ->
+object_for_fbx(_Options, #e3d_object{name=ObjName,obj=#e3d_mesh{}=Msh,
+                                     attr=Attr}) ->
     #e3d_mesh{ns=Norms,vs=Vertices,tx=Texs,fs=Fs,he=HEs} = e3d_mesh:vertex_normals(Msh),
     MatList_0 = object_for_fbx_matlist(Fs),
     MatList_1 = lists:usort([{B,A} || {A,B} <- MatList_0]),
@@ -154,7 +157,9 @@ object_for_fbx(_Options, #e3d_object{name=ObjName,obj=#e3d_mesh{}=Msh}=_) ->
     %% Calculate the unique edges and if they are soft edges.
     VtxList = [Vs || #e3d_face{vs=Vs} <- Fs],
     Edges = uedge_list(VtxList, HEs),
+    UserProps = user_props(metadata_fields(Attr)),
     {model, ObjName, MatList ++ [
+        {user_props, UserProps},
         {geom, [
             {vertices, Vertices},
             {vtxindex, VtxList},
@@ -175,6 +180,19 @@ object_for_fbx_matlist(Fs) ->
                         OL
                 end
         end, orddict:new(), Fs).
+
+
+metadata_fields(Attr) ->
+    wpc_metadata:to_map(proplists:get_value(metadata, Attr, [])).
+
+%% Fields without a place of their own are written as user properties.
+user_props(Fields) ->
+    [{<<"wings_",(atom_to_binary(Key))/binary>>,
+      {kstring_user,metadata_string(Value)}}
+     || Key := Value <- maps:iterator(Fields, ordered)].
+
+metadata_string(Value) when is_atom(Value) -> atom_to_binary(Value);
+metadata_string(Value) -> str_to_utf8b(Value).
 
 
 %% Prepare materials from e3d to an intermediate 
@@ -649,6 +667,10 @@ prop({Name,{ktime,Time}}) ->
     ?PROPTUPLE(Name, [
         <<"KTime">>,<<>>,<<>>,
             {attr_int64, Time}
+    ]);
+prop({Name,{kstring_user,Str}}) when is_binary(Str) ->
+    ?PROPTUPLE(Name, [
+        <<"KString">>,<<>>,<<"U">>,Str
     ]);
 prop({Name,{kstring,Str}}) when is_binary(Str) ->
     ?PROPTUPLE(Name, [
@@ -1213,7 +1235,7 @@ fbx_form_header_ext_creation_time_stamp(CreationTime) ->
         [<<"Millisecond">>, [{attr_int, Millisecond}]] 
     ].
 
-fbx_form_header_ext(CreationTool, CreationTime, TimeSaved) ->
+fbx_form_header_ext(CreationTool, CreationTime, TimeSaved, Fields) ->
     WingsName = <<"Wings3D">>,
     WingsVersion = <<"1.0">>,
     [<<"FBXHeaderExtension">>, [],
@@ -1227,12 +1249,12 @@ fbx_form_header_ext(CreationTool, CreationTime, TimeSaved) ->
             [<<"Version">>, [{attr_int, 100}]],
             [<<"MetaData">>, [],
                 [<<"Version">>, [{attr_int,100}]],
-                [<<"Title">>, [{attr_str, <<"">>}]],
-                [<<"Subject">>, [{attr_str, <<"">>}]],
-                [<<"Author">>, [{attr_str, <<"">>}]],
+                [<<"Title">>, [{attr_str, scene_info(title, Fields)}]],
+                [<<"Subject">>, [{attr_str, scene_info(subject, Fields)}]],
+                [<<"Author">>, [{attr_str, scene_info(creator, Fields)}]],
                 [<<"Keywords">>, [{attr_str, <<"">>}]],
                 [<<"Revision">>, [{attr_str, <<"">>}]],
-                [<<"Comment">>, [{attr_str, <<"">>}]]
+                [<<"Comment">>, [{attr_str, scene_info(comments, Fields)}]]
             ],
             proplist_to_properties70([
                 {<<"DocumentUrl">>, {kstring, <<>>}},
@@ -1248,9 +1270,13 @@ fbx_form_header_ext(CreationTool, CreationTime, TimeSaved) ->
                 {<<"LastSaved|ApplicationName">>, {kstring, WingsName}},
                 {<<"LastSaved|ApplicationVersion">>, {kstring, WingsVersion}},
                 {<<"LastSaved|DateTime_GMT">>, {datetime, TimeSaved}}
-            ])
+            ] ++ user_props(maps:without([title,subject,creator,comments],
+                                         Fields)))
         ]
     ].
+
+scene_info(Key, Fields) ->
+    metadata_string(maps:get(Key, Fields, "")).
 
 fbx_form_global_settings() ->
     [<<"GlobalSettings">>, [],
@@ -1301,7 +1327,7 @@ object_mesh_model_props(A) ->
     D1 ++ D2 ++ [
         %% Have our model rescaled from 0.0 ... 1.0 to 0.0 ... 100.0
         {<<"Lcl Scaling">>, {lclscaling,100.0,100.0,100.0}}
-    ].
+    ] ++ proplists:get_value(user_props, A, []).
 
     
 object_mesh_model_props_rpiv([X,Y,Z]) ->
@@ -1634,7 +1660,8 @@ fbx_form(FbxOpt, Objs0, Mats0, IdAMap) ->
 
     {
         [
-            fbx_form_header_ext(CreationTool, CreationTime, TimeSaved),
+            fbx_form_header_ext(CreationTool, CreationTime, TimeSaved,
+                                FbxOpt#fopt.metadata),
             [<<"FileId">>, [{attr_data, FileID}]],
             [<<"CreationTime">>, [{attr_str, CreationTimeTop}]],
             [<<"Creator">>, [{attr_str, CreationTool}]],
