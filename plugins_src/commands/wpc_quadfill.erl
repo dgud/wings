@@ -16,6 +16,7 @@
 -define(EPSILON0, 1.0e-9).
 -define(EPSILON1, 1.0e-12).
 -define(DEFAULT_CURVATURE, 100).
+-define(FULL_CURVATURE_COS, 0.5).
 -define(TANGENT_GAIN, 0.4).
 -define(DEFAULT_RELAX, 0).
 -define(RELAX_OMEGA, 1.5).
@@ -96,26 +97,87 @@ face_sizes(St) ->
 ask_dialog(Valid, Ask, St) ->
     Max = lists:max(Valid),
     Half = max(3, Max div 2),
+    {Curv,Auto} = default_curvature(St),
+    CurvHook =
+        fun(curv, Val, Store) ->
+            Flag = auto_flag(Val == Curv, Auto),
+            wings_dialog:set_value(auto_weight, Flag, Store)
+        end,
     Qs = [{label_column,
            [{?__(2,"Rotation"),
              [{slider,{text,0,[{key,rot},{range,{0,Max-1}},{info,info(rot)}]}}]},
             {?__(3,"Split"),
              [{slider,{text,0,[{key,split},{range,{2-Half,Half-2}},{info,info(split)}]}}]},
             {?__(4,"Curvature %"),
-             [{slider,{text,?DEFAULT_CURVATURE,
-                       [{key,curv},{range,{0,200}},{info,info(curv)}]}}]},
+             [{slider,{text,Curv,
+                       [{key,curv},{range,{0,200}},{hook,CurvHook},{info,info(curv)}]}}]},
             {?__(6,"Relax %"),
              [{slider,{text,?DEFAULT_RELAX,
                        [{key,relax},{range,{0,100}},{info,info(relax)}]}}]}
-           ]}],
+           ]},
+          {value,Auto,[{key,auto_weight}]}],
     wings_dialog:dialog_preview({face,quad_fill}, Ask, ?__(5,"Quad Fill"), Qs, St).
+
+%% default_curvature(St) -> {Curvature, Auto}
+%%  Initial Curvature and auto_weight. With one n-gon selected the slider
+%%  shows what its surroundings give (0 for the end of a tube) and auto_weight
+%%  is 0, so that the slider is used as it is. With several, every hole
+%%  weighs its own curvature (auto_weight 1) until the slider is changed.
+default_curvature(St) ->
+    Collect =
+        fun(Fs, We, Acc) ->
+            Big =
+                fun(F) ->
+                    length(wings_face:vertices_ccw(F, We)) > 4
+                end,
+            Holes = lists:filter(Big, gb_sets:to_list(Fs)),
+            Weights = [curvature_weight(F, We) || F <- Holes],
+            Weights ++ Acc
+        end,
+    All = wings_sel:fold(Collect, [], St),
+    default_curvature_1(All).
+
+default_curvature_1([Weight]) ->
+    {round(100 * Weight),0};
+default_curvature_1(_) ->
+    {?DEFAULT_CURVATURE,1}.
+
+auto_flag(true, Auto) -> Auto;
+auto_flag(false, _) -> 0.
+
+%% curvature_weight(Face, We) -> float()
+%%  How much the faces around Face lift the hole, from 0.0 to 1.0 (mean
+%%  over its edges). A face counts 1.0 when its normal makes 60 degrees or
+%%  less with the normal of Face and 0.0 at 90 degrees or more, as the
+%%  sides of a tube or of a cone closed at its base do.
+curvature_weight(Face, We) ->
+    Nrm = wings_face:normal(Face, We),
+    Neighbour =
+        fun(_, _, #edge{lf=Lf,rf=Rf}, Acc) ->
+            [other_face(Face, Lf, Rf)|Acc]
+        end,
+    Others = wings_face:fold(Neighbour, [], Face, We),
+    Real = [F || F <- Others, F >= 0],
+    Dots = [e3d_vec:dot(Nrm, wings_face:normal(F, We)) || F <- Real],
+    Lifts = [lift_weight(Dot) || Dot <- Dots],
+    mean(Lifts).
+
+lift_weight(Dot) ->
+    max(0.0, min(1.0, Dot / ?FULL_CURVATURE_COS)).
+
+mean([]) ->
+    1.0;
+mean(List) ->
+    Sum = lists:sum(List),
+    Len = length(List),
+    Sum / Len.
 
 info(rot) ->
     ?__(1,"Rotate the grid along the face ring (number of vertices), starting from the automatic choice");
 info(split) ->
     ?__(2,"Move the corners along the ring (sets the direction of the new edge loops), starting from the automatic choice");
 info(curv) ->
-    ?__(3,"0 = plain patch between the borders, 100 = follow the surrounding surface, above 100 = exaggerate the curvature");
+    ?__(3,"0 = plain patch between the borders, 100 = follow the surrounding surface, above 100 = exaggerate the curvature. Ends of tubes and cones start flat; changing the value uses it for every hole");
 info(relax) ->
     ?__(4,"0 = keep the initial grid, 100 = evenly spaced vertices (rounder grid)").
 
@@ -166,9 +228,23 @@ fill_faces(Fs, Opts, We0) ->
 %%  the corners that are too sharp or too reflex with new edges (this
 %%  only depends on the outline), then fill_piece/3 replaces each piece
 %%  by a grid of quads.
-fill_face(Face, Opts, We0) ->
+fill_face(Face, Opts0, We0) ->
+    Curv = hole_curvature(Face, Opts0, We0),
+    Opts = Opts0#{curv => Curv},
     {We1,Pieces} = cut_corners(Face, Opts, We0),
     fill_pieces(Pieces, Opts, We1, []).
+
+%% hole_curvature(Face, Opts, We) -> Curvature
+%%  With auto_weight, the Curvature of the dialog is scaled by what the faces
+%%  around this hole give; without it the dialog value is used as it is.
+hole_curvature(Face, Opts, We) ->
+    Curv = maps:get(curv, Opts, ?DEFAULT_CURVATURE),
+    scale_curvature(maps:get(auto_weight, Opts, 1), Curv, Face, We).
+
+scale_curvature(0, Curv, _, _) ->
+    Curv;
+scale_curvature(_, Curv, Face, We) ->
+    Curv * curvature_weight(Face, We).
 
 fill_pieces([Piece|Pieces], Opts, We0, Acc) ->
     Quad = length(wings_face:vertices_ccw(Piece, We0)) =:= 4,
