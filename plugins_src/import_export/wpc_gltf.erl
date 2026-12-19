@@ -59,7 +59,7 @@ do_export(Ask, Op, _Exporter, _St) when is_atom(Ask) ->
 	       fun(Res) ->
 		       {file,{Op,{glb,Res}}}
 	       end);
-do_export(Attr, _Op, Exporter, #st{file=File}=_St) when is_list(Attr) ->
+do_export(Attr, _Op, Exporter, #st{file=File,pst=Pst}) when is_list(Attr) ->
     set_pref(Attr),
     SubDivs = proplists:get_value(subdivisions, Attr, 0),
     Uvs = proplists:get_bool(include_uvs, Attr),
@@ -70,8 +70,14 @@ do_export(Attr, _Op, Exporter, #st{file=File}=_St) when is_list(Attr) ->
           {include_hard_edges, true},
           {subdivisions,SubDivs},
           {default_filename,FileName}|props(proplists:get_value(file_type, Attr))],
-    Exporter(Ps, export_fun(Attr)),
+    Exporter(Ps, export_fun(Attr, scene_metadata(Pst))),
     keep.
+
+scene_metadata(Pst) ->
+    case gb_trees:lookup(metadata, Pst) of
+        {value,Metadata} when is_list(Metadata) -> Metadata;
+        _ -> []
+    end.
 
 dialog(Type) ->
     [{hframe,
@@ -95,12 +101,12 @@ props(Type) ->
 set_pref(KeyVals) ->
     wpa:pref_set(?MODULE, KeyVals).
 
-export_fun(Attr) ->
+export_fun(Attr, Metadata) ->
     fun(Filename, Contents) ->
-	    export_1(Filename, Contents, Attr)
+	    export_1(Filename, Contents, Attr, Metadata)
     end.
 
-export_1(Filename, Contents0, Attr) ->
+export_1(Filename, Contents0, Attr, Metadata) ->
     Dir = filename:dirname(Filename),
     FileType = proplists:get_value(file_type, Attr, glb),
     ImageDir = case FileType of
@@ -112,8 +118,7 @@ export_1(Filename, Contents0, Attr) ->
     Contents1 = e3d_file:transform(Contents0, wpa:export_matrix(Attr)),
     Contents2 = wpa:save_images(Contents1, ImageDir, Imagetype),
     #e3d_file{objs=Objs, mat=Mat, creator=Creator} = Contents2,
-    GLTF0 = #{asset => #{generator => wings_util:unicode_binary(Creator),
-                         version=> <<"2.0">>},
+    GLTF0 = #{asset => exp_asset(Creator, Metadata),
               accessors   => [],
               bufferViews => [],
               buffers => [],
@@ -169,13 +174,42 @@ export_1(Filename, Contents0, Attr) ->
             ok = file:write_file(filename:join(Dir, FileBin), VtxData)
     end.
 
-exp_object(#e3d_object{name=Name, obj=WMesh}, {Ns,GLTF0}) ->
+%% The metadata of Tools > Metadata goes to the "extras" of the asset
+%% (scene) and of each node (object), as glTF 2.0 reserves "extras" for
+%% application-specific data. The rights also fill asset.copyright.
+exp_asset(Creator, Metadata) ->
+    Asset0 = #{generator => wings_util:unicode_binary(Creator),
+               version => <<"2.0">>},
+    Extras = exp_extras(Metadata),
+    Asset =
+        case Extras of
+            #{rights := Rights} -> Asset0#{copyright => Rights};
+            _ -> Asset0
+        end,
+    exp_add_extras(Extras, Asset).
+
+exp_object(#e3d_object{name=Name, obj=WMesh, attr=Attr}, {Ns,GLTF0}) ->
     NameBin = wings_util:unicode_binary(Name),
     {Mesh,GLTF1} = exp_mesh(WMesh, NameBin, GLTF0),
     {MeshId, GLTF2} = exp_add(Mesh, meshes, GLTF1),
-    Node = #{name => NameBin, mesh => MeshId},
+    Extras = exp_extras(proplists:get_value(metadata, Attr, [])),
+    Node = exp_add_extras(Extras, #{name => NameBin, mesh => MeshId}),
     {Id, GLTF} = exp_add(Node, nodes, GLTF2),
     {[Id|Ns], GLTF}.
+
+%% The fields of all metadata plugins (dc, units, comments) are
+%% flattened into one map.
+-spec exp_extras([{atom(), [{atom(), term()}]}]) -> #{atom() => term()}.
+exp_extras(Metadata) ->
+    Fields = lists:append([Fs || {_, Fs} <- Metadata, is_list(Fs)]),
+    #{Key => exp_extras_value(Val) || {Key, Val} <- Fields}.
+
+exp_extras_value(Val) when is_atom(Val) -> atom_to_binary(Val);
+exp_extras_value(Val) when is_list(Val) -> wings_util:unicode_binary(Val);
+exp_extras_value(Val) -> Val.
+
+exp_add_extras(Extras, Item) when map_size(Extras) =:= 0 -> Item;
+exp_add_extras(Extras, Item) -> Item#{extras => Extras}.
 
 exp_mesh(WMesh0, Name, GLTF0) ->
     WMesh1 = e3d_mesh:vertex_normals(WMesh0),
