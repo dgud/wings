@@ -16,6 +16,7 @@
 -export([metadata_names/1]).
 -export([metadata_dialog/3]).
 -export([metadata_update/4]).
+-export([names/0]).
 
 -include_lib("wings/src/wings.hrl").
 
@@ -47,6 +48,10 @@ units() ->
 
 %%%
 %%%
+
+%% "none" means no unit and is not stored.
+names() ->
+    [Name || {Name,_} <- units(), Name =/= none].
 
 metadata_names(_Scope) ->
     [{units,?__(1,"Units"),?MODULE}].
