@@ -1603,12 +1603,17 @@ fbx_form(FbxOpt, Objs0, Mats0, IdAMap) ->
     {CreationTime, TimeSaved} = date_time_to_strings(erlang:localtime()),
     CreationTool = "Wings3D FBX Plugin",
     
-    %% These values seem random, but not sure.
+    %% The FBX SDK checks the footer code against the CreationTime at the
+    %% top of the file, so use the consistent set of CreationTime, FileId
+    %% and footer code also used by Blender and Assimp.
+    CreationTimeTop = "1970-01-01 10:00:00:000",
     FileID    = [
-        16#12,16#34,16#56,16#78,16#9A,16#BC,16#DE,16#FF,
-        16#11,16#22,16#33,16#44,16#55,16#66,16#77,16#88],
-    UUIDIsh_1 = FileID, % NOTE: This value is usually different from FileID
-    
+        16#28,16#B3,16#2A,16#EB,16#B6,16#24,16#CC,16#C2,
+        16#BF,16#C8,16#B0,16#2A,16#A9,16#2B,16#FC,16#F1],
+    UUIDIsh_1 = [ % footer code
+        16#FA,16#BC,16#AB,16#09,16#D0,16#C8,16#D4,16#66,
+        16#B1,16#76,16#FB,16#83,16#1C,16#F7,16#26,16#7E],
+
     %% This value always shows up the same in every FBX file
     UUIDIsh_2 = [
         16#F8,16#5A,16#8C,16#6A,16#DE,16#F5,16#D9,16#7E,
@@ -1631,7 +1636,7 @@ fbx_form(FbxOpt, Objs0, Mats0, IdAMap) ->
         [
             fbx_form_header_ext(CreationTool, CreationTime, TimeSaved),
             [<<"FileId">>, [{attr_data, FileID}]],
-            [<<"CreationTime">>, [{attr_str, CreationTime}]],
+            [<<"CreationTime">>, [{attr_str, CreationTimeTop}]],
             [<<"Creator">>, [{attr_str, CreationTool}]],
             fbx_form_global_settings(),
             fbx_form_definitions(Geoms, Models, Mats, Texs, Vids),
