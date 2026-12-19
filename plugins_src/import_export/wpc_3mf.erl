@@ -22,6 +22,9 @@
 
 -include_lib("stdlib/include/zip.hrl").
 
+%% Namespace of the metadata names that are not defined by 3MF.
+-define(WINGS_NS, "http://www.wings3d.com/3mf/metadata").
+
 init() ->
     wpa:pref_set_default(?MODULE, swap_y_z, true),
     true.
@@ -100,8 +103,9 @@ import_fun(Attr) ->
         set_pref(Attr),
         ModelUnits = proplists:get_value(model_units, Attr, cm),
         case open_3mf_file(ModelUnits, Filename) of
-            {ok, {Objs, Mats}} ->
-                {ok, import_transform(#e3d_file{objs=Objs,mat=Mats}, Attr)};
+            {ok, {Objs, Mats, SceneAttr}} ->
+                E3DFile = #e3d_file{objs=Objs,mat=Mats,attr=SceneAttr},
+                {ok, import_transform(E3DFile, Attr)};
             {error, Err} ->
                 {error, Err}
         end
@@ -269,7 +273,8 @@ wr_3mf(Filename, Units, E3DFile) ->
                 end }
     end.
 
-wr_3mf_1(_Name, {_WU, TMFUnit}=Units, #e3d_file{objs=Objs_0,mat=Mats,creator=Creator}) ->
+wr_3mf_1(_Name, {_WU, TMFUnit}=Units,
+         #e3d_file{objs=Objs_0,mat=Mats,creator=Creator,attr=FileAttr}) ->
     case close_objs_single_mat(Objs_0) of
         {ok, Objs_1} ->
             %% Combine objects with same name
@@ -284,8 +289,10 @@ wr_3mf_1(_Name, {_WU, TMFUnit}=Units, #e3d_file{objs=Objs_0,mat=Mats,creator=Cre
                         "<!-- ~s -->\n" ++
                         "<model unit=\"~s\" xml:lang=\"en-US\" " ++
                         "xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" " ++
-                        "xmlns:m=\"http://schemas.microsoft.com/3dmanufacturing/material/2015/02\">\n",
+                        "xmlns:m=\"http://schemas.microsoft.com/3dmanufacturing/material/2015/02\" " ++
+                        "xmlns:wings=\"" ++ ?WINGS_NS ++ "\">\n",
                         [Creator, to_3mf_unit(TMFUnit)])),
+                wr_3mf_metadata(FileAttr),
                 <<"<resources>\n">>,
                     [ wr_3mf_mat(Mt, MtlIndices)
                       || Mt <- Mats],
@@ -342,7 +349,8 @@ wr_zip(Filename, TMFContents, TexImgs) ->
     vs = [],
     vc = [],
     tx = [],
-    vl = []
+    vl = [],
+    attr = []
 }).
 -record(tmfwrvl, {
     name = [],
@@ -372,10 +380,11 @@ number_objs([O|Objs], MtlIndices, Num, OL) ->
     end;
 number_objs([], _MtlIndices, _Num, OL) ->
     lists:reverse(OL).
-number_objs_1(#e3d_object{name=Name,obj=#e3d_mesh{vs=Vs,vc=Vc,tx=Tx,fs=EFs}=_}=_) ->
+number_objs_1(#e3d_object{name=Name,attr=Attr,
+                          obj=#e3d_mesh{vs=Vs,vc=Vc,tx=Tx,fs=EFs}}) ->
     [#e3d_face{mat=[Mat]}|_]=EFs,
     VL = #tmfwrvl{name=Name,mat=Mat,fs=EFs},
-    {#tmfwrobj{name=Name,vs=Vs,vc=Vc,tx=Tx,vl=[VL]}, Mat}.
+    {#tmfwrobj{name=Name,vs=Vs,vc=Vc,tx=Tx,vl=[VL],attr=Attr}, Mat}.
 
 
 
@@ -408,7 +417,8 @@ first_obj_name(_, []) ->
     "".
 
 
-wr_3mf_obj(#tmfwrobj{name=ObjName,vs=Vs,vc=_Vc,tx=VTx,vl=Volumes}, MtlIndices, ObjNum) ->
+wr_3mf_obj(#tmfwrobj{name=ObjName,vs=Vs,vc=_Vc,tx=VTx,vl=Volumes,attr=Attr},
+           MtlIndices, ObjNum) ->
     [#tmfwrvl{mat=MatName}|_]=Volumes,
     case ObjNum of
         #texprop{obj=ObjId,t2dg=T2DGId,mprop=MPId}
@@ -432,6 +442,7 @@ wr_3mf_obj(#tmfwrobj{name=ObjName,vs=Vs,vc=_Vc,tx=VTx,vl=Volumes}, MtlIndices, O
             ]
     end ++
     [
+            wr_3mf_metadatagroup(Attr),
             <<"<mesh>\n">>,
                 <<"<vertices>\n">>,
                 [
@@ -447,6 +458,57 @@ wr_3mf_obj(#tmfwrobj{name=ObjName,vs=Vs,vc=_Vc,tx=VTx,vl=Volumes}, MtlIndices, O
             <<"</mesh>\n">>,
         <<"</object>\n">>
     ].
+
+
+%% Fields with a name of their own in the 3MF specification.
+std_metadata() ->
+    [{title,"Title"},{creator,"Designer"},{description,"Description"},
+     {rights,"Copyright"},{date,"CreationDate"}].
+
+wr_3mf_metadata(Attr) ->
+    Metadata = proplists:get_value(metadata, Attr, []),
+    Fields = wpc_metadata:to_map(Metadata),
+    [wr_3mf_field(Key, Value) || Key := Value <- maps:iterator(Fields, ordered)].
+
+wr_3mf_metadatagroup(Attr) ->
+    case wr_3mf_metadata(Attr) of
+        [] -> [];
+        Fields -> [<<"<metadatagroup>\n">>, Fields, <<"</metadatagroup>\n">>]
+    end.
+
+wr_3mf_field(Key, Value) ->
+    Str = field_string(Value),
+    Name = field_name(Key, Str),
+    wings_util:unicode_binary(
+      ["<metadata name=\"", Name, "\">", wr_esc_text(Str), "</metadata>\n"]).
+
+field_string(Value) when is_atom(Value) -> atom_to_list(Value);
+field_string(Value) -> Value.
+
+%% CreationDate must be a date, other text is kept under the Wings name.
+field_name(Key, Str) ->
+    Std = proplists:get_value(Key, std_metadata()),
+    case Std =/= undefined andalso (Key =/= date orelse is_date(Str)) of
+        true -> Std;
+        false -> "wings:" ++ atom_to_list(Key)
+    end.
+
+is_date(Str) ->
+    case io_lib:fread("~4d-~2d-~2d", Str) of
+        {ok,[Y,M,D],_} ->
+            true = is_integer(Y) andalso is_integer(M) andalso is_integer(D),  %% Assert for eqWalizer.
+            calendar:valid_date(Y, M, D);
+        _ ->
+            false
+    end.
+
+wr_esc_text(Str) ->
+    [wr_esc_char(C) || C <- Str].
+
+wr_esc_char($&) -> "&amp;";
+wr_esc_char($<) -> "&lt;";
+wr_esc_char($>) -> "&gt;";
+wr_esc_char(C) -> C.
 
 
 wr_3mf_tex2dg(T2DGId, Tex2DId, VTx) ->
@@ -765,7 +827,8 @@ open_3mf_get_files(_ZH, [], {XmlList, XmlListI}) ->
     vl,
     col,
     pid,
-    pindex
+    pindex,
+    md = []
 }).
 
 -record(tmmtl, {
@@ -802,6 +865,10 @@ open_3mf_get_files(_ZH, [], {XmlList, XmlListI}) ->
     mtl_base_l = [],
     
     metadat = [],
+    %% {Name, Chunks} of the <metadata> element being read.
+    meta_at = none,
+    meta_prefix = "wings",
+    scene_md = [],
 
     dispprop = [],
     dispprop_at = none,
@@ -845,7 +912,7 @@ read_3mf_content_1(ModelUnit, Bin_1, TexImgs) ->
     EF = {event_fun, fun tmf_tok/3},
     ES = {event_state, #tmftk{}},
     case xmerl_sax_parser:stream(Bin_1, [EF,ES]) of
-        {ok, #tmftk{unit=TMFUnit,objs=Objs_0}=TM=_Es, _} ->
+        {ok, #tmftk{unit=TMFUnit,objs=Objs_0,scene_md=SceneMd}=TM, _} ->
             Mats = propmtls_by_id(TM),
             Objs = guess_vlms(Objs_0),
             Objs_1 = make_e3dobj(Objs, Mats),
@@ -853,7 +920,7 @@ read_3mf_content_1(ModelUnit, Bin_1, TexImgs) ->
             ScaleF = scale_from_units(import, units_tuple(ModelUnit, TMFUnit)),
             Objs_2 = scale_objects(Objs_1, ScaleF),
             Mats_2 = fill_missing_materials(Mats_1, Objs_1),
-            {ok, {Objs_2, Mats_2}};
+            {ok, {Objs_2, Mats_2, metadata_attr(SceneMd, TM)}};
         {Error, {_,_,Line}, Reason, _ET, _St} ->
             io:format("3mf:~p: ERROR: ~p:~p~n", [Line, Error, Reason]),
             {error, "unknown/unhandled format, see log window"}
@@ -949,13 +1016,15 @@ divide_vlm(_, [], [], OL) ->
 
 make_e3dobj(Objs, Mats) ->
     make_e3dobj(Objs, Mats, []).
-make_e3dobj([#tmobj{name=ObjName,id=_Num,vs=Vs,vl=Vlm,col=_Col,pid=PId,pindex=PIndex}|R], Mats, OL) ->
+make_e3dobj([#tmobj{name=ObjName,id=_Num,vs=Vs,vl=Vlm,col=_Col,pid=PId,
+                    pindex=PIndex,md=Attr}|R], Mats, OL) ->
     %% Each object has one volume in 3MF.
     {VVs, VVc} = make_e3dobj_vs(Vs),
     {VF, UVL_1} = make_e3dobj_vlm(Vlm, Mats, {PId,PIndex}, gb_trees:empty()),
     VTx = get_list_from_vl(UVL_1),
     Obj1 = [#e3d_object{
         name=make_e3dobj_name(ObjName, VlmName),
+        attr=Attr,
         obj=#e3d_mesh{
             type=triangle,
             vs=VVs, vc=VVc, tx=VTx,
@@ -1254,6 +1323,10 @@ tmf_tok({startElement, _, LName, _, Attrs}=_Ev, _Loc, #tmftk{}=State) ->
     tmf_tok_s(LName, Attrs, State);
 tmf_tok({endElement, _, LName, _}=_Ev, _Loc, #tmftk{}=State) ->
     tmf_tok_e(LName, State);
+tmf_tok({characters, Chars}, _Loc, #tmftk{meta_at={Name,Chunks}}=State) ->
+    State#tmftk{meta_at={Name,[Chars|Chunks]}};
+tmf_tok({startPrefixMapping, Prefix, ?WINGS_NS}, _Loc, #tmftk{}=State) ->
+    State#tmftk{meta_prefix=Prefix};
 tmf_tok(_Ev, _Loc, #tmftk{}=State) -> State;
 tmf_tok(startDocument, _, State) -> State;
 tmf_tok(endDocument, _, State) -> State;
@@ -1263,6 +1336,11 @@ tmf_tok(_Ev, _Loc, State) ->
 
 tmf_tok_s("model", Attrs, State) ->
     push_metadat(State#tmftk{unit=tmf_tok_get_unit(Attrs)});
+tmf_tok_s("metadata", Attrs, State) ->
+    case tmf_tok_get_str("name", Attrs) of
+        none -> State;
+        Name -> State#tmftk{meta_at={Name,[]}}
+    end;
 tmf_tok_s("object", Attrs, State) ->
     Id=tmf_tok_get_int("id", Attrs),
     tmf_tok_get_str("name", Attrs),
@@ -1395,12 +1473,18 @@ tmf_tok_s(_, _, State) ->
     State.
 
 
-tmf_tok_e("model", State) ->
-    pop_metadat(State);
+tmf_tok_e("metadata", #tmftk{meta_at={Name,Chunks}}=State) ->
+    Value = lists:append(lists:reverse(Chunks)),
+    add_metadat(State#tmftk{meta_at=none}, Name, Value);
+tmf_tok_e("model", #tmftk{metadat=[SceneMd|_]}=State) ->
+    pop_metadat(State#tmftk{scene_md=SceneMd});
 tmf_tok_e("object", #tmftk{verts=Verts,volumes=Volumes0,obj_id=Id,obj_pid=PId,obj_pindex=PIndex,objs=Objs0}=State) ->
     Volumes = lists:reverse(Volumes0),
     Nm = tmf_getname(State, object),
-    Obj = #tmobj{name=Nm,id=Id,pid=PId,pindex=PIndex,vs=Verts,vl=Volumes},
+    [ObjMd|_] = State#tmftk.metadat,
+    Attr = metadata_attr(ObjMd, State),
+    Obj = #tmobj{name=Nm,id=Id,pid=PId,pindex=PIndex,vs=Verts,vl=Volumes,
+                 md=Attr},
     pop_metadat(State#tmftk{objs=[Obj|Objs0]});
 
 tmf_tok_e("mesh", State) ->
@@ -1470,6 +1554,29 @@ push_metadat(#tmftk{metadat=MList}=Stt) ->
 
 pop_metadat(#tmftk{metadat=[_|MList]}=Stt) ->
     Stt#tmftk{metadat=MList}.
+
+add_metadat(#tmftk{metadat=[A|MList]}=Stt, Name, Value) ->
+    Stt#tmftk{metadat=[orddict:store(Name, Value, A)|MList]};
+add_metadat(Stt, _, _) -> Stt.
+
+%% The attribute for #e3d_file{} or #e3d_object{} made of the known names.
+metadata_attr(Entries, #tmftk{meta_prefix=Prefix}) ->
+    Fields = [{field_key(Name, Prefix),Value} || {Name,Value} <- Entries],
+    Map = maps:from_list(Fields),
+    case wpc_metadata:from_map(Map) of
+        [] -> [];
+        Metadata -> [{metadata,Metadata}]
+    end.
+
+field_key(Name, Prefix) ->
+    case lists:keyfind(Name, 2, std_metadata()) of
+        {Key,_} -> Key;
+        false ->
+            case string:split(Name, ":") of
+                [Prefix,Field] -> wpc_metadata:key(Field);
+                _ -> none
+            end
+    end.
 
 get_metadat(#tmftk{metadat=[A|_]}=_, Key) ->
     case orddict:find(Key, A) of
