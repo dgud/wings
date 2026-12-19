@@ -111,9 +111,9 @@ export_1(Filename, Contents0, Attr) ->
     Imagetype = proplists:get_value(default_filetype, Attr, ?DEF_IMAGE_TYPE),
     Contents1 = e3d_file:transform(Contents0, wpa:export_matrix(Attr)),
     Contents2 = wpa:save_images(Contents1, ImageDir, Imagetype),
-    #e3d_file{objs=Objs, mat=Mat, creator=Creator} = Contents2,
-    GLTF0 = #{asset => #{generator => wings_util:unicode_binary(Creator),
-                         version=> <<"2.0">>},
+    #e3d_file{objs=Objs, mat=Mat, creator=Creator, attr=FileAttr} = Contents2,
+    Metadata = proplists:get_value(metadata, FileAttr, []),
+    GLTF0 = #{asset => exp_asset(Creator, Metadata),
               accessors   => [],
               bufferViews => [],
               buffers => [],
@@ -169,13 +169,40 @@ export_1(Filename, Contents0, Attr) ->
             ok = file:write_file(filename:join(Dir, FileBin), VtxData)
     end.
 
-exp_object(#e3d_object{name=Name, obj=WMesh}, {Ns,GLTF0}) ->
+%% The metadata of Tools > Metadata goes to the "extras" of the asset
+%% (scene) and of each node (object), as glTF 2.0 reserves "extras" for
+%% application-specific data. The rights also fill asset.copyright.
+exp_asset(Creator, Metadata) ->
+    Asset0 = #{generator => wings_util:unicode_binary(Creator),
+               version => <<"2.0">>},
+    Extras = exp_extras(Metadata),
+    Asset =
+        case Extras of
+            #{rights := Rights} -> Asset0#{copyright => Rights};
+            _ -> Asset0
+        end,
+    exp_add_extras(Extras, Asset).
+
+exp_object(#e3d_object{name=Name, obj=WMesh, attr=Attr}, {Ns,GLTF0}) ->
     NameBin = wings_util:unicode_binary(Name),
     {Mesh,GLTF1} = exp_mesh(WMesh, NameBin, GLTF0),
     {MeshId, GLTF2} = exp_add(Mesh, meshes, GLTF1),
-    Node = #{name => NameBin, mesh => MeshId},
+    Extras = exp_extras(proplists:get_value(metadata, Attr, [])),
+    Node = exp_add_extras(Extras, #{name => NameBin, mesh => MeshId}),
     {Id, GLTF} = exp_add(Node, nodes, GLTF2),
     {[Id|Ns], GLTF}.
+
+-spec exp_extras([{atom(), [{atom(), term()}]}]) -> #{atom() => term()}.
+exp_extras(Metadata) ->
+    Fields = wpc_metadata:to_map(Metadata),
+    #{Key => exp_extras_value(Val) || Key := Val <- Fields}.
+
+exp_extras_value(Val) when is_atom(Val) -> atom_to_binary(Val);
+exp_extras_value(Val) when is_list(Val) -> wings_util:unicode_binary(Val);
+exp_extras_value(Val) -> Val.
+
+exp_add_extras(Extras, Item) when map_size(Extras) =:= 0 -> Item;
+exp_add_extras(Extras, Item) -> Item#{extras => Extras}.
 
 exp_mesh(WMesh0, Name, GLTF0) ->
     WMesh1 = e3d_mesh:vertex_normals(WMesh0),
@@ -546,7 +573,8 @@ do_import([JSON|Rest], File) ->
             Buffers = [GetBuffer(BId) || BId <- BufferIds],
             {Mats, GLTF_1} = make_mats(GLTF#{read_image=>GetImage}, File),
             Objs = imp_objects(Nodes, GLTF_1, #is{buffers=Buffers, dir=Dir, file=filename:basename(File)}),
-            {ok, #e3d_file{dir=Dir, objs=Objs, mat=Mats}};
+            Attr = imp_scene_attr(GLTF),
+            {ok, #e3d_file{dir=Dir, objs=Objs, mat=Mats, attr=Attr}};
         [_|_] ->
             {error, "Unsupported extension required"}
     end.
@@ -583,7 +611,9 @@ imp_objects([NodeId|Ns], GLTF, #is{matrix=MS, objs=Os}=IS) ->
             Name0 = maps:get(name, Node, filename:rootname(IS#is.file)),
             Name = wings_util:unicode_list(maps:get(name, Mesh, Name0)),
             E3dMeshes = imp_mesh(Mesh, GLTF, IS),
-            Objs = [#e3d_object{name=Name, obj=E3dMesh#e3d_mesh{matrix=Matrix}} ||
+            Attr = imp_metadata_attr(imp_extras(Node)),
+            Objs = [#e3d_object{name=Name, attr=Attr,
+                                obj=E3dMesh#e3d_mesh{matrix=Matrix}} ||
                        E3dMesh <- E3dMeshes],
             imp_objects(Ns, GLTF, IS#is{objs=Objs++Os});
         #{children:=Chs} ->
@@ -594,6 +624,30 @@ imp_objects([NodeId|Ns], GLTF, #is{matrix=MS, objs=Os}=IS) ->
     end;
 imp_objects([], _, #is{objs=Objs}) ->
     lists:reverse(Objs).
+
+%% The copyright of the asset is the rights of the scene, unless the
+%% extras have their own.
+imp_scene_attr(GLTF) ->
+    Asset = maps:get(asset, GLTF, #{}),
+    Extras = imp_extras(Asset),
+    Fields =
+        case Asset of
+            #{copyright := Rights} when is_binary(Rights) ->
+                maps:merge(#{rights => Rights}, Extras);
+            _ -> Extras
+        end,
+    imp_metadata_attr(Fields).
+
+%% "extras" may hold any JSON value, only its text fields are of use.
+imp_extras(#{extras := Extras}) when is_map(Extras) ->
+    #{Key => Val || Key := Val <- Extras, is_binary(Val)};
+imp_extras(_) -> #{}.
+
+imp_metadata_attr(Fields) ->
+    case wpc_metadata:from_map(Fields) of
+        [] -> [];
+        Metadata -> [{metadata,Metadata}]
+    end.
 
 imp_mesh(#{primitives:=Ps}, GLTF, #is{buffers=Bs}) ->
     E3dMeshes = lists:foldl(fun(P,M) -> imp_faces(P, GLTF, Bs, M) end, [], Ps),
