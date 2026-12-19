@@ -900,6 +900,7 @@ blend_color(Edge, Color, Tab) ->
     case aget(Edge, Tab) of
         none -> aset(Edge, [Color|none], Tab);
         [Color|_] -> Tab;
+        [none|UV] -> aset(Edge, [Color|UV], Tab);
         [OldColor|UV] -> aset(Edge, [wings_color:blend(OldColor,Color)|UV], Tab)
     end.
 
