@@ -209,7 +209,7 @@ metadata_comments_dialog(MetadataComments) when is_list(MetadataComments) ->
     Val = proplists:get_value(comments, MetadataComments, ""),
     {vframe,[
         {label,?__(12,"Comments")},
-        {text,Val,[{key,comments},{width,50}]}
+        {text,Val,[{key,comments},{width,50},{lines,8}]}
     ]}.
 
 metadata_comments_update(MetadataComments, Args) when is_list(MetadataComments) ->
