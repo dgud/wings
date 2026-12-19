@@ -44,6 +44,7 @@ render(#st{selmode=Mode}=St) ->
     gl:pushAttrib(?GL_CURRENT_BIT bor ?GL_ENABLE_BIT bor
 		  ?GL_TEXTURE_BIT bor ?GL_POLYGON_BIT bor
 		  ?GL_LINE_BIT bor ?GL_COLOR_BUFFER_BIT),
+    wings_pref:get_value(sel_stipple_workaround) andalso init_polygon_stipple(),
     gl:enable(?GL_DEPTH_TEST),
     gl:enable(?GL_CULL_FACE),
     case wings_pref:get_value(multisample) of
