@@ -101,8 +101,9 @@ import_fun(Attr) ->
         set_pref(Attr),
         ModelUnits = proplists:get_value(model_units, Attr, cm),
         case open_amf_file(ModelUnits, Filename) of
-            {ok, {Objs, Mats}} ->
-                {ok, import_transform(#e3d_file{objs=Objs,mat=Mats}, Attr)};
+            {ok, {Objs, Mats, SceneAttr}} ->
+                E3DFile = #e3d_file{objs=Objs,mat=Mats,attr=SceneAttr},
+                {ok, import_transform(E3DFile, Attr)};
             {error, Err} ->
                 {error, Err}
         end
@@ -293,7 +294,8 @@ wr_amf(Filename, Units, Compressed, E3DFile) ->
                 end }
     end.
 
-wr_amf_1(Name, {_WU, AMFUnit}=Units, #e3d_file{objs=Objs_0,mat=Mats,creator=Creator}) ->
+wr_amf_1(Name, {_WU, AMFUnit}=Units,
+         #e3d_file{objs=Objs_0,mat=Mats,creator=Creator,attr=FileAttr}) ->
     case close_objs_single_mat(Objs_0) of
         {ok, Objs_1} ->
             %% Combine objects with same name
@@ -306,8 +308,7 @@ wr_amf_1(Name, {_WU, AMFUnit}=Units, #e3d_file{objs=Objs_0,mat=Mats,creator=Crea
                 <<"<?xml version='1.0' encoding='utf-8'?>">>,
                 to_bin(io_lib:format("<amf unit=\"~s\" version=\"1.1\">",
                                      [to_amf_unit(AMFUnit)])),
-                    wr_metadata("name", Name),
-                    wr_metadata("cad", Creator),
+                    wr_scene_metadata(Name, Creator, FileAttr),
                     [ wr_amf_obj(Obj, MtlIndices, ObjNum) || {Obj, ObjNum} <- Objs ],
                     [ wr_amf_mat(Mt, MtlIndices) || Mt <- Mats_1],
                     [ wr_amf_tex(Tx, MtlIndices) || Tx <- Texs],
@@ -365,7 +366,8 @@ first_obj_name(_, []) ->
     vs = [],
     vc = [],
     tx = [],
-    vl = []
+    vl = [],
+    attr = []
 }).
 -record(amfwrvl, {
     name = [],
@@ -425,8 +427,9 @@ combine_objs_v_m_1(#e3d_object{obj=#e3d_mesh{vs=Vs}}=Obj, {VsD, Obj_1}) ->
     {VsD2, Obj_2}.
 
 combine_objs_v_m_2(
-        #e3d_object{name=VName,obj=#e3d_mesh{vs=Vs1,vc=Vc1,tx=Tx1,fs=Fs1}}=Obj1,
-        #amfwrobj{vs=Vs2,vc=Vc2,tx=Tx2,vl=VL0}=Obj2) ->
+        #e3d_object{name=VName,attr=Attr1,
+                    obj=#e3d_mesh{vs=Vs1,vc=Vc1,tx=Tx1,fs=Fs1}}=Obj1,
+        #amfwrobj{vs=Vs2,vc=Vc2,tx=Tx2,vl=VL0,attr=Attr2}=Obj2) ->
     case getobjmat(Obj1) of
         [Mat] ->
             Vs3 = Vs2 ++ Vs1,
@@ -437,7 +440,13 @@ combine_objs_v_m_2(
                 length(Vc2),
                 length(Tx2)),
             Volume = #amfwrvl{name=name_v(VName),fs=Fs3,mat=Mat},
-            Obj2#amfwrobj{vs=Vs3,vc=Vc3,tx=Tx3,vl=[Volume|VL0]};
+            %% Volumes share the metadata of the first object having any.
+            Attr =
+                case Attr2 of
+                    [] -> Attr1;
+                    _ -> Attr2
+                end,
+            Obj2#amfwrobj{vs=Vs3,vc=Vc3,tx=Tx3,vl=[Volume|VL0],attr=Attr};
         _ ->
             error(one_material_per_volume)
     end.
@@ -456,12 +465,14 @@ offsetfs([], _OfsVs, _OfsVc, _OfsTx, OL) ->
     lists:reverse(OL).
 
 
-wr_amf_obj(#amfwrobj{name=ObjName,vs=Vs,vc=_Vc,tx=Tx_0,vl=Volumes}, MtlIndices, ObjNum) ->
+wr_amf_obj(#amfwrobj{name=ObjName,vs=Vs,vc=_Vc,tx=Tx_0,vl=Volumes,attr=Attr},
+           MtlIndices, ObjNum) ->
     %%io:format("Volumes=~p~n", [Volumes]),
     VTx = array:from_list(Tx_0),
     [
         to_bin(io_lib:format("<object id=\"~w\">",[ObjNum])),
             wr_metadata("name", ObjName),
+            wr_fields(metadata_fields(Attr)),
             <<"<mesh>">>,
                 <<"<vertices>">>,
                 [
@@ -482,17 +493,48 @@ wr_amf_obj(#amfwrobj{name=ObjName,vs=Vs,vc=_Vc,tx=Tx_0,vl=Volumes}, MtlIndices, 
     ].
 
 
-wr_metadata(Name, Cont) ->
-    to_bin(io_lib:format("<metadata type=\"~s\">~s</metadata>",
-        [wr_esc(Name), wr_esc(Cont)])).
+%% Fields having a type of their own in AMF, other ones are prefixed.
+std_metadata() ->
+    [{description,"description"},{creator,"author"},{publisher,"company"}].
 
-wr_esc(A_0) ->
-    lists:foldl(
-        fun({From, To}, A) ->
-            lists:flatten(string:replace(A, From, To, all))
+metadata_fields(Attr) ->
+    wpc_metadata:to_map(proplists:get_value(metadata, Attr, [])).
+
+%% The title, when set, is also the name of the file.
+wr_scene_metadata(FileName, Creator, Attr) ->
+    Fields = metadata_fields(Attr),
+    Name = maps:get(title, Fields, FileName),
+    [wr_metadata("name", Name),
+     wr_metadata("cad", Creator),
+     wr_fields(Fields)].
+
+wr_fields(Fields) ->
+    [wr_field(Key, Value) || Key := Value <- maps:iterator(Fields, ordered)].
+
+wr_field(Key, Value) when is_atom(Value) ->
+    wr_field(Key, atom_to_list(Value));
+wr_field(Key, Value) ->
+    Type =
+        case proplists:get_value(Key, std_metadata()) of
+            undefined -> "wings:" ++ atom_to_list(Key);
+            Std -> Std
         end,
-        A_0,
-        [{"&","&amp;"},{"<", "&lt;"},{">", "&gt;"},{"\"","&dquot;"}]).
+    wr_metadata(Type, Value).
+
+wr_metadata(Type, Cont) ->
+    wings_util:unicode_binary(
+      ["<metadata type=\"", Type, "\">", wr_esc(Cont), "</metadata>"]).
+
+wr_esc(Str) ->
+    case unicode:characters_to_list(Str) of
+        Chars when is_list(Chars) ->
+            [wr_esc_char(C) || C <- Chars]
+    end.
+
+wr_esc_char($&) -> "&amp;";
+wr_esc_char($<) -> "&lt;";
+wr_esc_char($>) -> "&gt;";
+wr_esc_char(C) -> C.
 
 
 wr_amf_obj_vlm(#amfwrvl{name=Name,mat=MatName,fs=Efs}, MtlIndices, VTx) ->
@@ -742,7 +784,8 @@ open_amf_get_files(_ZH, [], XmlList) ->
     id,
     vs,
     vl,
-    col
+    col,
+    md = []
 }).
 
 -record(ammtl, {
@@ -787,7 +830,10 @@ open_amf_get_files(_ZH, [], XmlList) ->
     tex_at,
     
     metadat = [],
-    mdat_type
+    mdat_type,
+    %% Chunks of the <metadata> element being read.
+    mdat_chunks = none,
+    scene_md = []
     }).
 
 read_amf_content(ModelUnit, Bin) ->
@@ -796,14 +842,16 @@ read_amf_content_1(ModelUnit, Bin_1) ->
     EF = {event_fun, fun amf_tok/3},
     ES = {event_state, #amftk{}},
     case xmerl_sax_parser:stream(Bin_1, [EF,ES]) of
-        {ok, #amftk{unit=AMFUnit,mtls=Mats,objs=Objs,texs=Texs}=_Es, _} ->
+        {ok, #amftk{unit=AMFUnit,mtls=Mats,objs=Objs,texs=Texs,
+                    scene_md=SceneMd}, _} ->
             Texs_1 = make_e3dtex(Texs, get_tex_rgb(Objs)),
             Objs_1 = make_e3dobj(Objs),
             Mats_1 = make_e3dmat(Mats),
             ScaleF = scale_from_units(import, units_tuple(ModelUnit, AMFUnit)),
             Objs_2 = scale_objects(Objs_1, ScaleF),
             Mats_2 = fill_missing_materials(Mats_1, Objs_1),
-            {ok, {Objs_2, Mats_2 ++ Texs_1}};
+            SceneAttr = metadata_attr(scene_fields(SceneMd)),
+            {ok, {Objs_2, Mats_2 ++ Texs_1, SceneAttr}};
         {Error, {_,_,Line}, Reason, _ET, _St} ->
             io:format("amf:~p: ERROR: ~p:~p~n", [Line, Error, Reason]),
             {error, ?__(1,"unknown/unhandled format, see log window")}
@@ -811,13 +859,14 @@ read_amf_content_1(ModelUnit, Bin_1) ->
 
 make_e3dobj(Objs) ->
     make_e3dobj(Objs, []).
-make_e3dobj([#amobj{name=ObjName,id=_Num,vs=Vs,vl=Vlm,col=_Col}|R], OL) ->
+make_e3dobj([#amobj{name=ObjName,id=_Num,vs=Vs,vl=Vlm,col=_Col,md=Attr}|R], OL) ->
     %% Create an object for each volume as each volume is a manifold.
     {VVs, VVc} = make_e3dobj_vs(Vs),
     {VF, UVL_1} = make_e3dobj_vlm(Vlm, gb_trees:empty()),
     VTx = get_list_from_vl(UVL_1),
     Obj1 = [#e3d_object{
         name=make_e3dobj_name(ObjName, VlName),
+        attr=Attr,
         obj=#e3d_mesh{
             type=triangle,
             vs=VVs, vc=VVc, tx=VTx,
@@ -1027,6 +1076,9 @@ amf_tok({startElement, _, LName, _, Attrs}=_Ev, _Loc, #amftk{}=State) ->
     amf_tok_s(LName, Attrs, State);
 amf_tok({endElement, _, LName, _}=_Ev, _Loc, #amftk{}=State) ->
     amf_tok_e(LName, State);
+amf_tok({characters, Chars}, _Loc, #amftk{mdat_chunks=Chunks}=State)
+  when is_list(Chunks) ->
+    State#amftk{mdat_chunks=[Chars|Chunks]};
 amf_tok({characters, Chars}=_Ev, _Loc, #amftk{}=State) ->
     State#amftk{char=Chars};
 amf_tok(startDocument, _, State) -> State;
@@ -1038,7 +1090,7 @@ amf_tok_s("amf", Attrs, State) ->
     push_metadat(State#amftk{unit=amf_tok_get_unit(Attrs)});
 amf_tok_s("metadata", Attrs, State) ->
     MDatType = amf_tok_get_str("type", Attrs),
-    clear_char(State#amftk{mdat_type=MDatType});
+    State#amftk{mdat_type=MDatType,mdat_chunks=[]};
 amf_tok_s("object", Attrs, State) ->
     push_metadat(State#amftk{obj_id=amf_tok_get_int("id", Attrs)});
 amf_tok_s("mesh", _Attrs, State) ->
@@ -1100,14 +1152,20 @@ amf_tok_s(_, _Attrs, State) ->
     State.
 
 
-amf_tok_e("amf", State) -> pop_metadat(State);
-amf_tok_e("metadata", #amftk{mdat_type=MDatType,char=Char}=State) ->
-    add_metadat(clear_char(State),
-        { string:lowercase(MDatType), Char });
+amf_tok_e("amf", #amftk{metadat=[SceneMd|_]}=State) ->
+    pop_metadat(State#amftk{scene_md=SceneMd});
+amf_tok_e("metadata", #amftk{mdat_type=none}=State) ->
+    State#amftk{mdat_chunks=none};
+amf_tok_e("metadata", #amftk{mdat_type=MDatType,mdat_chunks=Chunks}=State) ->
+    Value = lists:append(lists:reverse(Chunks)),
+    add_metadat(State#amftk{mdat_chunks=none},
+        { string:lowercase(MDatType), Value });
 amf_tok_e("object", #amftk{verts=Verts,volumes=Volumes_0,obj_id=ObjId,col_at=ColAt,objs=Objs_0}=State) ->
     Volumes = lists:reverse(Volumes_0),
     Nm = amf_getname(State, object),
-    Obj = #amobj{name=Nm,id=ObjId,vs=Verts,vl=Volumes,col=ColAt},
+    [ObjMd|_] = State#amftk.metadat,
+    Attr = metadata_attr(object_fields(ObjMd)),
+    Obj = #amobj{name=Nm,id=ObjId,vs=Verts,vl=Volumes,col=ColAt,md=Attr},
     pop_metadat(State#amftk{objs=[Obj|Objs_0],col_at=none});
 
 amf_tok_e("mesh", State) ->
@@ -1204,6 +1262,38 @@ get_metadat(#amftk{metadat=[A|_]}=_, Key) ->
     case orddict:find(Key, A) of
         {ok, Val} -> Val;
         _ -> none
+    end.
+
+
+%% In an object "name" is the object name, not a title.
+object_fields(Entries) ->
+    #{field_key(Type) => Value || {Type,Value} <- Entries}.
+
+%% Wings writes the file name as "name" when there is no title, so it is
+%% only taken as the title in files from other applications.
+scene_fields(Entries) ->
+    Fields = object_fields(Entries),
+    Cad = proplists:get_value("cad", Entries, ""),
+    case lists:keyfind("name", 1, Entries) of
+        {_,Name} ->
+            case string:prefix(Cad, "Wings 3D") of
+                nomatch -> maps:merge(#{title => Name}, Fields);
+                _ -> Fields
+            end;
+        false -> Fields
+    end.
+
+field_key("wings:" ++ Field) -> wpc_metadata:key(Field);
+field_key(Type) ->
+    case lists:keyfind(Type, 2, std_metadata()) of
+        {Key,_} -> Key;
+        false -> none
+    end.
+
+metadata_attr(Fields) ->
+    case wpc_metadata:from_map(Fields) of
+        [] -> [];
+        Metadata -> [{metadata,Metadata}]
     end.
 
 
