@@ -125,7 +125,8 @@ import_fun(KeyVals) ->
           {ok, ShapeList} = read_file_content(FType, Filename),
           ?DEBUG_FMT("ShapeList=~w~n", [ShapeList]),
           {ok, E3DObjects, MatsList} = shape_list_to_objects(ShortFilename, ShapeList, Filename),
-          E3dFile = #e3d_file{objs=E3DObjects,mat=MatsList},
+          SceneAttr = scene_attr(ShortFilename),
+          E3dFile = #e3d_file{objs=E3DObjects,mat=MatsList,attr=SceneAttr},
           {ok,import_transform(E3dFile, KeyVals)}
         catch _:Err:ST ->
           io:format(?__(1,"X3D Import Error: ~P in")++" ~p~n", [Err,30,ST]),
@@ -602,6 +603,7 @@ read_file_content(wrl, Filename) ->
     {ok, File} = file:read_file(Filename),
     case read_vrml_content(File) of
         {ok, Conts} ->
+            put_scene_meta(wrl_meta(Conts)),
             ShapeList = lists:flatten([ begin
                 {ok, C} = trav(def_or_use_var(Cont)),
                 C
@@ -616,8 +618,64 @@ read_file_content(wrl, Filename) ->
 %% X3D File
 %%
 
+%% The scene metadata is kept, as {Name, Value} strings, along with the
+%% DEF names while importing.
+put_scene_meta(Meta) ->
+    ets:insert(?MODULE, {scene_meta, Meta}).
+
+scene_attr(FileName) ->
+    Meta = ets:lookup_element(?MODULE, scene_meta, 2, []),
+    Fields = [{meta_key(Name),Value} || {Name,Value} <- Meta],
+    Map0 = maps:from_list(Fields),
+    %% A title that is only the file name says nothing about the scene.
+    Map =
+        case Map0 of
+            #{title := Title} ->
+                case filename:rootname(Title) of
+                    FileName -> maps:remove(title, Map0);
+                    _ -> Map0
+                end;
+            _ -> Map0
+        end,
+    case wpc_metadata:from_map(Map) of
+        [] -> [];
+        Metadata -> [{metadata,Metadata}]
+    end.
+
+%% "creator", "DC.creator" and "dc:creator" name the same field.
+meta_key(Name0) ->
+    Name =
+        case string:lowercase(Name0) of
+            "dc." ++ Field -> Field;
+            "dc:" ++ Field -> Field;
+            Field -> Field
+        end,
+    wpc_metadata:key(Name).
+
+%% VRML keeps it in a WorldInfo node, as a title and "name: value" lines.
+wrl_meta(Conts) ->
+    Nodes = [Fields || {<<"WorldInfo">>,Fields} <- Conts],
+    lists:append([world_info_meta(Fields) || Fields <- Nodes]).
+
+world_info_meta(Fields) ->
+    Title =
+        case proplists:get_value({field,<<"title">>}, Fields) of
+            {string,Str} -> [{"title",wings_util:unicode_list(Str)}];
+            _ -> []
+        end,
+    Info =
+        case proplists:get_value({field,<<"info">>}, Fields) of
+            {multival,Items} -> Items;
+            {string,_}=Item -> [Item];
+            _ -> []
+        end,
+    Lines = [wings_util:unicode_list(Line) || {string,Line} <- Info],
+    Title ++ [{Name,Value} || Line <- Lines,
+                              [Name,Value] <- [string:split(Line, ": ")]].
+
 %% State file for xmerl sax.
 -record(x3dtk, {
+    meta = [],        % {Name, Value} of the <meta> in <head>
     list = [],
     inscene = false  % Is event inside the <Scene> tag
 }).
@@ -637,7 +695,8 @@ read_x3d_content_1(Bin_0) ->
     ES = {event_state, #x3dtk{}},
     {ok, Bin_1} = x3d_change_prolog(Bin_0),
     case xmerl_sax_parser:stream(Bin_1, [EF,ES]) of
-        {ok, #x3dtk{list=List_0}=_Es, _} ->
+        {ok, #x3dtk{list=List_0,meta=Meta}, _} ->
+            put_scene_meta(lists:reverse(Meta)),
             List_1 = lists:reverse(List_0),
             {ok, List_2, _} = parse_x3d(<<"Transform">>, List_1),
             ?DEBUG_FMT("~p~n", [List_2]),
@@ -666,6 +725,15 @@ x3d_change_prolog(<<A, B/binary>>, SoFar) ->
 
 x3d_tok({startElement, _, LName, _, Attributes_0}=_Ev, _Loc, #x3dtk{inscene=InScene,list=List}=State) ->
     case LName of
+        "meta" when InScene =:= false ->
+            Attrs = [{Key,Val} || {_,_,Key,Val} <- Attributes_0],
+            case {proplists:get_value("name", Attrs),
+                  proplists:get_value("content", Attrs)} of
+                {Name,Content} when Name =/= undefined, Content =/= undefined ->
+                    Meta = [{Name,Content}|State#x3dtk.meta],
+                    State#x3dtk{meta=Meta};
+                _ -> State
+            end;
         "Scene" ->
             State#x3dtk{ inscene = true };
         _ when InScene =:= true ->
@@ -1055,7 +1123,26 @@ read_x3djson_content(Bin_0) ->
             read_x3djson_content_1(Bin_0)
     end.
 read_x3djson_content_1(C) ->
-    {ok, x3djson_0(json_data(json_decode(C)))}.
+    Json = json_decode(C),
+    put_scene_meta(x3djson_meta(Json)),
+    {ok, x3djson_0(json_data(Json))}.
+
+x3djson_meta(Json) ->
+    Root = x3djson_member(<<"X3D">>, Json),
+    Head = x3djson_member(<<"head">>, Root),
+    Items =
+        case x3djson_member(<<"meta">>, Head) of
+            List when is_list(List) -> List;
+            _ -> []
+        end,
+    Pairs = [{x3djson_member(<<"@name">>, Item),
+              x3djson_member(<<"@content">>, Item)} || Item <- Items],
+    [{wings_util:unicode_list(Name),wings_util:unicode_list(Value)}
+     || {Name,Value} <- Pairs, is_binary(Name), is_binary(Value)].
+
+x3djson_member(Key, {Members}) when is_list(Members) ->
+    proplists:get_value(Key, Members);
+x3djson_member(_, _) -> undefined.
 
 %% Objects are decoded as {[{Key,Value}]}, keeping the order of the file.
 json_decode(Bin) ->
