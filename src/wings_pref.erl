@@ -373,6 +373,7 @@ defaults() ->
      {ungrab_bug, false},
      {no_warp, false},
      {jumpy_camera, false},
+     {sel_stipple_workaround, false},
 
      %% Advanced features.
      {default_commands,false},

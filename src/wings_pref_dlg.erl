@@ -524,7 +524,10 @@ misc_prefs() ->
 		      ?__(32,"Minimize mouse moves programmatically")},
 		     {ungrab_bug,
 		      ?__(26,"Camera moves steals focus"),
-		      ?__(27,"Problem occurs on linux")}
+		      ?__(27,"Problem occurs on linux")},
+                     {sel_stipple_workaround,
+                      ?__(33,"Selection pattern gets corrupted when moving the camera"),
+                      ?__(34,"Problem seen with recent AMD graphics drivers")}
 		    ])},
 	separator,
 	{hframe,[{label,?__(23,"Edge offsets:")},
