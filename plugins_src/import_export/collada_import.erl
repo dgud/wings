@@ -15,7 +15,7 @@
 -include_lib("wings/e3d/e3d.hrl").
 -include_lib("wings/src/wings.hrl").
 %% Local exports callbacks
--export([ignored/4, asset/3, lib_geom/4, mesh/4, source/4,
+-export([ignored/4, md/4, lib_geom/4, mesh/4, source/4,
          param/4, vertices/4, make_polys/1, polys/4,
          lib_material/4, lib_images/4, effects/4,
          scene/3, lib_scenes/4, node/4, matrix/4, instance_geom/4,
@@ -47,6 +47,7 @@
 	     mesh=[],
 	     scenes=[],
 	     scene,
+             md=#{},   %% Scene metadata
              val %% Temporary return value
             }).
 
@@ -75,8 +76,12 @@ import(File) ->
 
 
 %%%%%%%%%%%%%%%%%%%%%%%% PARSER %%%%%%%%%%%%%%%%%%%%%%%%
+top({startElement, _, "extra", _, _}, _, #es{state=[]}=State) ->
+    push({md, md_new("extra")}, State);
+top({startElement, _, "extra", _, _}, _, #es{state=[{node,_}|_]}=State) ->
+    push({md, md_new("extra")}, State);
 top({startElement, _, "extra"=Ignore, _, _}=Ev, Loc, State) ->
-    %% Ignore all extra fields for now
+    %% Ignore all other extra fields
     parse(push({ignored, Ignore},State), Ev, Loc);
 top({startElement, _, _, _, _}=Ev, Loc, State) ->
     parse(State, Ev, Loc);
@@ -105,7 +110,7 @@ parse(#es{state=[]}=Es, {startElement, _, "COLLADA", _, As0}, _) ->
 parse(#es{state=[]}=Es, {endElement, _, _, _}, _) ->
     Es;
 parse(#es{state=[]}=Es, {startElement, _, "asset", _, _}, _) ->
-    push(asset, Es);
+    push({md, md_new("asset")}, Es);
 parse(#es{state=[]}=Es, {startElement, _, "library_materials", _, _}, _) ->
     push({lib_material, new}, Es);
 parse(#es{state=[]}=Es, {startElement, _, "library_images", _, _}, _) ->
@@ -139,22 +144,63 @@ ignored(State, Es, {endElement, _, State,_}, _Loc) ->
 ignored(_, Es, _, _Loc) ->
     Es.
 
-%%%%%%%%%%%%%%%%%%%%%%%%
-% We are only interested in top_level assets for up_axis
-asset(Es, {startElement, _, "up_axis", _, _}, _) ->
-    push(chars, Es);
-asset(#es{val=DirStr}=Es, {endElement, _, "up_axis", _}, _) ->
-    case DirStr of
-        "X_UP" -> Es#es{up=x};
-        "Y_UP" -> Es#es{up=y};
-        "Z_UP" -> Es#es{up=z}
-    end;
-asset(Es, {endElement, _, "asset",_}, _Loc) ->
-    pop(Es);
-asset(Es, _, _) ->
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%% Collects the text elements of an <asset> or <extra> of the scene or of a
+%% node. Only the Wings3D technique of an <extra> is read.
+md_new(Container) ->
+    #{container => Container, element => none, chunks => [], fields => #{},
+      active => Container =:= "asset"}.
+
+md(#{container:=Container, fields:=Fields}, Es,
+   {endElement, _, Container, _}, _) ->
+    md_store(Fields, pop(Es));
+md(#{active:=false}=Data, Es, {startElement, _, "technique", _, As}, _) ->
+    Active = maps:get(profile, attrs(As), none) =:= "WINGS3D",
+    replace(Data#{active:=Active}, Es);
+md(#{active:=true}=Data, Es, {startElement, _, Name, _, _}, _) ->
+    replace(Data#{element:=Name, chunks:=[]}, Es);
+md(#{element:=Name, chunks:=Chunks}=Data, Es, {characters, Chars}, _)
+  when Name =/= none ->
+    replace(Data#{chunks:=[Chars|Chunks]}, Es);
+md(#{element:=Name, chunks:=Chunks, fields:=Fields}=Data, Es,
+   {endElement, _, Name, _}, _) ->
+    Value = lists:append(lists:reverse(Chunks)),
+    Fields1 = md_field(maps:get(container, Data), Name, Value, Fields),
+    replace(Data#{element:=none, fields:=Fields1}, Es);
+md(_, Es, _, _) ->
     Es.
 
-%%%%%%%%%%%%%%%%%%%%%%%%
+md_field("asset", "up_axis", Value, Fields) ->
+    Fields#{up_axis => Value};
+md_field("asset", "author", "Wings3D Collada Exporter", Fields) ->
+    Fields;
+md_field("asset", "keywords", Value, Fields) ->
+    maps:merge(#{subject => Value}, Fields);
+md_field("asset", Name, Value, Fields) ->
+    Names = [{"author",creator},{"comments",comments},{"copyright",rights},
+             {"source_data",source},{"subject",subject},{"title",title}],
+    case proplists:get_value(Name, Names) of
+        undefined -> Fields;
+        Key when Value =/= "" -> Fields#{Key => Value};
+        _ -> Fields
+    end;
+md_field("extra", Name, Value, Fields) ->
+    Fields#{wpc_metadata:key(Name) => Value}.
+
+%% The fields belong to the enclosing node or else to the scene.
+md_store(Fields, #es{state=[{node,#{md:=Md}=Node}|_]}=Es) ->
+    replace(Node#{md:=maps:merge(Md, Fields)}, Es);
+md_store(Fields0, #es{state=[], md=Md}=Es) ->
+    Up = case maps:get(up_axis, Fields0, none) of
+             none -> Es#es.up;
+             "X_UP" -> x;
+             "Y_UP" -> y;
+             "Z_UP" -> z
+         end,
+    Fields = maps:remove(up_axis, Fields0),
+    Es#es{up=Up, md=maps:merge(Md, Fields)}.
+
+%%%%%%
 lib_geom(new, Es, {startElement, _, "geometry", _, As0}, _) ->
     As = attrs(As0),
     replace(As, Es);
@@ -323,7 +369,8 @@ scene(Es, {endElement, _, "scene", _}, _) ->
 lib_scenes(new, Es, {startElement, _, "visual_scene", _, As}, _) ->
     replace(attrs(As, #{nodes=>[]}), Es);
 lib_scenes(_, Es, {startElement, _, "node", _, As}, _) ->
-    push({node, attrs(As, #{matrix=>[], geom=>[], sub_nodes=>[]})}, Es);
+    Data = #{matrix=>[], geom=>[], sub_nodes=>[], md=>#{}},
+    push({node, attrs(As, Data)}, Es);
 lib_scenes(#{nodes:=Ns}=Data, #es{val=Val}=Es, {endElement, _, "node", _}, _) ->
     %% ?dbg("Geom: ~p~n",[Val]),
     case [N || #{geom:=G} = N <- Val, G =/= []] of
@@ -353,7 +400,8 @@ node(#{sub_nodes:=Ns}=Data, Es0, {endElement, _, "node", _}=Ev, Loc) ->
 node(_, Es, {endElement, _, _, _}, _) ->
     Es;
 node(#{matrix:=M}=_Data, Es, {startElement, _, "node", _, As}, _) ->
-    push({node, attrs(As, #{matrix=>M, geom=>[], sub_nodes=>[]})}, Es);
+    Data = #{matrix=>M, geom=>[], sub_nodes=>[], md=>#{}},
+    push({node, attrs(As, Data)}, Es);
 %% Matrix
 node(#{sub_nodes:=Ns}=Data, #es{val=Val}=Es, sub_node, _Loc) ->
     replace(Data#{sub_nodes := [Val|Ns]}, Es#es{val=undefined});
@@ -367,6 +415,8 @@ node(#{matrix:=M}, Es, {startElement, _, "matrix", _, _As}, _) ->
     push(chars, push({matrix, {matrix, M}}, Es));
 node(Data, #es{val=Val}=Es, end_matrix, _) ->
     replace(Data#{matrix:=lists:reverse(Val)}, Es#es{val=undefined});
+node(_, Es, {startElement, _, "asset", _, _}, _) ->
+    push({md, md_new("asset")}, Es);
 node(_, Es, {startElement, _, What, _, _}, _Loc) ->
     %% Ignore camera and lights for now
     %% ?dbg("~p ignored: ~p @ ~p~n",[?FUNCTION_NAME, What, _Loc]),
@@ -783,14 +833,20 @@ make_maps_1(ImageRef, Def, Imgs) ->
 	    make_maps_1(FileRef, Def, Imgs)
     end.
 
-make_file(#es{materials=Mat, scene=#{nodes:=Nodes}, mesh=Mesh0}) ->
+make_file(#es{materials=Mat, scene=#{nodes:=Nodes}, mesh=Mesh0, md=Md}) ->
     MatList0 = make_materials(Mat),
     MatMap = maps:from_list(MatList0),
     MeshMap = maps:from_list(Mesh0),
     MeshL = build_meshes(Nodes, MeshMap, MatMap, []),
-    #e3d_file{objs=MeshL, mat=maps:values(MatMap)}.
+    #e3d_file{objs=MeshL, mat=maps:values(MatMap), attr=metadata_attr(Md)}.
 
-build_meshes([#{geom:=Gs, matrix:=MatrixInfo}=Node|Ns],
+metadata_attr(Fields) ->
+    case wpc_metadata:from_map(Fields) of
+        [] -> [];
+        Metadata -> [{metadata,Metadata}]
+    end.
+
+build_meshes([#{geom:=Gs, matrix:=MatrixInfo, md:=Md}=Node|Ns],
 	     MeshMap, MatMap, Acc) ->
     AddGeomFs = fun(#{geom:=[$#|GsId], mats:=Mats0}, Mesh0) ->
                         #{GsId:=#e3d_mesh{fs=Fs0}=Mesh1} = MeshMap,
@@ -809,7 +865,8 @@ build_meshes([#{geom:=Gs, matrix:=MatrixInfo}=Node|Ns],
     #e3d_mesh{} = Mesh = lists:foldl(AddGeomFs, undefined, Gs),
     Name = maps:get(name, Node, "unknown"),
     Matrix = lists:foldl(fun make_matrix/2, e3d_mat:identity(), MatrixInfo),
-    Obj = #e3d_object{name=Name, obj=Mesh#e3d_mesh{matrix=Matrix}},
+    Obj = #e3d_object{name=Name, attr=metadata_attr(Md),
+                      obj=Mesh#e3d_mesh{matrix=Matrix}},
     build_meshes(Ns, MeshMap, MatMap, [Obj|Acc]);
 build_meshes([], _, _, Acc) -> Acc.
 

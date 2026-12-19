@@ -119,13 +119,14 @@ export_1(Filename, Contents0, Attr) ->
     ExportState0 = #c_exp{dir = filename:dirname(Filename)},
     %% We validate the names before process the collada schema
     Contents3 = validate_names(Contents2),
-    #e3d_file{objs=Objs,mat=Mat} = Contents3,
+    #e3d_file{objs=Objs,mat=Mat,attr=FileAttr} = Contents3,
+    Fields = metadata_fields(FileAttr),
     ExportState1 = foldl(fun (O, S) ->
 				 make_geometry(O, S, Mat)
 				 end,
 			 ExportState0,Objs),
     LibraryGeometryNode = {library_geometries,ExportState1#c_exp.geoms},
-    Asset = make_asset(Attr),
+    Asset = make_asset(Attr, Fields),
     LibraryVisualSceneNode = make_library_visual_scene(ExportState1),
     LibraryCameraNode = make_library_camera(Views),
     LibraryEffectsNode = make_library_effects(ExportState1),
@@ -136,7 +137,8 @@ export_1(Filename, Contents0, Attr) ->
     SceneNode = make_scene(),
     ColladaNodes = ["\n",Asset,"\n",LibraryCameraNode,"\n",LibraryEffectsNode,"\n",
 		    LibraryImagesNode,"\n",LibraryMaterialsNode,"\n",
-		    LibraryGeometryNode,"\n",LibraryVisualSceneNode,"\n",SceneNode,"\n"],
+		    LibraryGeometryNode,"\n",LibraryVisualSceneNode,"\n",SceneNode,"\n"]
+        ++ make_extra(Fields),
     ColladaAtts = [#xmlAttribute{name='version',value='1.4.0'},
 		   #xmlAttribute{name='xmlns',
 		   value='http://www.collada.org/2005/11/COLLADASchema'}],
@@ -220,11 +222,14 @@ set_pref(KeyVals) ->
 num_to_text(Num) ->
     integer_to_list(Num).
 
-make_geometry(#e3d_object{name=Name,obj=Obj}, ExpState0, Mat) ->
+make_geometry(#e3d_object{name=Name,obj=Obj,attr=Attr}, ExpState0, Mat) ->
     %% TODO: make split by material an option?
     %%ObjMesh = e3d_mesh:vertex_normals(Obj),
     %%Meshes = e3d_mesh:split_by_material(ObjMesh),
-    make_geometry1([Obj],Name,0,ExpState0,Mat).
+    ExpState = make_geometry1([Obj],Name,0,ExpState0,Mat),
+    #c_exp{visualscenenodes=[Node0|Nodes]} = ExpState,
+    Node = add_node_metadata(Node0, metadata_fields(Attr)),
+    ExpState#c_exp{visualscenenodes=[Node|Nodes]}.
 
 %% divide the faces of a mesh up by the material of each face.
 %% maintains correct indexing per object. this is not the same as
@@ -547,15 +552,15 @@ make_source_accessor(Source, TotalVertCount) ->
      [{count,num_to_text(FaceCount)},{source,"#" ++ Source},{stride,"3"}],
      [X,Y,Z]}.
 
-make_asset(Attr) when is_list(Attr) ->
+make_asset(Attr, Fields) when is_list(Attr) ->
     Units = proplists:get_value(units, Attr, centimeter),
 
-    Author = {author,["Wings3D Collada Exporter"]},
+    Author = {author,[maps:get(creator, Fields, "Wings3D Collada Exporter")]},
     AuthoringTool = {authoring_tool,
 		     ["Wings3D " ++ wpa:version() ++ " Collada Exporter"]},
-    Comments = {comments,[]},
-    Copyright= {copyright,[]},
-    Sourcedata = {source_data,[]},
+    Comments = {comments,[maps:get(comments, Fields, "")]},
+    Copyright= {copyright,[maps:get(rights, Fields, "")]},
+    Sourcedata = {source_data,[maps:get(source, Fields, "")]},
     Contributor = {contributor,[],
 		   ["\n",Author,"\n",AuthoringTool,"\n",Comments,"\n",Copyright,"\n",Sourcedata,"\n"]},
 
@@ -571,7 +576,56 @@ make_asset(Attr) when is_list(Attr) ->
     CurrentDateTime = now_as_xml_dateTime(),
     {asset,[],
      ["\n",Contributor,"\n",{created,[CurrentDateTime]},"\n",
-      {modified,[CurrentDateTime]},"\n",UnitsXml,"\n",UpAxis,"\n"]}.
+      {modified,[CurrentDateTime]},"\n"]
+     ++ elements([{subject,subject},{title,title}], Fields)
+     ++ [UnitsXml,"\n",UpAxis,"\n"]}.
+
+%%%
+%%% Metadata
+%%%
+
+metadata_fields(Attr) ->
+    Metadata = proplists:get_value(metadata, Attr, []),
+    Fields = wpc_metadata:to_map(Metadata),
+    maps:map(fun(_, Value) when is_atom(Value) -> atom_to_list(Value);
+                (_, Value) -> Value
+             end, Fields).
+
+%% Fields having an element in <contributor> or <asset>.
+contributor_elements() ->
+    [{creator,author},{comments,comments},{rights,copyright},
+     {source,source_data}].
+
+elements(Names, Fields) ->
+    [{Element,[maps:get(Key, Fields)]} || {Key,Element} <- Names,
+                                          maps:is_key(Key, Fields)].
+
+%% A node takes an <asset> before its transforms and an <extra> at the end.
+add_node_metadata({node,Atts,Content}, Fields) ->
+    {node,Atts,make_node_asset(Fields) ++ Content ++ make_extra(Fields)}.
+
+make_node_asset(Fields) ->
+    Contributor = elements(contributor_elements(), Fields),
+    Info = elements([{subject,subject},{title,title}], Fields),
+    case Contributor =:= [] andalso Info =:= [] of
+        true -> [];
+        false ->
+            Now = now_as_xml_dateTime(),
+            Content = [{contributor,Contributor},{created,[Now]},
+                       {modified,[Now]}|Info],
+            [{asset,Content}]
+    end.
+
+%% Collada has no element for the remaining fields.
+make_extra(Fields) ->
+    {Known,_} = lists:unzip(contributor_elements()),
+    Rest = maps:without([title,subject|Known], Fields),
+    case [{Key,[Value]} || Key := Value <- maps:iterator(Rest, ordered)] of
+        [] -> [];
+        Elements ->
+            Technique = {technique,[{profile,"WINGS3D"}],Elements},
+            [{extra,[Technique]},"\n"]
+    end.
 
 make_scene() ->
     {scene,[{instance_visual_scene,[{url,"#Scene"}],[]}]}.
