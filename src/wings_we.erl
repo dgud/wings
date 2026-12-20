@@ -626,13 +626,19 @@ merge_plugins(Wes) ->
     PMods = lists:usort(lists:append(Psts)),
     Merge = fun(Mod,Acc) ->
 		    try
-			Pst = Mod:merge_we(Wes),
+			Module = merge_module(Mod),
+			Pst = Module:merge_we(Wes),
 			[{Mod, Pst}|Acc]
 		    catch _:_ -> Acc
 		    end
 	    end,
     Merged = lists:reverse(lists:foldl(Merge, [], PMods)),
     gb_trees:from_orddict(Merged).
+
+%% The pst key is the name of the module that merges its data,
+%% except for the metadata set by Tools > Metadata.
+merge_module(metadata) -> wpc_metadata;
+merge_module(Mod) -> Mod.
 
 merge_renumber(Wes0) ->
     [{_,We1,RootSet}|Wes] = merge_bounds(Wes0, []),

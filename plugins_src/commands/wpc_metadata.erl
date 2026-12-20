@@ -12,6 +12,7 @@
 %%
 
 -module(wpc_metadata).
+-export([merge_we/1]).
 -export([init/0,menu/2,command/2]).
 
 -include_lib("wings/src/wings.hrl").
@@ -107,6 +108,21 @@ set_obj_metadata_1(Args, List, St) ->
             end, Metadata, List),
         We#we{pst=update_pst_metadata(Metadata_2, Pst)}
     end, St).
+
+%% Joins the metadata of the objects being merged. A field set in more
+%% than one of them keeps the value of the oldest object.
+merge_we(Wes0) ->
+    Wes = lists:keysort(#we.id, Wes0),
+    Metadata = [get_pst_metadata(Pst) || #we{pst=Pst} <- Wes],
+    lists:foldl(fun merge_metadata/2, [], Metadata).
+
+merge_metadata(Metadata, Acc) ->
+    Join = fun(_, Old, New) -> merge_fields(Old, New) end,
+    orddict:merge(Join, Acc, orddict:from_list(Metadata)).
+
+merge_fields(Old, New) ->
+    Keep = fun(_, Value, _) -> Value end,
+    orddict:merge(Keep, orddict:from_list(Old), orddict:from_list(New)).
 
 obj_names(St) ->
     {Extra, StrList} =
