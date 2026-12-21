@@ -183,8 +183,9 @@
 %% {text,Def[,Flags]}                           -- Numerical or text field
 %%     Def = integer()|float()|String  -- Start value
 %%     Flags = {range,{Min,Max}}|{width,CharW}|{password,Bool}|
-%%             {charset,Charset}|RegularFlag
+%%             {charset,Charset}|{lines,Lines}|RegularFlag
 %%     CharW = integer() >= 1
+%%     Lines = integer() >= 1
 %%         %% Min and Max should be of same type as Def and is not
 %%         %% allowed with a String field.
 %%         %% Min can also be '-infinity' and Max 'infinity'.
@@ -192,6 +193,8 @@
 %%         %% String fields, 10 for integer() and 10 for float()
 %%         %% and the size is handled by the sizers.
 %%         %% Charset is latin1 or unicode; default is latin1.
+%%         %% Lines > 1 makes a String field multi-line with that
+%%         %% visible height; default is 1.
 %%
 %% {String,Bool[,RegularFlags]}                 -- Checkbox
 %%
@@ -1520,8 +1523,14 @@ build_radio(Ask, Def, {Dir, Style}, Alternatives, Flags, Parent, Sizer, In) ->
 
 build_textctrl(Ask, Def, Flags, {MaxSize, Validator}, Parent, Sizer) ->
     PreviewFun = notify_event_handler(Ask, preview),
-    Ctrl = wxTextCtrl:new(Parent, ?wxID_ANY, [{value, to_str(Def)}]),
-    {CharWidth,_,_,_} = wxWindow:getTextExtent(Ctrl, "W"),
+    Lines = proplists:get_value(lines, Flags, 1),
+    Style = if
+                Lines > 1 -> ?wxTE_MULTILINE;
+                true -> 0
+            end,
+    Ctrl = wxTextCtrl:new(Parent, ?wxID_ANY,
+                          [{value, to_str(Def)}, {style, Style}]),
+    {CharWidth,CharHeight,_,_} = wxWindow:getTextExtent(Ctrl, "W"),
     DefWidth = case proplists:get_value(proportion, Flags) of
 		   undefined -> default;
 		   _ -> undefined
@@ -1535,6 +1544,7 @@ build_textctrl(Ask, Def, Flags, {MaxSize, Validator}, Parent, Sizer) ->
 	undefined -> %% Let the sizer handle the max and min sizes
 	    ok
     end,
+    Lines > 1 andalso set_min_height(Ctrl, CharHeight*(Lines+1)),
     tooltip(Ctrl, Flags),
     Type = type(Def),
     TextUpdated = fun(#wx{event=#wxCommand{cmdString=Str}},_) ->
@@ -1575,11 +1585,19 @@ build_textctrl(Ask, Def, Flags, {MaxSize, Validator}, Parent, Sizer) ->
 			     false -> ignore
 			 end
 		 end,
-    wxTextCtrl:connect(Ctrl, key_up, [{callback, UseHistory}]),
     wxTextCtrl:connect(Ctrl, command_text_updated, [{callback, TextUpdated}]),
-    wxTextCtrl:connect(Ctrl, kill_focus, [{callback, AddHistory}]),
+    %% The arrow keys move between the lines of a multi-line field
+    Lines =:= 1 andalso connect_history(Ctrl, UseHistory, AddHistory),
     add_sizer(text, Sizer, Ctrl, Flags),
     Ctrl.
+
+connect_history(Ctrl, UseHistory, AddHistory) ->
+    wxTextCtrl:connect(Ctrl, key_up, [{callback, UseHistory}]),
+    wxTextCtrl:connect(Ctrl, kill_focus, [{callback, AddHistory}]).
+
+set_min_height(Ctrl, Height) ->
+    {Width,_} = wxWindow:getMinSize(Ctrl),
+    wxWindow:setMinSize(Ctrl, {Width, Height}).
 
 setup_choices({Str, Tag}, Ctrl, Def, N) ->
     wxChoice:append(Ctrl, Str, Tag),
