@@ -225,6 +225,7 @@ free_viewer_num(N) ->
     end.
 
 open_file(Args) ->
+    wx:subscribe_events(),
     USFile = wings_file:autosave_filename(wings_file:unsaved_filename()),
     case filelib:is_file(USFile) of
 	true ->
@@ -242,6 +243,8 @@ open_file(Args) ->
     end.
 
 open_file_start(Args) ->
+    EarlyFiles = mac_early_files([]),
+
     File1 = case Args of
                 undefined -> none;
                 {ok, File0} ->
@@ -250,9 +253,7 @@ open_file_start(Args) ->
                         false -> none
                     end
             end,
-    %% On the Mac, if Wings was started by clicking on a .wings file,
-    Msgs0 = wxe_master:fetch_msgs(),
-    Msgs = [F || F <- Msgs0, filelib:is_regular(F)],
+    Msgs = [F || F <- EarlyFiles, filelib:is_regular(F)],
     File = case Msgs of
 	       [F|_] -> F;
 	       [] -> File1
@@ -263,6 +264,13 @@ open_file_start(Args) ->
        true ->
 	    timer:sleep(200), %% For splash screen :-)
 	    wings_wm:send_after_redraw(geom, {open_file,File})
+    end.
+
+mac_early_files(Acc) ->
+    receive
+        {open_file,File} -> mac_early_files([File|Acc])
+    after 0 ->
+            lists:reverse(Acc)
     end.
 
 is_fast_start() ->

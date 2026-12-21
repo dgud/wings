@@ -815,6 +815,17 @@ dispatch_event({wm,WmEvent}) ->
 dispatch_event(Ev = {external,_}) ->
     send(geom,Ev),
     true;
+dispatch_event({open_file,File}) ->
+    %% MacOS: a file was opened from the Finder or dropped on the
+    %% application icon while Wings is running.
+    Drop = #wxDropFiles{type=drop_files,pos={0,0},
+                        files=dropped_files(File)},
+    send(geom, #wx{id=0,obj=wx:null(),userData=undefined,event=Drop}),
+    true;
+dispatch_event({Mac,_}) when Mac =:= new_file; Mac =:= reopen_app;
+                             Mac =:= print_file; Mac =:= open_url ->
+    %% Other MacOS application events, not used.
+    true;
 dispatch_event(#wx{event=#wxPaint{}}) ->
     dirty(),
     true;
@@ -847,6 +858,10 @@ dispatch_event(Event) ->
 	Active ->
 	    do_dispatch(Active, Event)
     end.
+
+%% Basically a typecast for eqwalizer
+-spec dropped_files(dynamic()) -> [file:filename()].
+dropped_files(File)  -> [File].
 
 menubar_focus() ->
     menubar_focus_1([grabbed_focus_window(), get(wm_focus), get(wm_focus_prev)]).
