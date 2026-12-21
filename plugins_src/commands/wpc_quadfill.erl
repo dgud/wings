@@ -115,7 +115,8 @@ ask_dialog(Valid, Ask, St) ->
              [{slider,{text,?DEFAULT_RELAX,
                        [{key,relax},{range,{0,100}},{info,info(relax)}]}}]}
            ]},
-          {value,Auto,[{key,auto_weight}]}],
+          {value,Auto,[{key,auto_weight}]},
+          {value,outlines(St),[{key,outline}]}],
     wings_dialog:dialog_preview({face,quad_fill}, Ask, ?__(5,"Quad Fill"), Qs, St).
 
 %% default_curvature(St) -> {Curvature, Auto}
@@ -126,16 +127,21 @@ ask_dialog(Valid, Ask, St) ->
 default_curvature(St) ->
     Collect =
         fun(Fs, We, Acc) ->
-            Big =
-                fun(F) ->
-                    length(wings_face:vertices_ccw(F, We)) > 4
-                end,
-            Holes = lists:filter(Big, gb_sets:to_list(Fs)),
+            Holes = holes(Fs, We),
             Weights = [curvature_weight(F, We) || F <- Holes],
             Weights ++ Acc
         end,
     All = wings_sel:fold(Collect, [], St),
     default_curvature_1(All).
+
+%% holes(Faces, We) -> [Face]
+%%  The selected faces that Quad Fill works on (more than four edges).
+holes(Fs, We) ->
+    Big =
+        fun(F) ->
+            length(wings_face:vertices_ccw(F, We)) > 4
+        end,
+    lists:filter(Big, gb_sets:to_list(Fs)).
 
 default_curvature_1([Weight]) ->
     {round(100 * Weight),0};
@@ -175,9 +181,12 @@ mean(List) ->
 info(rot) ->
     ?__(1,"Rotate the grid along the face ring (number of vertices), starting from the automatic choice");
 info(split) ->
-    ?__(2,"Move the corners along the ring (sets the direction of the new edge loops), starting from the automatic choice");
+    ?__(2,"Move the corners along the ring (sets the direction of the new edge loops), "
+         "starting from the automatic choice");
 info(curv) ->
-    ?__(3,"0 = plain patch between the borders, 100 = follow the surrounding surface, above 100 = exaggerate the curvature. Ends of tubes and cones start flat; changing the value uses it for every hole");
+    ?__(3,"0 = plain patch between the borders, 100 = follow the surrounding surface, "
+         "above 100 = exaggerate the curvature. Ends of tubes and cones start flat; "
+         "changing the value uses it for every hole");
 info(relax) ->
     ?__(4,"0 = keep the initial grid, 100 = evenly spaced vertices (rounder grid)").
 
@@ -224,15 +233,71 @@ fill_faces(Fs, Opts, We0) ->
     {We,New} = lists:foldl(Fill, {We0,[]}, Faces),
     {We,gb_sets:from_list(New)}.
 
-%%  Fill Face with quads in two steps. First cut_corners/3 splits off
+%%  Fill Face with quads in two steps. First cut_corners/4 splits off
 %%  the corners that are too sharp or too reflex with new edges (this
 %%  only depends on the outline), then fill_piece/3 replaces each piece
-%%  by a grid of quads.
+%%  by a grid of quads. The cuts and the triangle choices of the odd
+%%  pieces come from Opts (key outline, made by outlines/1 before the
+%%  dialog opens) when they were planned for this very outline.
 fill_face(Face, Opts0, We0) ->
     Curv = hole_curvature(Face, Opts0, We0),
-    Opts = Opts0#{curv => Curv},
-    {We1,Pieces} = cut_corners(Face, Opts, We0),
+    {Plan,Triangles} = known_outline(Face, Opts0, We0),
+    Opts = Opts0#{curv => Curv,triangles => Triangles},
+    {We1,Pieces,_} = cut_corners(Face, Plan, Opts, We0),
     fill_pieces(Pieces, Opts, We1, []).
+
+%% outlines(St) -> #{{WeId,Face} => Outline}
+%%  What only depends on the outline of every selected n-gon, planned once
+%%  for all the previews of the dialog.
+outlines(St) ->
+    Collect =
+        fun(Fs, We, Acc) ->
+            Holes = holes(Fs, We),
+            Outlines = [{{We#we.id,F},outline(F, We)} || F <- Holes],
+            Outlines ++ Acc
+        end,
+    maps:from_list(wings_sel:fold(Collect, [], St)).
+
+%% outline(Face, We) -> #{ring, cuts, triangles}
+%%  ring is {Vertices,Positions} of the face when it was planned, cuts the
+%%  plan of cut_corners/4 and triangles the choice {I,S1,S2} of fill_odd/5
+%%  for the ring of every odd piece.
+outline(Face, We0) ->
+    {We1,Pieces,Cuts} = cut_corners(Face, undefined, #{}, We0),
+    Rings = [piece_positions(P, We1) || P <- Pieces],
+    Odd = [Ps || Ps <- Rings, length(Ps) rem 2 =:= 1, length(Ps) > 3],
+    #{ring => ring_positions(Face, We0),cuts => Cuts,
+      triangles => #{Ps => triangle_choice(Ps) || Ps <- Odd}}.
+
+ring_positions(Face, We) ->
+    Ring = wings_face:vertices_ccw(Face, We),
+    {Ring,[wings_vertex:pos(V, We) || V <- Ring]}.
+
+piece_positions(Face, We) ->
+    {_,Ps} = ring_positions(Face, We),
+    Ps.
+
+triangle_choice(Ps) ->
+    Hub = flat_hub({e3d_vec:average(Ps),none}),
+    best_triangle(length(Ps), list_to_tuple(Ps), Hub).
+
+%% known_outline(Face, Opts, We) -> {CutPlan,Triangles}
+%%  Nothing is known when Opts has no outline for Face or it was planned
+%%  for another ring (the command was repeated on a changed model).
+known_outline(Face, Opts, We) ->
+    Outlines = maps:get(outline, Opts, #{}),
+    known_outline_1(maps:find({We#we.id,Face}, Outlines), Face, We).
+
+known_outline_1({ok,Outline}, Face, We) ->
+    Same = maps:get(ring, Outline) =:= ring_positions(Face, We),
+    use_outline(Same, Outline);
+known_outline_1(error, _, _) ->
+    {undefined,#{}}.
+
+use_outline(true, Outline) ->
+    {maps:get(cuts, Outline),maps:get(triangles, Outline)};
+use_outline(false, _) ->
+    {undefined,#{}}.
 
 %% hole_curvature(Face, Opts, We) -> Curvature
 %%  With auto_weight, the Curvature of the dialog is scaled by what the faces
@@ -334,10 +399,7 @@ fill_odd(N, Face, Ring, Opts, We0) ->
     Ps = [wings_vertex:pos(V, We0) || V <- Ring],
     Curv = maps:get(curv, Opts, ?DEFAULT_CURVATURE) / 100,
     Hub = tri_hub(Face, Ring, Ps, Curv, We0),
-    {I0,S1,S2} = cached({triangle,Ps},
-                        fun() ->
-                            best_triangle(N, list_to_tuple(Ps), flat_hub(Hub))
-                        end),
+    {I0,S1,S2} = triangle(Ps, Opts, Hub),
     I = ((I0 + maps:get(rot, Opts, 0)) rem N + N) rem N,
     Va = lists:nth(I+1, Ring),
     Vb = lists:nth((I+S1) rem N + 1, Ring),
@@ -374,17 +436,16 @@ triangle_arcs(N) ->
         [] -> Odd
     end.
 
-%%  The topology only depends on the outline, and the dialog asks for
-%%  the same one again at every slider change, so the last answer is kept.
-cached(Key, Fun) ->
-    cached(Key, Fun, persistent_term:get(wpc_quadfill_cache, none)).
+%% triangle(Ps, Opts, Hub) -> {I,S1,S2}
+%%  The choice planned by outline/2 for this ring, or a new one.
+triangle(Ps, Opts, Hub) ->
+    Planned = maps:get(triangles, Opts, #{}),
+    triangle_1(maps:find(Ps, Planned), Ps, Hub).
 
-cached(Key, _, {Key,Value}) ->
-    Value;
-cached(Key, Fun, _) ->
-    Value = Fun(),
-    persistent_term:put(wpc_quadfill_cache, {Key,Value}),
-    Value.
+triangle_1({ok,Choice}, _, _) ->
+    Choice;
+triangle_1(error, Ps, Hub) ->
+    best_triangle(length(Ps), list_to_tuple(Ps), flat_hub(Hub)).
 
 %%  Centre of the ring and how far the surface lifts there. The lift is
 %%  the one the grids get (see surface/3): for opposite ring vertices
@@ -1113,7 +1174,7 @@ fractions_acc([], _, _, Out) ->
 %%% Corner cuts
 %%%
 
-%% cut_corners(Face, Opts, We) -> {We,Pieces}
+%% cut_corners(Face, Plan, Opts, We) -> {We,Pieces,Plan}
 %%  Split off the corners of the outline that are too sharp or too
 %%  reflex with new edges between ring vertices, so the border itself
 %%  is never changed. Each cut edge is divided into M parts so that
@@ -1121,39 +1182,55 @@ fractions_acc([], _, _, Out) ->
 %%  quads; the new vertices follow the curvature given by the surface
 %%  normals at the two ends. Done whenever the corner angle (degrees,
 %%  Opts key angle, default ?DEFAULT_ANGLE, not in the dialog) is above 0.
-cut_corners(Face, Opts, We) ->
+%%  Plan is undefined, or what an earlier run of the same outline returned.
+cut_corners(Face, Plan, Opts, We) ->
     Angle = maps:get(angle, Opts, ?DEFAULT_ANGLE),
-    cut_corners_1(Angle > 0, Face, Angle, Opts, We).
+    cut_corners_1(Angle > 0, Face, Plan, Angle, Opts, We).
 
-cut_corners_1(true, Face, Angle, Opts, We) ->
-    cut_face(Face, Angle * math:pi() / 180.0, Opts, ?CUT_DEPTH, We);
-cut_corners_1(false, Face, _, _, We) ->
-    {We,[Face]}.
+cut_corners_1(true, Face, Plan, Angle, Opts, We) ->
+    cut_face(Face, Plan, Angle * math:pi() / 180.0, Opts, ?CUT_DEPTH, We);
+cut_corners_1(false, Face, _, _, _, We) ->
+    {We,[Face],done}.
 
-%%  Cut one diagonal, then look at each piece the same way.
-cut_face(Face, _, _, 0, We) ->
-    {We,[Face]};
-cut_face(Face, Angle, Opts, Depth, We0) ->
-    Ring = wings_face:vertices_ccw(Face, We0),
-    case plan_ubay(Ring, Face, We0) of
-        none ->
-            cut_face_1(Face, Ring, Angle, Opts, Depth, We0);
-        {I,J,Points,Bay} ->
-            close_bay(Face, Ring, I, J, Points, Bay, Angle, Opts, Depth, We0)
-    end.
+%%  Cut one diagonal, then look at each piece the same way. Plan is
+%%  undefined to plan the cut now, or the step recorded by an earlier
+%%  run (see outline/2) to apply it as it is.
+cut_face(Face, _, _, _, 0, We) ->
+    {We,[Face],done};
+cut_face(Face, Plan, Angle, Opts, Depth, We) ->
+    Ring = wings_face:vertices_ccw(Face, We),
+    Step = next_step(Plan, Ring, Face, Angle, We),
+    cut_step(Step, Face, Ring, Angle, Opts, Depth, We).
 
-cut_face_1(Face, Ring, Angle, Opts, Depth, We0) ->
-    case plan_any(Ring, Angle, Face, We0) of
-        none ->
-            {We0,[Face]};
-        {I,J,Points} ->
-            {We1,Pieces} = apply_cut(Face, Ring, I, J, Points, We0),
-            Cut = fun(Piece, {We2,Acc}) ->
-                      {We3,Fs} = cut_face(Piece, Angle, Opts, Depth-1, We2),
-                      {We3,Fs ++ Acc}
-                  end,
-            lists:foldl(Cut, {We1,[]}, Pieces)
-    end.
+%% next_step(Plan, Ring, Face, Angle, We) -> Step
+%%  Step = done | {cut,I,J,Points,[SubPlan]} | {bay,I,J,Points,Bay,SubPlan}
+next_step(undefined, Ring, Face, Angle, We) ->
+    live_step(plan_ubay(Ring, Face, We), Ring, Face, Angle, We);
+next_step(Step, _, _, _, _) ->
+    Step.
+
+live_step({I,J,Points,Bay}, _, _, _, _) ->
+    {bay,I,J,Points,Bay,undefined};
+live_step(none, Ring, Face, Angle, We) ->
+    live_cut(plan_any(Ring, Angle, Face, We)).
+
+live_cut(none) ->
+    done;
+live_cut({I,J,Points}) ->
+    {cut,I,J,Points,[undefined,undefined]}.
+
+cut_step(done, Face, _, _, _, _, We) ->
+    {We,[Face],done};
+cut_step({cut,I,J,Points,Subs}, Face, Ring, Angle, Opts, Depth, We0) ->
+    {We1,Pieces} = apply_cut(Face, Ring, I, J, Points, We0),
+    Cut = fun({Piece,Sub}, {We2,Acc,Plans}) ->
+              {We3,Fs,Plan} = cut_face(Piece, Sub, Angle, Opts, Depth-1, We2),
+              {We3,Fs ++ Acc,[Plan|Plans]}
+          end,
+    {We,Fs,Done} = lists:foldl(Cut, {We1,[],[]}, lists:zip(Pieces, Subs)),
+    {We,Fs,{cut,I,J,Points,lists:reverse(Done)}};
+cut_step({bay,I,J,Points,Bay,Sub}, Face, Ring, Angle, Opts, Depth, We) ->
+    close_bay(Face, Ring, I, J, Points, Bay, Sub, Angle, Opts, Depth, We).
 
 %%%
 %%% Bays (re-entrances shaped like a U)
@@ -1312,15 +1389,15 @@ blend_dir(U, Chord, Dot) ->
 
 %%  Connect P and Q, fill the bay with its own r x b grid (not affected
 %%  by Rotation and Split) and go on with what is left of the face.
-close_bay(Face, Ring, I, J, Points, {C1,R,B}, Angle, Opts, Depth, We0) ->
+close_bay(Face, Ring, I, J, Points, {C1,R,B}=Bay, Sub, Angle, Opts, Depth, We0) ->
     {We1,Faces} = apply_cut(Face, Ring, I, J, Points, We0),
     BayFace = pick_face(Faces, [C1], We1),
     [Main] = Faces -- [BayFace],
     BayRing = wings_face:vertices_ccw(BayFace, We1),
     Start = index_of(C1, BayRing, 0),
-    {We2,Bay} = fill_bay(length(BayRing), BayFace, rotate(BayRing, Start), B, R, Opts, We1),
-    {We3,Rest} = cut_face(Main, Angle, Opts, Depth-1, We2),
-    {We3,Bay ++ Rest}.
+    {We2,Filled} = fill_bay(length(BayRing), BayFace, rotate(BayRing, Start), B, R, Opts, We1),
+    {We3,Rest,Plan} = cut_face(Main, Sub, Angle, Opts, Depth-1, We2),
+    {We3,Filled ++ Rest,{bay,I,J,Points,Bay,Plan}}.
 
 fill_bay(4, Face, _, _, _, _, We) ->
     {We,[Face]};
