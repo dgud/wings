@@ -49,7 +49,7 @@ translate_objects([], _, _, _, _, _, St) -> St.
 
 import_attributes(We, #e3d_object{attr=Attr}) ->
     Visible = proplists:get_value(visible, Attr, true),
-    Locked = proplists:get_value(false, Attr, false),
+    Locked = proplists:get_value(locked, Attr, false),
     P0 = case Visible of
 	     true -> 0;
 	     false -> ?PERM_HIDDEN_BIT
