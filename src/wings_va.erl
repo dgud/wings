@@ -886,7 +886,6 @@ set_color(Edge, Color, Tab) ->
     case aget(Edge, Tab) of
 	none -> aset(Edge, [Color|none], Tab);
 	[Color|_] -> Tab;
-	[none|UV] -> aset(Edge, [Color|UV], Tab);
 	[_|UV] -> aset(Edge, [Color|UV], Tab)
     end.
 
