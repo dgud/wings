@@ -22,13 +22,38 @@
 
 import(File0, St) ->
     wings_pb:start("importing"),
-    #e3d_file{objs=Objs,dir=Dir0} = distribute_materials(File0),
+    #e3d_file{objs=Objs,dir=Dir0,attr=Attr} = distribute_materials(File0),
     Dir = get_file_directory(Dir0),
     N = length(Objs),
     Faces = foldl(fun(#e3d_object{obj=#e3d_mesh{fs=Ftab}}, S) ->
 			  S+length(Ftab)+1
 		  end, 0, Objs),
-    wings_pb:done(translate_objects(Objs, 1, N, 0, Faces, Dir, St)).
+    St1 = import_scene_attributes(Attr, St),
+    wings_pb:done(translate_objects(Objs, 1, N, 0, Faces, Dir, St1)).
+
+import_scene_attributes(Attr, #st{pst=Pst}=St) ->
+    case proplists:get_value(metadata, Attr, []) of
+        [] -> St;
+        New ->
+            Old =
+                case gb_trees:lookup(metadata, Pst) of
+                    {value,Metadata} when is_list(Metadata) -> Metadata;
+                    _ -> []
+                end,
+            Merged = merge_metadata(Old, New),
+            St#st{pst=gb_trees:enter(metadata, Merged, Pst)}
+    end.
+
+%% Only the fields still empty in the scene are filled by the file.
+merge_metadata(Old, New) ->
+    Keep = fun(_, OldValue, _) -> OldValue end,
+    Merge =
+        fun(Group, Fields0, Acc) ->
+            Fields = orddict:from_list(Fields0),
+            Fill = fun(Current) -> orddict:merge(Keep, Current, Fields) end,
+            orddict:update(Group, Fill, Fields, Acc)
+        end,
+    orddict:fold(Merge, orddict:from_list(Old), orddict:from_list(New)).
 
 get_file_directory(undefined) ->
     wings_pref:get_value(current_directory);
@@ -47,7 +72,7 @@ translate_objects([#e3d_object{name=Name,mat=Mat,obj=#e3d_mesh{fs=Fs}}=Obj|Os],
     translate_objects(Os, I+1, N, Fsum, Faces, Dir, St);
 translate_objects([], _, _, _, _, _, St) -> St.
 
-import_attributes(We, #e3d_object{attr=Attr}) ->
+import_attributes(#we{pst=Pst0}=We, #e3d_object{attr=Attr}) ->
     Visible = proplists:get_value(visible, Attr, true),
     Locked = proplists:get_value(false, Attr, false),
     P0 = case Visible of
@@ -58,7 +83,12 @@ import_attributes(We, #e3d_object{attr=Attr}) ->
 	    true -> P0 bor ?PERM_LOCKED_BIT;
 	    false -> P0
 	end,
-    We#we{perm=P}.
+    Pst =
+        case proplists:get_value(metadata, Attr, []) of
+            [] -> Pst0;
+            Metadata -> gb_trees:enter(metadata, Metadata, Pst0)
+        end,
+    We#we{perm=P,pst=Pst}.
 
 store_object(undefined, We, #st{onext=Oid}=St) ->
     Name = "unnamed_object" ++ integer_to_list(Oid),

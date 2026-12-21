@@ -69,5 +69,5 @@
 	{objs=[] :: [#e3d_object{}],		%List of objects.
 	 mat=[],				%List of materials.
 	 creator="", 				%Creator string.
-	 dir					%Directory for file.
-	}).
+	 dir,					%Directory for file.
+	 attr=[]}).				%List of scene attributes.

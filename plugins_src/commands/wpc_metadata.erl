@@ -13,6 +13,7 @@
 
 -module(wpc_metadata).
 -export([init/0,menu/2,command/2]).
+-export([to_map/1,from_map/1,key/1]).
 
 -include_lib("wings/src/wings.hrl").
 
@@ -123,6 +124,50 @@ obj_names(St) ->
             Extra > 1   -> io_lib:format(?__(3,", ~w more objects"), [Extra]);
             true        -> ""
         end).
+
+%%%
+%%% Conversion for the file formats. The metadata is stored in groups,
+%%% such as [{dc,[{title,"A"}]},{units,[{units,cm}]}], while the formats
+%%% deal with a single level of fields.
+%%%
+
+-spec to_map([{atom(), [{atom(), term()}]}]) -> #{atom() => term()}.
+to_map(Metadata) ->
+    Fields = lists:append([Fs || {_, Fs} <- Metadata, is_list(Fs)]),
+    maps:from_list(Fields).
+
+%% The field called Name in a file, without creating new atoms.
+-spec key(string()) -> atom().
+key(Name) ->
+    Keys = [comments,units|wpc_metadata_dc:names()],
+    case [Key || Key <- Keys, atom_to_list(Key) =:= Name] of
+        [Key] -> Key;
+        [] -> none
+    end.
+
+%% Unknown keys and values that are not text are ignored.
+-spec from_map(#{atom() => term()}) -> [{atom(), [{atom(), term()}]}].
+from_map(Map) ->
+    Comments = text_fields([comments], Map),
+    DcNames = lists:sort(wpc_metadata_dc:names()),
+    Dc = text_fields(DcNames, Map),
+    Unit = text_value(units, Map),
+    Units = [{units,U} || U <- wpc_metadata_units:names(),
+                          atom_to_list(U) =:= Unit],
+    Groups = [{comments,Comments},{dc,Dc},{units,Units}],
+    [Group || {_,[_|_]}=Group <- Groups].
+
+text_fields(Keys, Map) ->
+    Values = [{Key,text_value(Key, Map)} || Key <- Keys],
+    [Field || {_,Value}=Field <- Values, Value =/= ""].
+
+text_value(Key, Map) ->
+    case maps:get(Key, Map, "") of
+        Value when is_atom(Value) -> atom_to_list(Value);
+        Value when is_binary(Value); is_list(Value) ->
+            wings_util:unicode_list(Value);
+        _ -> ""
+    end.
 
 %%%
 %%%

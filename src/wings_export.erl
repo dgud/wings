@@ -22,10 +22,11 @@
 export(Exporter, Name, Ps, St) ->
     MF = fun(#{perm:=P}, We) when ?IS_NOT_VISIBLE(P); ?IS_ANY_LIGHT(We) ->
                  [];
-            (#{name:=ObjName}, We0) ->
+            (#{name:=ObjName}, #we{pst=Pst}=We0) ->
                  We = wings_we:freeze_mirror(We0),
                  Mesh = make_mesh(We, Ps),
-                 [#e3d_object{name=ObjName,obj=Mesh}]
+                 Attr = metadata_attr(Pst),
+                 [#e3d_object{name=ObjName,obj=Mesh,attr=Attr}]
          end,
     RF = fun erlang:'++'/2,
     Objs = wings_obj:dfold(MF, RF, [], St),
@@ -35,7 +36,8 @@ export(Exporter, Name, Ps, St) ->
 
     Mat0 = wings_material:used_materials(St),
     Mat = mat_images(Mat0),
-    Contents = #e3d_file{objs=Objs,mat=Mat,creator=Creator},
+    Attr = metadata_attr(St#st.pst),
+    Contents = #e3d_file{objs=Objs,mat=Mat,creator=Creator,attr=Attr},
     wings_pb:update(1.0),
     try Exporter(Name, Contents) of
 	ok -> ok;
@@ -59,6 +61,14 @@ save_images(#e3d_file{mat=Mat0}=E3DFile, Dir, Filetype) ->
 %%%
 %%% Local functions.
 %%%
+
+%% Metadata set by Tools > Metadata travels to the exporters as an
+%% attribute of the file (scene) and of each object.
+metadata_attr(Pst) ->
+    case gb_trees:lookup(metadata, Pst) of
+        {value,[_|_]=Metadata} -> [{metadata,Metadata}];
+        _ -> []
+    end.
 
 make_mesh(We0, Ps) ->
     SubDivs = proplists:get_value(subdivisions, Ps, 0),

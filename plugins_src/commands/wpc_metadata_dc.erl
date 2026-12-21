@@ -16,6 +16,7 @@
 -export([metadata_names/1]).
 -export([metadata_dialog/3]).
 -export([metadata_update/4]).
+-export([names/0]).
 
 -include_lib("wings/src/wings.hrl").
 
@@ -82,6 +83,9 @@ elements() ->
 
 %%%
 %%%
+
+names() ->
+    [Name || {text,{Name,_,_}} <- elements()].
 
 metadata_names(_Scope) ->
     [{dc,?__(1,"General"),?MODULE}].
